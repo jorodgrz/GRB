@@ -98,12 +98,15 @@ def _sspc_sfr_info(grid):
     import h5py
 
     from grb_io import TNG_BOX_SIZE_MPC_H, TNG_SFRD_PATHS
-    from grb_physics import H0_PLANCK15
+    from grb_physics import COSMOLOGY
 
     with h5py.File(TNG_SFRD_PATHS["TNG100-1"], "r") as f:
         zt, Z_edges, S = f["Redshifts"][()], f["MetalBins"][()], f["Sfr"][()]
     order = np.argsort(zt)
-    zt, S = zt[order], S[order] / (TNG_BOX_SIZE_MPC_H["TNG100-1"] / (H0_PLANCK15 / 100) / 1e3) ** 3
+    zt, S = (
+        zt[order],
+        S[order] / (TNG_BOX_SIZE_MPC_H["TNG100-1"] / (COSMOLOGY.H0.value / 100) / 1e3) ** 3,
+    )
     cum = np.concatenate([np.zeros((S.shape[0], 1)), np.cumsum(S, axis=1)], axis=1)
 
     cell = np.concatenate([[1e-90], np.exp(0.5 * (np.log(grid[:-1]) + np.log(grid[1:]))), [1.0]])

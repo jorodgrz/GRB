@@ -7,16 +7,12 @@ Gottlieb et al. (2023, 2024) classification thresholds.
 
 Cosmology
 ---------
-Throughout this pipeline I adopt the cosmological parameters pinned by
-COMPAS ``FastCosmicIntegration`` (Planck 2015, TNG-consistent):
-  H0 = 67.74 km/s/Mpc,  Omega_m = 0.3089,  Omega_Lambda = 0.6911
-All lookback-time to redshift conversions, comoving volumes, and SFR
-integrals use these values.  Neijssel et al. (2019) report the slightly
-rounded Planck 2015 values (H0 = 67.8, Omega_m = 0.308); the small
-offset is an intentional pin to the COMPAS code constants so that
-rates computed here match the COMPAS post-processing exactly.  Mixing
-with Planck 2018 parameters would introduce ~2 percent inconsistencies
-at high z.
+One cosmology everywhere: ``COSMOLOGY``, the astropy ``Planck15`` instance
+(H0 = 67.74 km/s/Mpc; Om0 = 0.3075 in baryons and cold dark matter plus one
+0.06 eV neutrino, 0.3089 in total, the value IllustrisTNG ran with; radiation
+included).  COMPAS ``FastCosmicIntegration`` defaults to Planck18, so every
+call into it is handed ``COSMOLOGY`` explicitly; look-back times, angular
+scales and the halo critical density read the same object.
 
 Supernova engine
 ----------------
@@ -25,21 +21,18 @@ A, F, G, J, K) use the Fryer et al. (2012) *delayed* supernova
 explosion mechanism (Broekgaarden+ 2021 Table 1; the rapid prescription
 is Model I, a variation).  The delayed engine under-populates NS
 gravitational masses from 1.65 to 1.80 Msun and leaves [1.70, 1.76)
-Msun exactly empty, inherited from the Fryer 2012 Eq. 12-13
-baryonic-to-gravitational mass conversion (Broekgaarden+ 2021 footnote
-3).  The rapid engine does not share the void: Model I populates
+Msun exactly empty, inherited from the Fryer 2012 Eqs. 18-20
+remnant-mass jump at M_CO = 3.5 Msun, converted to gravitational mass by
+Eq. 13 (Broekgaarden+ 2021 footnote 3).  The rapid engine does not share the void: Model I populates
 [1.70, 1.76) with 812 systems where Model A has none, so the void is
 specific to the delayed prescription.  Fixing it at the prescription
 level (Mandel & Muller 2020) means re-running COMPAS, which is out of
 scope here, so Model I (the rapid engine) is the only self-consistent
 alternative on hand.
 
-The fiducial mass treatment keeps the raw COMPAS masses under
-:func:`cold_stable_ns_mask`.  :func:`remap_ns_masses_double_gaussian`
-and :func:`remap_ns_marginal` quantile-remap onto the Alsing+ 2018
-Galactic-NS PDF, but they inflate the weight across the deficit rather
-than recovering it, so no notebook figure applies them; they are here for
-an explicit sensitivity run only.
+The mass treatment keeps the raw COMPAS masses under
+:func:`cold_stable_ns_mask`; no remap onto an observed NS mass function is
+applied.
 
 Jet efficiency caveat
 ---------------------
@@ -47,48 +40,34 @@ The disk-mass-based GRB classifications assume 100% jet launching
 efficiency above the disk-mass threshold.  In reality, the jet must
 break out of the merger ejecta and the disk must reach the MAD
 (magnetically arrested disk) state on a timescale shorter than the
-accretion time (Gottlieb 2023).  The Pais et al. (2025) breakout
-helpers (:func:`jet_breaks_out_pais` and the ``PAIS_*`` / ``EPS_JET`` /
-``V_EJ_BNS`` constants, consumed by
-:func:`grb_rates.breakout_fraction_bns`) quantify the breakout step, so
-a rate corrected via :func:`grb_rates.apply_bns_jet_breakout` is no
-longer a pure upper bound; an uncorrected disk-mass rate still is.
+accretion time (Gottlieb 2023).  Every disk-mass rate is therefore an
+upper bound.
 """
 
 import warnings
 
 import numpy as np
-from scipy.special import erf
+from astropy.cosmology import Planck15
 
 # ---------------------------------------------------------------------------
 # Cosmology
 # ---------------------------------------------------------------------------
-# The values pinned by COMPAS ``FastCosmicIntegration`` (Planck 2015, see the
-# module docstring).  They live here as constants so that code converting
-# angular to physical scales (grb_offsets) uses the same numbers the rate
-# integration does rather than re-deriving them from prose.
-H0_PLANCK15 = 67.74  # km/s/Mpc
-OMEGA_M_PLANCK15 = 0.3089
-OMEGA_L_PLANCK15 = 0.6911
+COSMOLOGY = Planck15
+"""The project cosmology (see the module docstring).  Pass it to COMPAS
+``calculate_redshift_related_params(cosmology=COSMOLOGY)`` and use its methods
+for any distance or time, so nothing re-derives a cosmology from constants."""
 
-# Solar metallicity, Asplund et al. (2009) photospheric Z.  Only ever used to
+# Solar metallicity, Asplund et al. (2009) bulk (protosolar) Z; their present-day
+# photospheric value is 0.0134 (Sec. 3.12, Table 4).  Only ever used to
 # put a metallicity axis in Z/Zsun; no COMPAS quantity depends on it.
 Z_SUN = 0.0142
 
 # ---------------------------------------------------------------------------
 # Classification thresholds
 # ---------------------------------------------------------------------------
-# Disk-mass cuts (MDISK_SHORT, MDISK_LONG) come from Gottlieb et al. (2023,
-# arXiv:2309.00038) Sec. 4 and Fig. 6; the live taxonomy that consumes them
-# is the Gottlieb et al. (2024) hybrid (see grb_classify.classify_bhns).
-# The BNS mass-ratio threshold and the M_CRIT_BNS = 2.8 prompt-collapse
-# total-mass anchor come from the same paper's Sec. 3 plus the Bauswein et
-# al. (2013) prompt-collapse line.  M_CRIT_BNS is retained as a literature
-# anchor (pinned by tests/anchors); the live 2024 hybrid uses M_THRESH.
-M_CRIT_BNS = 2.8  # BNS prompt-collapse total mass [Msun]; literature anchor (Gottlieb 2023, Sec. 3)
-Q_THRESH_BNS = 1.2  # BNS mass ratio q = M_max / M_min >= 1 (Gottlieb 2023, Sec. 3)
-MDISK_SHORT = 0.01  # BHNS Faint-lbGRB / lbGRB-disk split [Msun] (Gottlieb 2023 Fig. 6)
-MDISK_LONG = 0.1  # BHNS lbGRB + red KN (BHNS disk) [Msun] (Gottlieb 2023 Fig. 6)
+Q_THRESH_BNS = 1.2  # BNS mass ratio q = M_max / M_min >= 1 (Gottlieb 2023, Sec. 4.1)
+MDISK_SHORT = 0.01  # BHNS Faint-lbGRB / lbGRB-disk split [Msun] (Gottlieb 2023 Sec. 4.1)
+MDISK_LONG = 0.1  # BHNS lbGRB + red KN (BHNS disk) [Msun] (Gottlieb 2023 Sec. 4.1)
 
 A_BH_FID = 0.5
 """Fiducial dimensionless BH spin for the BHNS classification.
@@ -109,45 +88,33 @@ arXiv:2105.06981) combined NICER + GW + KN: 2.23 +0.14/-0.23 (PP),
 2.11 +0.29/-0.16 (CS); 2.2 is a central estimate."""
 
 K_THRESH_DEFAULT = 1.27
-"""Default ratio M_THRESH / M_TOV.  Chosen as a Gottlieb (2023, Eq. 1
-discussion) fiducial so that ``K * M_TOV = 1.27 * 2.2 ~ 2.8 Msun``,
-matching the literature ``M_CRIT_BNS = 2.8`` anchor.  This is NOT a
-value taken from the Bauswein Table I.  The prompt-collapse threshold
+"""Default ratio M_THRESH / M_TOV.  CODE HEURISTIC: 1.27 appears in neither
+Gottlieb paper.  It is their M_thresh = 2.8 Msun (Gottlieb 2023, Sec. 4.1) divided by
+this project's M_TOV = 2.2 and rounded, so the default line sits at 2.794
+Msun.  Gottlieb et al. (2024) Fig. 3 pair 2.8 Msun with M_TOV = 2.05, which
+is k = 1.37.  This is NOT a value taken from the Bauswein Table I.  The prompt-collapse threshold
 concept itself is from Bauswein et al. (2013, arXiv:1307.5191) and
 Bauswein et al. (2020, arXiv:2004.00846), who find EOS-dependent
 ``k = M_thresh / M_TOV`` in the range ~1.3-1.7 (stiffer EOS -> larger
 k); see also Koppel et al. (2019).  Override per-EOS for sensitivity
 studies via the ``k_thresh`` kwarg of
-``grb_classify.classify_bns_2024`` / ``classify_grid`` (see
-``EOS_MODELS`` for tabulated M_crit values per EOS)."""
+``grb_classify.classify_bns_2024`` (see ``EOS_MODELS`` for tabulated
+M_crit values per EOS)."""
 
 M_THRESH = K_THRESH_DEFAULT * M_TOV  # 2.794 ~ 2.8 by default
 """Prompt-collapse total-mass threshold [Msun], expressed as
 ``K_THRESH_DEFAULT * M_TOV`` so EOS sweeps that change ``M_TOV`` also
-move ``M_THRESH``.  This is the threshold used by every live
-classifier (``classify_bns_2024``, ``classify_grid``).  ``M_CRIT_BNS
-= 2.8`` is retained in the module as a literature anchor only."""
+move ``M_THRESH``."""
 
 HMNS_FACTOR_DEFAULT = 1.2
 """Multiplier on ``M_TOV`` for the long-lived / short-lived HMNS split,
-1.2 * M_TOV ~ 2.64 Msun.  Code heuristic, not a Gottlieb (2024) number:
-Gottlieb sets the split by HMNS lifetime, not a fixed factor on
-``M_TOV``.  The 1.2 fiducial follows the supramassive-remnant argument
-of Margalit and Metzger (2017, ApJL 850, L19), and is overrideable
-through the ``hmns_factor`` kwarg in ``grb_classify``."""
-
-# ---------------------------------------------------------------------------
-# Legacy remnant-to-disk fraction (deprecated; kept for back-compat)
-# ---------------------------------------------------------------------------
-# The proper decomposition is now M_disk = M_rem - M_dyn, using the
-# Kruger & Foucart (2020) dynamical ejecta fit.  F_DISK is retained only
-# as a fallback when the legacy f_disk keyword is explicitly passed.
-F_DISK = 0.4
-
-# ---------------------------------------------------------------------------
-# COMPAS simulation constants
-# ---------------------------------------------------------------------------
-_MEAN_MASS_EVOLVED_VALUE = 77708655
+1.2 * M_TOV ~ 2.64 Msun.  The factor is published: Margalit and Metzger
+(2017, ApJL 850, L19) find a long-lived supramassive remnant for
+M_tot <~ 1.2 M_max, and Gottlieb et al. (2024) Fig. 3 place the long-lived
+remnant at M_tot ~ 1.2 M_TOV, with M_TOV = 2.05.  CODE HEURISTIC: using it
+as a sharp class edge at M_TOV = 2.2.  Neither paper draws one, and
+Gottlieb et al. (2024) Fig. 1 put short-lived HMNSs at M_tot >~ 2.7 Msun.
+Overrideable through the ``hmns_factor`` kwarg in ``grb_classify``."""
 
 # ---------------------------------------------------------------------------
 # EOS reference models
@@ -159,11 +126,13 @@ _MEAN_MASS_EVOLVED_VALUE = 77708655
 #          (APR4 appears there as "APR"), it surveys 40 EOS rather than 12, and
 #          it resolves asymmetric binaries.  The 2013 table does not contain
 #          APR at all, so it cannot source a value for it.
-# R_1p4  : NS radius at 1.4 Msun [km].  Standard published values per EOS:
-#          APR4 from Read et al. (2009); SFHo from Steiner, Hempel and Fischer
-#          (2013); LS220 from Lattimer and Swesty (1991); DD2 from Typel et al.
-#          (2010).  Bauswein tabulates R_1.6, not R_1.4, so it is not the
-#          source for this column.
+# R_1p4  : NS radius at 1.4 Msun [km].  SFHo 11.9 matches Steiner, Hempel and
+#          Fischer (2013) Table 2 (11.88 km).  APR4 11.1 does not match Read et
+#          al. (2009) Table III, which gives 11.43 km for AP4.  DD2 13.2 is not
+#          tabulated in Typel et al. (2010), which defines the EOS but gives no
+#          NS radii.  LS220 is Lattimer and Swesty (1991).  Bauswein tabulates
+#          R_1.6, not R_1.4, so it is not the source for this column.  No cell
+#          of grb_main.ipynb reads this column.
 # M_TOV  : maximum non-rotating NS mass [Msun], same per-EOS sources, and
 #          consistent with the Bauswein (2020) Table I M_max column to under
 #          one percent for all four (2.187, 2.056, 2.041, 2.419).
@@ -225,7 +194,11 @@ def r_isco(a_BH):
 def ns_baryon_mass(M_NS):
     """Approximate NS baryon mass from gravitational mass [M_sun].
 
-    M^b ~ M_g + 0.080 * M_g^2 (Gao et al. 2020; Lattimer & Prakash 2001).
+    M^b ~ M_g + A * M_g^2 with A = 0.080, the best fit over all EOSs for
+    non-rotating NSs in Gao et al. (2020, Front. Phys. 15, 24603, Eq. 4 and
+    abstract); the residual is up to about 0.12 Msun. Lattimer & Prakash
+    (2001, ApJ 550, 426, Eq. 33) give the compactness form
+    BE/M ~ 0.6 beta / (1 - 0.5 beta) instead.
     """
     return M_NS + 0.080 * M_NS**2
 
@@ -248,10 +221,9 @@ def ns_radius(M_NS, R_1p4_km=12.0, M_TOV_local=None):
     dependent and small in magnitude.  The plateau biases compactness
     by at most a few percent for low-mass NSs but is consequential for
     populations dominated by sub-1.4 Msun NSs (Galactic BNS, the
-    sub-Chandrasekhar end of the COMPAS NS distribution).  Use
-    ``ns_radius_from_eos()``
-    or pass ``R_NS_km`` directly to ``foucart_disk_mass()`` /
-    ``bns_disk_mass()`` for EOS-realistic low-mass behaviour.
+    sub-Chandrasekhar end of the COMPAS NS distribution).  Pass
+    ``R_NS_km`` directly to ``foucart_disk_mass()`` for EOS-realistic
+    low-mass behaviour.
 
     Qualitative behaviour:
       - Flat plateau at R_1p4_km for M < 1.4 Msun (modeling choice)
@@ -277,251 +249,9 @@ def ns_radius(M_NS, R_1p4_km=12.0, M_TOV_local=None):
     return R
 
 
-def ns_radius_from_eos(M_NS, eos_name):
-    """EOS-anchored NS radius [km] using ``EOS_MODELS`` parameters.
-
-    Calls ``ns_radius`` with R_1p4 and M_TOV from the named EOS,
-    ensuring self-consistent compactness for the Foucart formula.
-
-    Parameters
-    ----------
-    M_NS : float or array
-        Gravitational mass [Msun].
-    eos_name : str
-        Key in ``EOS_MODELS`` (e.g. 'APR4', 'SFHo', 'DD2').
-    """
-    eos = EOS_MODELS[eos_name]
-    return ns_radius(M_NS, R_1p4_km=eos["R_1p4"], M_TOV_local=eos["M_TOV"])
-
-
-def mcrit_to_r14(mc):
-    """Linear interpolation from M_crit [Msun] to R_{1.4} [km].
-
-    Anchored at APR4 (M_crit=2.825, R_{1.4}=11.1 km) and DD2
-    (M_crit=3.325, R_{1.4}=13.2 km), read off ``EOS_MODELS`` so the two
-    move together (M_crit from Bauswein et al. 2020 Table I; R_{1.4} from
-    the per-EOS sources listed with that table).
-    """
-    apr4 = EOS_MODELS["APR4"]
-    dd2 = EOS_MODELS["DD2"]
-    return apr4["R_1p4"] + (
-        (dd2["R_1p4"] - apr4["R_1p4"]) / (dd2["M_crit"] - apr4["M_crit"]) * (mc - apr4["M_crit"])
-    )
-
-
 # ---------------------------------------------------------------------------
-# NS-mass quantile remap (Mandel & Muller 2020 style)
+# Cold-stability masks
 # ---------------------------------------------------------------------------
-# Alsing, Silva and Berti (2018) MNRAS 478, 1377 (arXiv:1810.03548)
-# double-Gaussian fit to the Galactic NS mass distribution.  Component 1
-# captures the recycled + slow-pulsar peak near 1.34 Msun; component 2
-# captures the high-mass tail (e.g. PSR J0740+6620, J1614-2230) near
-# 1.80 Msun.  PDF not present in the project papers/ folder; values
-# below are taken from arXiv:1810.03548 Table 3 (their two-Gaussian fit).
-NS_REMAP_W1 = 0.66
-NS_REMAP_MU1 = 1.34  # [Msun]
-NS_REMAP_SIG1 = 0.07  # [Msun]
-NS_REMAP_W2 = 0.34
-NS_REMAP_MU2 = 1.80  # [Msun]
-NS_REMAP_SIG2 = 0.21  # [Msun]
-NS_REMAP_M_MIN = 1.10  # [Msun] lower truncation
-
-
-def _truncated_double_gauss_cdf(x, m_min, m_max):
-    """Truncated Alsing+ 2018 double-Gaussian CDF, evaluated at x [Msun].
-
-    Computed analytically from the Gaussian erf, then renormalised so
-    F(m_min) = 0 and F(m_max) = 1.
-    """
-
-    def _g_cdf(t, mu, sig):
-        return 0.5 * (1.0 + erf((t - mu) / (sig * np.sqrt(2.0))))
-
-    raw = NS_REMAP_W1 * _g_cdf(x, NS_REMAP_MU1, NS_REMAP_SIG1) + NS_REMAP_W2 * _g_cdf(
-        x, NS_REMAP_MU2, NS_REMAP_SIG2
-    )
-    raw_lo = NS_REMAP_W1 * _g_cdf(m_min, NS_REMAP_MU1, NS_REMAP_SIG1) + NS_REMAP_W2 * _g_cdf(
-        m_min, NS_REMAP_MU2, NS_REMAP_SIG2
-    )
-    raw_hi = NS_REMAP_W1 * _g_cdf(m_max, NS_REMAP_MU1, NS_REMAP_SIG1) + NS_REMAP_W2 * _g_cdf(
-        m_max, NS_REMAP_MU2, NS_REMAP_SIG2
-    )
-    return (raw - raw_lo) / (raw_hi - raw_lo)
-
-
-def uniform_mass_cdf(x, m_min, m_max):
-    """Flat-prior CDF on [m_min, m_max], for the remap-dependence test.
-
-    A deliberately uninformative alternative to the Alsing+ 2018 target:
-    passing this to ``remap_ns_marginal(..., target_cdf=uniform_mass_cdf)``
-    spreads the NS-mass marginal uniformly over the allowed range, which
-    isolates how much of the BNS class demographics is set by the choice
-    of target mass function versus by COMPAS.
-    """
-    x = np.asarray(x, dtype=float)
-    return np.clip((x - m_min) / (m_max - m_min), 0.0, 1.0)
-
-
-def remap_ns_marginal(
-    m_ns, weights=None, m_tov=None, m_min=NS_REMAP_M_MIN, n_grid=10000, rng=None, target_cdf=None
-):
-    """Weighted quantile remap of a 1D NS-mass array to the Alsing+ 2018 PDF.
-
-    Operates on a single NS-mass stream (e.g. the NS component of a BHNS
-    sample) rather than a paired ``(m1, m2)`` BNS sample.  Used for both
-    populations: ``remap_ns_masses_double_gaussian`` calls this on the
-    stacked ``[m1, m2]`` array, while BHNS callers pass ``M_NS`` directly.
-
-    The transform is weighted-rank preserving: each input is mapped to the
-    quantile of the truncated double-Gaussian target with the same
-    weighted CDF position.  Sub-microsolar deterministic jitter from
-    ``rng`` breaks rank ties at the discrete COMPAS mass-bin level.
-
-    ``target_cdf`` overrides the default Alsing+ 2018 target with an
-    arbitrary ``cdf(x, m_min, m_max)`` callable (e.g. a uniform prior),
-    used by the remap-dependence tests to quantify how much of
-    the BNS demographics is set by the imposed mass function rather than
-    by COMPAS.  When ``None`` the Alsing double Gaussian is used.
-    """
-    if rng is None:
-        rng = np.random.default_rng(0)
-    if m_tov is None:
-        m_tov = M_TOV
-
-    m_ns = np.asarray(m_ns, dtype=float)
-    if weights is None:
-        w = np.ones(m_ns.size, dtype=float)
-    else:
-        w = np.asarray(weights, dtype=float)
-        if w.shape != m_ns.shape:
-            raise ValueError("weights must have the same shape as m_ns")
-
-    jitter = rng.uniform(-1e-6, 1e-6, size=m_ns.size)
-    m_jitt = m_ns + jitter
-
-    order = np.argsort(m_jitt)
-    cum_w = np.cumsum(w[order])
-    cum_w_total = cum_w[-1]
-    u_ranked = (cum_w - 0.5 * w[order]) / cum_w_total
-
-    grid = np.linspace(m_min, m_tov, n_grid)
-    if target_cdf is None:
-        cdf_grid = _truncated_double_gauss_cdf(grid, m_min, m_tov)
-    else:
-        cdf_grid = np.asarray(target_cdf(grid, m_min, m_tov), dtype=float)
-    m_target_ranked = np.interp(u_ranked, cdf_grid, grid)
-
-    m_remap = np.empty_like(m_ns)
-    m_remap[order] = m_target_ranked
-    return m_remap
-
-
-def remap_ns_masses_double_gaussian(
-    m1, m2, weights=None, m_tov=None, m_min=NS_REMAP_M_MIN, n_grid=10000, rng=None, target_cdf=None
-):
-    """Quantile-remap paired BNS NS gravitational masses to an empirical Galactic-NS PDF.
-
-    The Broekgaarden et al. (2021) COMPAS catalogues use the Fryer
-    (2012) *delayed* SN engine (their Table 1; Model A is the fiducial,
-    Model I is the rapid variation).  The delayed engine leaves a NS
-    gravitational-mass deficit near 1.7 Msun, inherited from the
-    Fryer (2012) Eq. 12-13 baryonic-to-gravitational mass conversion
-    (Broekgaarden+ 2021 footnote 3; see also Mandel & Muller 2020 MNRAS
-    499, 3214; Patton & Sukhbold 2020 MNRAS 499, 2803).  The rapid
-    engine does not, so the deficit is a property of the delayed
-    prescription and not of the conversion alone.  This helper
-    performs a weighted, rank-preserving quantile transform from the
-    empirical COMPAS NS-mass distribution to the Alsing, Silva & Berti
-    (2018) MNRAS 478, 1377 double-Gaussian fit to Galactic NSs:
-
-        f(m) propto W1 * N(m; mu1, sig1) + W2 * N(m; mu2, sig2),
-        truncated to [m_min, m_tov].
-
-    The remap is *per-component marginal*: m1 and m2 are ranked in
-    their own component streams (not stacked) against the same target
-    PDF.  Both marginals are independently Alsing-conformal; the
-    weighted rank order within each component is preserved exactly.
-    Cross-component rank correlations across the pair are NOT
-    preserved: a system whose original m1, m2 sat in the same input
-    rank bin can land in different target quantiles.  This is the
-    intended behaviour and matches Mandel & Muller (2020) Section 4.
-
-    An earlier variant of this function stacked ``[m1, m2]`` and
-    ranked the combined array.  That implementation forced m1 ranks
-    into the upper half of the stacked CDF and m2 ranks into the
-    lower half, which the inverse Alsing CDF then split at the target
-    median (~1.34 Msun).  The result was a visible "median wall" in
-    the BNS mass-plane figure: m2 squeezed into roughly [1.10, 1.34]
-    and m1 into roughly [1.34, 2.20], with a deficit band at exactly
-    M_NS = 1.34.  The per-component remap implemented below removes
-    that artefact because each component samples the full target PDF
-    independently.
-
-    Length, indexing, STROOPWAFEL weights, and the m1 >= m2 invariant
-    are preserved.  Per-system chirp mass and mass ratio q reflect
-    the Alsing target's joint structure (after re-sort), not the
-    COMPAS binary-evolution joint structure.
-
-    For BHNS samples use :func:`remap_ns_marginal` directly on the
-    single NS-mass column.
-
-    Parameters
-    ----------
-    m1, m2 : array_like
-        Component gravitational masses [Msun], with m1 >= m2 (as
-        returned by ``grb_io.load_bns(sort_masses=True)``).
-    weights : array_like, optional
-        Per-system STROOPWAFEL weights.  If None, unweighted ranks.
-    m_tov : float, optional
-        Maximum NS gravitational mass [Msun].  Defaults to ``M_TOV``
-        (2.2).  The target distribution is truncated at ``m_tov``.
-    m_min : float, optional
-        Lower truncation of the target distribution [Msun].
-    n_grid : int, optional
-        Grid resolution for the inverse target CDF.
-    rng : np.random.Generator, optional
-        Used to spawn two independent jitter streams, one per
-        component, to break rank ties at the discrete COMPAS
-        mass-bin level.  Default ``np.random.default_rng(0)``.
-    target_cdf : callable, optional
-        Override the Alsing+ 2018 target with an arbitrary
-        ``cdf(x, m_min, m_max)`` (e.g. ``uniform_mass_cdf``).  Passed
-        through to both per-component :func:`remap_ns_marginal` calls.
-        Used by the remap-dependence tests.
-    """
-    if rng is None:
-        rng = np.random.default_rng(0)
-
-    m1 = np.asarray(m1, dtype=float)
-    m2 = np.asarray(m2, dtype=float)
-    if m1.shape != m2.shape:
-        raise ValueError("m1 and m2 must have the same shape")
-
-    if weights is None:
-        w_sys = np.ones(m1.size, dtype=float)
-    else:
-        w_sys = np.asarray(weights, dtype=float)
-        if w_sys.shape != m1.shape:
-            raise ValueError("weights must have the same shape as m1")
-
-    # Two independent jitter streams: one per component.  Drawing both
-    # seeds from the caller-supplied rng keeps the whole transform
-    # deterministic under a fixed top-level seed.
-    seed1 = int(rng.integers(0, 2**31 - 1))
-    seed2 = int(rng.integers(0, 2**31 - 1))
-    rng1 = np.random.default_rng(seed1)
-    rng2 = np.random.default_rng(seed2)
-
-    m1_remap = remap_ns_marginal(
-        m1, weights=w_sys, m_tov=m_tov, m_min=m_min, n_grid=n_grid, rng=rng1, target_cdf=target_cdf
-    )
-    m2_remap = remap_ns_marginal(
-        m2, weights=w_sys, m_tov=m_tov, m_min=m_min, n_grid=n_grid, rng=rng2, target_cdf=target_cdf
-    )
-
-    m1_new = np.maximum(m1_remap, m2_remap)
-    m2_new = np.minimum(m1_remap, m2_remap)
-    return m1_new, m2_new
 
 
 def cold_stable_ns_mask(*component_masses, m_tov=M_TOV):
@@ -561,7 +291,7 @@ def cold_stable_bhns_mask(M_BH, M_NS, m_tov=M_TOV):
     ``m_tov`` (Model J, 2.0 Msun, whose BHs start at 2.07).  Such a "BH" is
     an NS under the adopted EOS, but it cannot be moved into the BNS sample:
     COMPAS gives NSs and BHs different baryonic-to-gravitational mass
-    relations (Fryer et al. 2012, Eqs. 12 and 13; Broekgaarden et al. 2021,
+    relations (Fryer et al. 2012, Eqs. 13 and 14; Broekgaarden et al. 2021,
     footnote 3), so its mass is not the one an NS would have had.  It is
     dropped, as BNS rows with a super-``m_tov`` component are.
     """
@@ -684,136 +414,18 @@ def bhns_dynamical_ejecta(M_BH, M_NS, a_BH, R_NS_km=None, R_1p4_km=12.0):
     return np.maximum(0.0, bracket) * M_b
 
 
-def bns_disk_mass(M1, M2, R1_km=None, R2_km=None, R_1p4_km=12.0, M_TOV_local=None):
-    """BNS post-merger accretion disk mass [Msun] -- linearized Kruger & Foucart (2020) fit.
-
-    .. warning::
-        This linearized BNS disk-mass fit has a sharp transition at
-        C_1 ~ 0.156 (R_NS ~ 12 km for a 1.27 Msun NS), where the
-        linear ``a * C_1 + c`` term hits the 5e-4 floor.  Empirically,
-        the disk mass can swing by ~100x for a 1 km change in NS
-        radius near this threshold: a GW170817-like system at
-        R_1.4 = 12 km gives M_disk ~ 1.5e-3 Msun, while R_1.4 = 13 km
-        gives ~0.28 Msun.  For studies near R_1.4 ~ 12 km, average
-        over an EOS prior or use the smoother Radice et al. (2018)
-        Eq. (1) instead.  Single-EOS results in this regime are not
-        physically meaningful.
-
-    .. warning::
-        Interaction with the ``ns_radius`` plateau.  When component
-        radii are not supplied explicitly, ``R_light`` is computed
-        via the heuristic ``ns_radius``, which is *flat* at
-        ``R_1p4_km`` for ``m_light < 1.4 Msun`` (see
-        ``ns_radius`` docstring).  Combined with the KF2020
-        discontinuity above, this means: (i) the disk mass is
-        completely insensitive to ``m_light`` below 1.4 Msun and
-        depends only on ``R_1p4_km``; (ii) the discontinuity becomes
-        one-sided.  For ``M1 = 1.46, M2 = 1.27`` the result is exactly
-        the KF2020 floor (~1.5e-3 Msun) for any
-        ``R_1p4_km <= ~12.05`` km, then jumps two orders of magnitude
-        as ``R_1p4_km`` crosses ~12.1 km.  For sub-1.4 Msun light
-        components, supply explicit per-component ``R1_km`` /
-        ``R2_km`` from an EOS table (or use ``ns_radius_from_eos``)
-        to recover the proper R(M) margin and mitigate this
-        knife-edge sensitivity.
-
-    Distinct from ``foucart_disk_mass`` (which is BHNS-only).  KF2020
-    fit the disk mass of BNS NR simulations to the compactness of the
-    *lighter* NS.  We use a linearized form of their Eq. (4):
-
-        M_disk / M_b^tot = max(5e-4, a * C_1 + c),  (a, c) = (-8.1580, 1.2695)
-
-    where C_1 is the compactness of the less-massive component and
-    M_b^tot is the total baryon mass of the binary.  This is NOT the
-    verbatim published Eq. (4), which carries an exponent:
-
-        M_disk = M_1 * max{5e-4, (a * C_1 + c)^d},
-        (a, c, d) = (-8.1324, 1.4820, 1.7784).
-
-    We drop the exponent and refit the linear coefficients; the
-    published fit zeros the disk at C_1 ~ 0.182, this linear form at
-    C_1 ~ 0.156.
-
-    The BNS classifiers in ``grb_classify`` use mass-ratio and
-    total-mass thresholds (Gottlieb 2023, 2024) rather than disk mass,
-    so this helper is provided for completeness rather than direct use.
-
-    Parameters
-    ----------
-    M1, M2 : array-like
-        Component gravitational masses [Msun] (any ordering).
-    R1_km, R2_km : array-like, optional
-        Component radii [km].  If None, computed via ``ns_radius``.
-    R_1p4_km : float, optional
-        Reference R_{1.4} for the heuristic ``ns_radius`` (only used if
-        the per-component radii are not supplied).
-    M_TOV_local : float, optional
-        TOV mass forwarded to ``ns_radius``; defaults to ``M_TOV``.
-
-    Returns
-    -------
-    M_disk : float or array
-        BNS disk mass [Msun].
-    """
-    M1 = np.asarray(M1, dtype=float)
-    M2 = np.asarray(M2, dtype=float)
-    m_heavy = np.maximum(M1, M2)
-    m_light = np.minimum(M1, M2)
-
-    if R1_km is not None and R2_km is not None:
-        R1 = np.asarray(R1_km, dtype=float)
-        R2 = np.asarray(R2_km, dtype=float)
-        R_heavy = np.where(M1 >= M2, R1, R2)  # noqa: F841 (kept for symmetry with R_light)
-        R_light = np.where(M1 >= M2, R2, R1)
-    else:
-        R_heavy = ns_radius(m_heavy, R_1p4_km=R_1p4_km, M_TOV_local=M_TOV_local)  # noqa: F841
-        R_light = ns_radius(m_light, R_1p4_km=R_1p4_km, M_TOV_local=M_TOV_local)
-
-    C_1 = _compactness(m_light, R_light)
-    M_b_tot = ns_baryon_mass(m_heavy) + ns_baryon_mass(m_light)
-
-    a, c = -8.1580, 1.2695  # linearized KF2020 Eq. 4 BNS disk fit (refit; see docstring)
-    return M_b_tot * np.maximum(5e-4, a * C_1 + c)
-
-
-def bns_dynamical_ejecta(M1, M2, R1_km=None, R2_km=None, R_1p4_km=12.0):
-    """BNS dynamical ejecta mass [Msun] -- Kruger & Foucart (2020) Eq. (6).
-
-    Fitted to 200 NR simulations (Dietrich & Ujevic 2017, Kiuchi+ 2019).
-    Result is in solar masses (the formula output is in units of 1e-3 Msun).
-
-    Sanity check (GW170817-like, M1=1.46, M2=1.27, R_1p4=12.0 km):
-        expected M_ej_dyn ~ 0.003-0.010 Msun
-    The fit residual quoted by Kruger & Foucart (2020) is sigma ~
-    0.004 Msun, so a single-system value within this band is consistent
-    with the fit even though the central value is closer to ~0.003-0.006.
-    AT2017gfo total ejecta ~ 0.05-0.08 Msun (Rastinejad+ 2025); the
-    dynamical component is a subset, with disk wind adding ~0.01-0.05 Msun.
-    """
-    M1 = np.asarray(M1, dtype=float)
-    M2 = np.asarray(M2, dtype=float)
-    R1 = R1_km if R1_km is not None else ns_radius(M1, R_1p4_km=R_1p4_km)
-    R2 = R2_km if R2_km is not None else ns_radius(M2, R_1p4_km=R_1p4_km)
-    C1 = _compactness(M1, R1)
-    C2 = _compactness(M2, R2)
-
-    a, b, c, n = -9.3335, 114.17, -337.56, 1.5465  # Kruger & Foucart 2020 Eq. 6, Table I
-    term1 = (a / C1 + b * (M2 / M1) ** n + c * C1) * M1
-    term2 = (a / C2 + b * (M1 / M2) ** n + c * C2) * M2
-    return np.maximum(0.0, term1 + term2) * 1e-3
-
-
 # ---------------------------------------------------------------------------
 # Disk mass = remnant mass - dynamical ejecta
 # ---------------------------------------------------------------------------
 def foucart_disk_mass(
-    M_BH, M_NS, a_BH=0.0, R_NS_km=None, R_1p4_km=12.0, f_disk=None, clip_Q=None, clip_chi=None
+    M_BH, M_NS, a_BH=0.0, R_NS_km=None, R_1p4_km=12.0, clip_Q=None, clip_chi=None
 ):
     """BHNS *late-time effective* accretion disk mass [Msun].
 
-    Default behaviour (f_disk=None): computes
         M_disk = M_rem(Foucart 2018) - M_dyn(Kruger & Foucart 2020)
-    which properly separates the disk from dynamical ejecta.
+
+    which separates the disk from dynamical ejecta.  The subtraction is this
+    project's decomposition; neither paper writes it as a disk-mass formula.
 
     Time-scope note.  Foucart (2018) defines ``M_rem`` as the bound
     baryon mass outside the BH at t ~ 10 ms after merger.  At that
@@ -827,8 +439,6 @@ def foucart_disk_mass(
     accretion timescale, well after the 10 ms snapshot) and for
     comparison with downstream classification thresholds
     (``MDISK_SHORT``, ``MDISK_LONG``).
-
-    Legacy behaviour (f_disk=<float>): returns f_disk * M_rem as before.
 
     Parameters
     ----------
@@ -844,182 +454,21 @@ def foucart_disk_mass(
     M_rem = foucart_remnant_mass(
         M_BH, M_NS, a_BH=a_BH, R_NS_km=R_NS_km, R_1p4_km=R_1p4_km, clip_Q=clip_Q, clip_chi=clip_chi
     )
-    if f_disk is not None:
-        return f_disk * M_rem
-
     M_dyn = bhns_dynamical_ejecta(M_BH, M_NS, a_BH, R_NS_km=R_NS_km, R_1p4_km=R_1p4_km)
     return np.maximum(0.0, M_rem - M_dyn)
 
 
 # ---------------------------------------------------------------------------
-# BH spin misalignment (Issue 5)
+# BH spin misalignment
 # ---------------------------------------------------------------------------
-def effective_aligned_spin(a_BH, theta_tilt):
-    """``a_BH * cos(theta_tilt)``, clipped at zero.
-
-    The aligned-spin Foucart 2018 fit overestimates BHNS disk mass for
-    misaligned BHs; Kawaguchi et al. (2015) NR shows disk mass dropping
-    to near zero past ~50-60 deg of tilt.
-    """
-    return np.maximum(0.0, np.asarray(a_BH) * np.cos(np.asarray(theta_tilt)))
-
-
 MISALIGNMENT_SYSTEMATIC_FACTOR = 0.5
-"""Order-unity heuristic for the population-averaged reduction in BHNS
-GRB fractions from BH spin-orbit misalignment.  Roughly half of BHNS
-systems have tilt > 45 deg in the Fragos et al. (2010) and Gerosa et al.
-(2018) distributions, and Kawaguchi et al. (2015) NR simulations show
-the disk mass collapses to near zero past tilt ~50-60 deg.  Applied at
-the *population* level by ``grb_rates.apply_bhns_misalignment``; do
-*not* combine it with the per-system ``effective_aligned_spin`` route
-or the suppression double-counts."""
-
-
-# ---------------------------------------------------------------------------
-# Gottlieb et al. (2025) HMNS disk-wind inputs to the breakout model
-# ---------------------------------------------------------------------------
-# Reference: Gottlieb et al. 2025, arXiv:2411.13657.
-
-GOTTLIEB25_WIND_FRAC = 0.3
-"""Disk-wind ejected fraction ``f_wind = M_ej / M_d`` adopted by
-Gottlieb+25 Sec. 3.1 (their weak-field value)."""
-
-GOTTLIEB25_T_HMNS_RANGE = (0.1, 10.0)
-"""Long-lived-HMNS lifetime window [s].  Gottlieb+25 Sec. 2.3.2 give
-``0.1 s <~ t_HMNS <~ 1 s`` for the long-lived HMNSs that power sbGRBs;
-the upper decade to 10 s has no source.  Used as the HMNS launch-delay
-prior in ``grb_rates.breakout_fraction_bns``."""
-
-# ---------------------------------------------------------------------------
-# Pais et al. (2025) BNS jet breakout  [arXiv:2407.19002]
-# ---------------------------------------------------------------------------
-# Pais, Piran, Kiuchi & Shibata (2025) inject an unmagnetized relativistic
-# jet into the neutrino-radiation-GRMHD BNS post-merger environment of
-# Kiuchi et al. (2023) and confirm the Gottlieb & Nakar (2022,
-# arXiv:2106.03860) semi-analytic breakout estimate adapted to the
-# anisotropic, funnel-bearing ejecta of a BNS merger.  The constants below
-# back the per-system breakout test used by ``grb_rates.breakout_fraction_bns``.
-#
-# Provenance caveat: the prefactors PAIS_BREAKOUT_COEFF and PAIS_COLL_NORM
-# are calibrated to a single GW170817-like run (a 1.2 + 1.5 Msun SFHo
-# merger, M_ej ~ 1.5e-2 Msun, ~10 deg funnel).  Pais et al. note the escape
-# energy "might differ by a factor of a few"; absolute breakout fractions
-# inherit that systematic even though E_ej scales per system here.
-
-_C_CM_S = 2.99792458e10  # speed of light [cm/s]
-_MSUN_G = 1.989e33  # solar mass [g]
-
-PAIS_BREAKOUT_COEFF = 150.0
-"""Numerical prefactor in the Pais et al. (2025) Eq. (4) breakout
-criterion, ``E_j > coeff * [(t_d/t_e)^2 + 2] * E_ej(<theta_j) * theta_j^2``.
-This is the Gottlieb & Nakar (2022) spherical estimate adapted to the
-anisotropic BNS ejecta of Kiuchi et al. (2023); the value absorbs the
-funnel geometry of that simulation."""
-
-PAIS_COLL_NORM = 3.6e49
-"""Collimation-energy normalisation [erg] in Pais et al. (2025) Eq. (3),
-``E_coll(theta_j) = norm * (theta_j / 0.1 rad)^4 * (t_e / 1 s)``.  Fit to
-the Kiuchi et al. (2023) background; the prefactor is tailored to that
-ejecta energy distribution."""
-
-V_EJ_BNS = 0.15
-"""Characteristic BNS post-merger ejecta velocity [units of c].  Pais et
-al. (2025) §2 report ~0.15 c for the secular post-merger ejecta at
-t ~ 1 s, slower than the ~0.2 c literature average (Sekiguchi et al.
-2016) because it is launched at the outskirt of the massive torus."""
-
-EPS_JET = 0.01
-"""Disk-to-jet energy conversion efficiency, ``E_j = EPS_JET * M_disk *
-c^2``.  CALIBRATION, not from a single paper: chosen so a GW170817-like
-disk (``M_disk ~ 1.5e-3 Msun`` from ``bns_disk_mass`` at R_1.4 = 12 km)
-yields ``E_j ~ 3e49 erg``, the successful-jet energy of the late-launch
-Pais et al. (2025) simulation that matches the GW170817 radio afterglow."""
-
-T_E_RANGE = (0.05, 0.3)
-"""Engine working-time window [s] for a sGRB jet (Pais et al. 2025 §3.3,
-Fig. 3): jets with theta_j = 5-10 deg need t_e ~ 0.05-0.3 s to break out,
-all compatible with observed sGRB durations."""
-
-T_D_PROMPT_RANGE = (0.01, 0.1)
-"""Merger-to-jet-launch delay window [s] for prompt-collapse remnants,
-where the BH forms and the low-density polar funnel clears quickly (Pais
-et al. 2025 §2: BH formation and funnel onset within ~0.03-0.1 s).
-Long-lived / short-lived HMNS remnants instead launch only after the NS
-collapses, so their delay is the HMNS lifetime ``GOTTLIEB25_T_HMNS_RANGE``;
-the ``(t_d/t_e)^2`` term in Eq. (4) then suppresses their breakout."""
-
-
-def jet_energy_from_disk(M_disk, eps_jet=EPS_JET):
-    """Two-sided jet energy [erg] from the accretion disk mass.
-
-    ``E_j = eps_jet * M_disk * c^2`` with ``M_disk`` in Msun.  See
-    ``EPS_JET`` for the efficiency calibration.
-    """
-    M_disk = np.asarray(M_disk, dtype=float)
-    return eps_jet * M_disk * _MSUN_G * _C_CM_S**2
-
-
-def ejecta_energy_in_cone(M_ej, theta_j_rad, v_ej=V_EJ_BNS):
-    """Kinetic energy of ejecta inside the jet cone [erg].
-
-    ``E_ej(<theta_j) = (1 - cos theta_j) * 0.5 * M_ej * (v_ej c)^2`` with
-    ``M_ej`` in Msun and ``v_ej`` in units of c.  The ``(1 - cos theta_j)``
-    factor is the one-sided cone solid-angle fraction; for small angles it
-    reproduces the ``E_ej(<theta) ~ theta^2`` scaling Pais et al. (2025)
-    fit to the BNS background (their Eq. 4 discussion).
-    """
-    M_ej = np.asarray(M_ej, dtype=float)
-    theta = np.asarray(theta_j_rad, dtype=float)
-    v_cm = v_ej * _C_CM_S
-    return (1.0 - np.cos(theta)) * 0.5 * M_ej * _MSUN_G * v_cm**2
-
-
-def pais_collimation_energy(theta_j_rad, t_e, norm=PAIS_COLL_NORM):
-    """Energy required to collimate the jet to ``theta_j`` [erg].
-
-    Pais et al. (2025) Eq. (3):
-    ``E_coll = norm * (theta_j / 0.1 rad)^4 * (t_e / 1 s)``.
-    """
-    theta = np.asarray(theta_j_rad, dtype=float)
-    t_e = np.asarray(t_e, dtype=float)
-    return norm * (theta / 0.1) ** 4 * (t_e / 1.0)
-
-
-def jet_breaks_out_pais(
-    E_j, E_ej_cone, theta_j_rad, t_d, t_e, coeff=PAIS_BREAKOUT_COEFF, require_collimation=True
-):
-    """Per-system jet breakout boolean (Pais et al. 2025).
-
-    Escape criterion (Eq. 4):
-        ``E_j > coeff * [(t_d / t_e)^2 + 2] * E_ej(<theta_j) * theta_j^2``.
-    When ``require_collimation`` is True the jet must also satisfy the
-    collimation condition (Eq. 3), ``E_j > pais_collimation_energy(...)``.
-
-    All inputs broadcast against each other; energies in erg, angles in
-    radians, times in seconds.  Returns a boolean array.
-    """
-    E_j = np.asarray(E_j, dtype=float)
-    E_ej_cone = np.asarray(E_ej_cone, dtype=float)
-    theta = np.asarray(theta_j_rad, dtype=float)
-    t_d = np.asarray(t_d, dtype=float)
-    t_e = np.asarray(t_e, dtype=float)
-
-    E_thresh = coeff * ((t_d / t_e) ** 2 + 2.0) * E_ej_cone * theta**2
-    escape = E_j > E_thresh
-    if require_collimation:
-        escape = escape & (E_j > pais_collimation_energy(theta, t_e, norm=PAIS_COLL_NORM))
-    return escape
-
-
-# ---------------------------------------------------------------------------
-# Module-level __getattr__ for deprecated attributes
-# ---------------------------------------------------------------------------
-def __getattr__(name):
-    if name == "MEAN_MASS_EVOLVED":
-        warnings.warn(
-            "MEAN_MASS_EVOLVED is deprecated; use grb_rates.calibrate_mean_mass_evolved() instead",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-        return _MEAN_MASS_EVOLVED_VALUE
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+"""CODE HEURISTIC: an order-unity population-averaged reduction in BHNS GRB
+fractions from BH spin-orbit misalignment.  No paper sets this value.
+Kawaguchi et al. (2015, PRD 92, 024014) show that tilt suppresses the disk:
+at Q = 5, chi = 0.75 a disk above 0.1 Msun needs tilt < 70 deg (C = 0.140)
+or < 50 deg (C = 0.160).  Fragos et al. (2010, ApJL 719, L79) point
+the other way for the size of the effect: they predict that most (> 67
+percent) Galactic field BH X-ray binaries have tilts <~ 10 deg, though that
+population is not BHNS progenitors.  Applied at
+the *population* level by ``grb_rates.apply_bhns_misalignment``; never
+also cut the sample."""

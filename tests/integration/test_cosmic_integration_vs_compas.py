@@ -29,10 +29,10 @@ All tests are gated by ``@pytest.mark.requires_data`` and
 the COMPAS HDF5 catalogues or without the upstream package.
 
 Reference papers (in ``papers/``):
-- Madau and Dickinson (2014) ARA&A 52, 415 [Madau_2014.pdf]
-- Neijssel et al. (2019) MNRAS 490, 3740 [Neijssel_2019.pdf]
-- Broekgaarden et al. (2021) arXiv:2103.02608 [Broekgaarden_2021.pdf]
-- Kroupa (2001) MNRAS 322, 231 [Kroupa_2001.pdf]
+- Madau and Dickinson (2014) ARA&A 52, 415 [star_formation_cosmology/Madau_2014.pdf]
+- Neijssel et al. (2019) MNRAS 490, 3740 [star_formation_cosmology/Neijssel_2019.pdf]
+- Broekgaarden et al. (2021) arXiv:2103.02608 [popsynth_compas/Broekgaarden_2021.pdf]
+- Kroupa (2001) MNRAS 322, 231 [popsynth_compas/Kroupa_2001.pdf]
 """
 
 from __future__ import annotations
@@ -156,7 +156,7 @@ def compas_xcheck_pipeline(bns_a_path):
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Madau and Dickinson (2014) ARA&A 52, 415 [Madau_2014.pdf]
+# Madau and Dickinson (2014) ARA&A 52, 415 [star_formation_cosmology/Madau_2014.pdf]
 # Eq. (15) at z = 0: psi(0) = 0.015 Msun yr^-1 Mpc^-3.
 # ─────────────────────────────────────────────────────────────────────
 @pytest.mark.requires_compas
@@ -211,7 +211,7 @@ def test_madau_dickinson_sfr_z0_value():
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Neijssel et al. (2019) MNRAS 490, 3740 [Neijssel_2019.pdf]
+# Neijssel et al. (2019) MNRAS 490, 3740 [star_formation_cosmology/Neijssel_2019.pdf]
 # Eq. (2) MSSFR log-normal: mu_0 = 0.035, sigma_0 = 0.39 (alpha = 0).
 # ─────────────────────────────────────────────────────────────────────
 @pytest.mark.requires_compas

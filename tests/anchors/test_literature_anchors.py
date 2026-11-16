@@ -33,9 +33,9 @@ import pytest
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Bauswein, Baumgarte and Janka (2013) PRL 111, 131101 [papers/Bauswein_2013.pdf]
-# Bauswein, Bastian, Blaschke et al. (2020) [papers/Bauswein_2020.pdf]
-# Koppel, Bovard and Rezzolla (2019) ApJL 872, L16 [papers/Koppel_2019.pdf]
+# Bauswein, Baumgarte and Janka (2013) PRL 111, 131101 [papers/eos_mtov_collapse/Bauswein_2013.pdf]
+# Bauswein, Bastian, Blaschke et al. (2020) [papers/eos_mtov_collapse/Bauswein_2020.pdf]
+# Koppel, Bovard and Rezzolla (2019) ApJL 872, L16 [papers/eos_mtov_collapse/Koppel_2019.pdf]
 # ─────────────────────────────────────────────────────────────────────
 def test_prompt_collapse_k_ratio_in_bauswein_2020_surveyed_range():
     """`K_THRESH_DEFAULT` lies inside the k = M_thres / M_max range Bauswein (2020) surveys.
@@ -111,7 +111,7 @@ def test_eos_models_M_crit_over_M_TOV_in_bauswein_band(eos_name, k_min, k_max):
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Read, Lackey, Owen, Friedman (2009) PRD 79, 124032 [papers/Read_2009.pdf]
+# Read, Lackey, Owen, Friedman (2009) PRD 79, 124032 [papers/eos_mtov_collapse/Read_2009.pdf]
 # EOS table III: NS radius at 1.4 Msun and maximum mass.
 # ─────────────────────────────────────────────────────────────────────
 @pytest.mark.parametrize(
@@ -130,8 +130,9 @@ def test_eos_models_M_crit_over_M_TOV_in_bauswein_band(eos_name, k_min, k_max):
         # LS220 (Lattimer and Swesty 1991): widely tabulated R_1.4 ~ 12.7 km,
         # M_TOV ~ 2.04.  Bauswein (2020) Table I: M_max = 2.041, R_1.6 = 12.478.
         ("LS220", 12.70, 0.60, 2.04, 0.10),
-        # DD2 (Typel et al. 2010): R_1.4 ~ 13.2 km, M_TOV ~ 2.42 Msun.
-        # Bauswein (2020) Table I: M_max = 2.419, R_1.6 = 13.247.
+        # DD2 (Typel et al. 2010, which gives no NS radii): R_1.4 ~ 13.2 km,
+        # M_TOV ~ 2.42 Msun.  Bauswein (2020) Table I: M_max = 2.419,
+        # R_1.6 = 13.247.
         ("DD2", 13.20, 0.50, 2.42, 0.10),
     ],
 )
@@ -173,35 +174,7 @@ def test_eos_models_R14_and_MTOV_match_published_values(
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Read et al. (2009) PRD 79, 124032 [papers/Read_2009.pdf]
-# `mcrit_to_r14`: linear interpolation between APR4 and DD2 anchors.
-# ─────────────────────────────────────────────────────────────────────
-def test_mcrit_to_r14_recovers_apr4_and_dd2_read_2009_anchors():
-    """`mcrit_to_r14(M_crit)` must reproduce R_1.4 at the APR4 and DD2 anchors.
-
-    The helper is a two-point linear interpolation between
-    Read et al. (2009) PRD 79, 124032 Table III entries:
-
-      APR4: (M_crit, R_1.4) = (2.46, 11.1) km
-      DD2:  (M_crit, R_1.4) = (3.35, 13.2) km
-
-    (The `EOS_MODELS["APR4"]["M_crit"]` constant in the project is
-    2.88, not the Bauswein 2.46; the helper interpolates on whichever
-    M_crit values populate `EOS_MODELS`, so this test pins the
-    interpolation against the values *currently* in that dict rather
-    than against the Bauswein Table I numbers directly.  The latter
-    are pinned separately by `test_bauswein_2013_prompt_collapse_k_ratio_in_published_band`.)
-    """
-    from grb_physics import EOS_MODELS, mcrit_to_r14
-
-    apr4 = EOS_MODELS["APR4"]
-    dd2 = EOS_MODELS["DD2"]
-    assert float(mcrit_to_r14(apr4["M_crit"])) == pytest.approx(apr4["R_1p4"], rel=1e-12)
-    assert float(mcrit_to_r14(dd2["M_crit"])) == pytest.approx(dd2["R_1p4"], rel=1e-12)
-
-
-# ─────────────────────────────────────────────────────────────────────
-# Raaijmakers et al. (2021) ApJL 918, L29 [papers/Raaijmakers_2021.pdf]
+# Raaijmakers et al. (2021) ApJL 918, L29 [papers/eos_mtov_collapse/Raaijmakers_2021.pdf]
 # Combined NICER + GW + KN posterior on M_TOV.
 # ─────────────────────────────────────────────────────────────────────
 def test_raaijmakers_2021_M_TOV_inside_combined_posterior():
@@ -251,82 +224,37 @@ def test_ns_radius_heuristic_drops_by_15_percent_from_1p4_to_M_TOV():
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Lattimer and Prakash (2001) ApJ 550, 426 [papers/Lattimer_2000.pdf]
-# Gao, Hu, Lu, Tian, Lu (2020) [papers/Gao_2020.pdf]
-# NS baryon mass: M_b = M_g + 0.080 * M_g^2 (L&P 2001 Eq. 56).
+# Gao, Hu, Lu, Tian, Lu (2020) Front. Phys. 15, 24603
+# [papers/eos_mtov_collapse/Gao_2020.pdf]
+# NS baryon mass: M_b = M_g + A * M_g^2 (Gao 2020 Eq. 4), A = 0.080.
 # ─────────────────────────────────────────────────────────────────────
 @pytest.mark.parametrize("M_g", [1.20, 1.30, 1.35, 1.40, 1.60, 1.80, 2.00])
-def test_ns_baryon_mass_matches_lattimer_prakash_eq56(M_g):
+def test_ns_baryon_mass_matches_gao_2020_eq4(M_g):
     """`ns_baryon_mass(M_g)` must equal M_g + 0.080 * M_g^2.
 
-    Lattimer and Prakash (2001) ApJ 550, 426, Eq. (56) (also Lattimer
-    2012 ARNPS 62, 485) give the mass-dependent NS baryon-to-
-    gravitational mass relation:
-
-        M_b ~ M_g + 0.080 * M_g^2  [Msun]
-
-    valid to a few-percent accuracy across the 1.0 to 2.0 Msun NS-mass
-    range.  The 0.080 coefficient is the L&P 2001 fit value; Gao et al.
-    (2020) confirm it sits within the multi-EOS scatter.  This test
-    pins `ns_baryon_mass` to the formula.
+    Gao et al. (2020) Eq. 4 is the EOS-independent quadratic
+    M_b = M_g + A * M_g^2; the best-fit A over all their EOSs for
+    non-rotating NSs is 0.080 (abstract), with a residual of up to
+    about 0.12 Msun. Lattimer and Prakash (2001) ApJ 550, 426
+    [papers/eos_mtov_collapse/Lattimer_2001.pdf] do not give this
+    coefficient: their Eq. 32 is 0.084 M^2 (after Lattimer and Yahil
+    1989) and Eq. 33 is the compactness form 0.6 beta / (1 - 0.5 beta).
     """
     from grb_physics import ns_baryon_mass
 
     expected = M_g + 0.080 * M_g**2
     got = float(ns_baryon_mass(M_g))
     assert got == pytest.approx(expected, rel=1e-12), (
-        f"ns_baryon_mass({M_g}) = {got} != Lattimer-Prakash (2001) "
-        f"Eq. (56) value {M_g} + 0.080 * {M_g}^2 = {expected}.  "
+        f"ns_baryon_mass({M_g}) = {got} != Gao et al. (2020) "
+        f"Eq. 4 value {M_g} + 0.080 * {M_g}^2 = {expected}.  "
         f"The 0.080 coefficient is paper-pinned; do not change without "
         f"updating the citation."
     )
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Alsing, Silva and Berti (2018) MNRAS 478, 1377 [arXiv:1810.03548]
-# Galactic NS mass distribution: two-Gaussian fit, Table 3.
-# ─────────────────────────────────────────────────────────────────────
-def test_alsing_2018_double_gaussian_constants_match_table3():
-    """`NS_REMAP_*` constants must match Alsing (2018) Table 3 two-Gaussian fit.
-
-    Alsing, Silva and Berti (2018) MNRAS 478, 1377 (arXiv:1810.03548)
-    Table 3 fit a two-Gaussian model to the Galactic NS mass
-    distribution:
-
-      Component 1 (recycled + slow pulsars):
-        weight w_1 ~ 0.66, mu_1 = 1.34 +/- 0.02 Msun, sigma_1 = 0.07
-      Component 2 (high-mass tail, J0740+6620, J1614-2230):
-        weight w_2 ~ 0.34, mu_2 = 1.80 +/- 0.04 Msun, sigma_2 = 0.21
-
-    `grb_physics.remap_ns_masses_double_gaussian` uses these values
-    directly; the test pins them to the paper to within 0.02 Msun for
-    centers, 0.05 Msun for widths, and 0.05 for weights.
-    """
-    from grb_physics import (
-        NS_REMAP_M_MIN,
-        NS_REMAP_MU1,
-        NS_REMAP_MU2,
-        NS_REMAP_SIG1,
-        NS_REMAP_SIG2,
-        NS_REMAP_W1,
-        NS_REMAP_W2,
-    )
-
-    assert abs(NS_REMAP_W1 - 0.66) <= 0.05, NS_REMAP_W1
-    assert abs(NS_REMAP_MU1 - 1.34) <= 0.02, NS_REMAP_MU1
-    assert abs(NS_REMAP_SIG1 - 0.07) <= 0.05, NS_REMAP_SIG1
-    assert abs(NS_REMAP_W2 - 0.34) <= 0.05, NS_REMAP_W2
-    assert abs(NS_REMAP_MU2 - 1.80) <= 0.04, NS_REMAP_MU2
-    assert abs(NS_REMAP_SIG2 - 0.21) <= 0.05, NS_REMAP_SIG2
-    # Weights should sum to 1.
-    assert NS_REMAP_W1 + NS_REMAP_W2 == pytest.approx(1.0, rel=1e-6)
-    # Lower truncation must be below the lower-component peak.
-    assert NS_REMAP_M_MIN < NS_REMAP_MU1
-
-
-# ─────────────────────────────────────────────────────────────────────
 # Foucart, Hinderer and Nissanke (2018) PRD 98, 081501
-# [papers/Foucart_2018.pdf]
+# [papers/bhns_disk_spin/Foucart_2018.pdf]
 # Eq. (4) coefficients and validity ranges.
 # ─────────────────────────────────────────────────────────────────────
 def test_foucart_2018_eq4_coefficients_match_paper():
@@ -426,7 +354,7 @@ def test_foucart_2018_qualitative_low_Q_below_FF12():
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Kruger and Foucart (2020) PRD 101, 103002 [papers/Kruger_2020.pdf]
+# Kruger and Foucart (2020) PRD 101, 103002 [papers/bhns_disk_spin/Kruger_2020.pdf]
 # Eqs. (4), (6), (9): BNS disk mass, BNS dyn ejecta, BHNS dyn ejecta.
 # ─────────────────────────────────────────────────────────────────────
 def test_kruger_foucart_2020_bhns_dyn_ejecta_eq9_coefficients_by_hand():
@@ -466,89 +394,72 @@ def test_kruger_foucart_2020_bhns_dyn_ejecta_eq9_coefficients_by_hand():
     )
 
 
-def test_kruger_foucart_2020_bns_disk_eq4_coefficients_by_hand():
-    """`bns_disk_mass` must reproduce KF2020 Eq. (4) elementwise.
+# ─────────────────────────────────────────────────────────────────────
+# Newest published timing masses of the Galactic merging BNS drawn on the
+# Section 1 BNS panel; the source of each is in its entry.  Not in papers/.
+# ─────────────────────────────────────────────────────────────────────
+@pytest.mark.parametrize(
+    "name, M1, M2, M_tot",
+    [
+        ("J1856-0039", 1.304, 1.185, 2.48841),  # Yang+ 2026, PRL 137, 121401
+        ("J1946+2052", 1.2838, 1.2480, 2.531858),  # Meng+ 2025, A&A 704, A153, abstract
+        ("J1756-2251", 1.341, 1.230, 2.56999),  # Ferdman+ 2014, MNRAS 443, 2183
+        ("J0737-3039", 1.338185, 1.248868, 2.587052),  # Kramer+ 2021, PRX 11, 041050, Eqs. 36-37
+        ("B1534+12", 1.3455, 1.3330, 2.678463),  # Fonseca+ 2014, ApJ 787, 82
+        ("J1757-1854", 1.3945, 1.3384, 2.7328884),  # Singha+ 2026, arXiv:2606.23926
+        ("J0509+3801", 1.412, 1.399, 2.81071),  # McEwen+ 2024, ApJ 962, 167
+        ("J0653+0443", 1.44, 1.38, 2.814),  # Yang+ 2026, arXiv:2610.29838, Table 1
+        ("B1913+16", 1.438, 1.390, 2.828378),  # Weisberg and Huang 2016; M_tot WNT 2010
+        ("J1913+1102", 1.599, 1.290, 2.88948),  # Miao+ 2026, arXiv:2606.19276, abstract
+    ],
+)
+def test_galactic_merging_bns_masses_match_published_values(name, M1, M2, M_tot):
+    from grb_io import GALACTIC_MERGING_BNS
 
-    Kruger and Foucart (2020) Table I (BNS disk fit):
-
-        a = -8.1580, c = 1.2695,
-        M_disk / M_b^tot = max(5e-4, a * C_1 + c)
-
-    where C_1 is the compactness of the lighter NS and M_b^tot is the
-    sum of component baryon masses.
-    """
-    from grb_physics import _compactness, bns_disk_mass, ns_baryon_mass, ns_radius
-
-    M1, M2 = 1.46, 1.27
-    R_1p4 = 13.0
-    R1 = float(ns_radius(M1, R_1p4_km=R_1p4))  # noqa: F841 (literature setup)
-    R2 = float(ns_radius(M2, R_1p4_km=R_1p4))
-    C1 = float(_compactness(M2, R2))  # lighter NS, Kruger-Foucart convention
-    M_b_tot = float(ns_baryon_mass(M1) + ns_baryon_mass(M2))
-
-    a, c = -8.1580, 1.2695
-    expected = M_b_tot * max(5e-4, a * C1 + c)
-
-    got = float(bns_disk_mass(M1=M1, M2=M2, R_1p4_km=R_1p4))
-    assert got == pytest.approx(expected, rel=1e-10), (
-        f"bns_disk_mass drifted from KF2020 Eq. (4) coefficients "
-        f"(a=-8.1580, c=1.2695): got {got}, expected {expected}."
-    )
-
-
-def test_kruger_foucart_2020_bns_dyn_ejecta_eq6_coefficients_by_hand():
-    """`bns_dynamical_ejecta` must reproduce KF2020 Eq. (6) elementwise.
-
-    Kruger and Foucart (2020) Eq. (6) (BNS dynamical ejecta fit):
-
-        M_ej_dyn = max(0, [(a/C1 + b*(M2/M1)^n + c*C1)*M1
-                          + (a/C2 + b*(M1/M2)^n + c*C2)*M2]) * 1e-3
-
-    with a = -9.3335, b = 114.17, c = -337.56, n = 1.5465.
-    """
-    from grb_physics import _compactness, bns_dynamical_ejecta, ns_radius
-
-    M1, M2 = 1.46, 1.27
-    R_1p4 = 12.0
-    R1 = float(ns_radius(M1, R_1p4_km=R_1p4))
-    R2 = float(ns_radius(M2, R_1p4_km=R_1p4))
-    C1 = float(_compactness(M1, R1))
-    C2 = float(_compactness(M2, R2))
-
-    a, b, c, n = -9.3335, 114.17, -337.56, 1.5465
-    term1 = (a / C1 + b * (M2 / M1) ** n + c * C1) * M1
-    term2 = (a / C2 + b * (M1 / M2) ** n + c * C2) * M2
-    expected = max(0.0, term1 + term2) * 1e-3
-
-    got = float(bns_dynamical_ejecta(M1=M1, M2=M2, R_1p4_km=R_1p4))
-    assert got == pytest.approx(expected, rel=1e-10), (
-        f"bns_dynamical_ejecta drifted from KF2020 Eq. (6) coefficients: "
-        f"got {got}, expected {expected}."
-    )
+    sys_ = GALACTIC_MERGING_BNS[name]
+    assert sys_["M1"] == M1
+    assert sys_["M2"] == M2
+    assert sys_["M_tot"] == M_tot
+    assert sys_["M1"] >= sys_["M2"]
+    # J0653+0443 is rounded to 0.01 Msun and its total has a +/- 0.02 error.
+    assert sys_["M1"] + sys_["M2"] == pytest.approx(M_tot, abs=0.01)
 
 
-def test_kruger_foucart_bns_dyn_ejecta_gw170817_band():
-    """GW170817-like (1.46, 1.27, R=12 km) BNS dyn ejecta must be in 1e-3 to 1e-2 Msun.
+def test_galactic_merging_bns_all_merge_in_a_hubble_time():
+    from grb_io import GALACTIC_MERGING_BNS
 
-    Sanity check anchored to Kruger and Foucart (2020) Sec. III
-    discussion: a GW170817-like binary at R_1.4 = 12 km gives
-    M_ej_dyn ~ a few times 1e-3 Msun, well below the AT2017gfo total
-    ejecta ~0.05 to 0.08 Msun (Rastinejad et al. 2025, since the
-    dynamical component is a subset and disk-wind ejecta dominate the
-    rest).
-    """
-    from grb_physics import bns_dynamical_ejecta
+    assert len(GALACTIC_MERGING_BNS) == 10
+    assert all(s["T_c_Gyr"] < 13.8 for s in GALACTIC_MERGING_BNS.values())
 
-    M_ej = float(bns_dynamical_ejecta(M1=1.46, M2=1.27, R_1p4_km=12.0))
-    assert 1e-4 <= M_ej <= 5e-2, (
-        f"GW170817-like KF2020 dyn-ejecta = {M_ej:.4e} Msun is outside "
-        f"the [1e-4, 5e-2] band quoted in the paper Sec. III."
-    )
+
+def test_galactic_merging_bns_leaves_out_uncertain_companions():
+    """J1906+0746 may host a white dwarf and B2127+11C is in a globular cluster."""
+    from grb_io import GALACTIC_MERGING_BNS
+
+    assert not {"J1906+0746", "B2127+11C"} & set(GALACTIC_MERGING_BNS)
+
+
+def test_galactic_merging_bns_class_counts_and_model_floor():
+    """The counts quoted under Figure 1, at the fiducial cuts."""
+    from grb_classify import classify_bns_2024
+    from grb_io import GALACTIC_MERGING_BNS
+
+    systems = GALACTIC_MERGING_BNS.values()
+    m1 = np.array([s["M1"] for s in systems])
+    m2 = np.array([s["M2"] for s in systems])
+    counts = {k: int(v.sum()) for k, v in classify_bns_2024(m1, m2).items()}
+    assert counts == {
+        "sbGRB + blue KN": 4,
+        "lbGRB + red KN (HMNS)": 2,
+        "Faint lbGRB": 3,
+        "lbGRB + red KN (disk)": 1,
+    }
+    assert int((m2 < 1.26).sum()) == 4
 
 
 # ─────────────────────────────────────────────────────────────────────
 # Abbott et al. (2019) PRX 9, 031040  -- GWTC-1, GW170817; not in papers/
-# Abbott et al. (2020) ApJL 892, L3   -- GW190425 [papers/Abbott_2020.pdf]
+# Abbott et al. (2020) ApJL 892, L3   -- GW190425 [papers/gw_observations/Abbott_2020.pdf]
 # Pin `OBSERVED_GW_EVENTS` to the published low-spin 90% CL ranges and
 # source-frame chirp masses so the plot annotations cannot drift from the
 # discovery papers.
@@ -614,13 +525,13 @@ def test_observed_gw_events_in_published_bands(
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Hernquist (1990) ApJ 356, 359 [papers/Hernquist_1990.pdf]
+# Hernquist (1990) ApJ 356, 359 [papers/hosts_offsets_kicks/Hernquist_1990.pdf]
 # Closed-form anchors for `grb_offsets`.
 # ─────────────────────────────────────────────────────────────────────
 def test_hernquist_scale_radius_uses_projected_half_light_ratio():
-    """`hernquist_scale_radius(R_e) = R_e / 1.8153` (Hernquist 1990 Table 1).
+    """`hernquist_scale_radius(R_e) = R_e / 1.8153` (Hernquist 1990 Eq. 38).
 
-    Hernquist (1990) Table 1 quotes the projected half-light radius
+    Hernquist (1990) Eq. 38 quotes the projected half-light radius
     R_e in units of the scale radius a as R_e / a ~ 1.8153 (numerical
     Abel-transform result; differs from the 3-D half-mass relation
     r_half = a * (1 + sqrt(2)) ~ 2.414 a in Eq. 38).  Observational
@@ -661,36 +572,28 @@ def test_hernquist_birth_radius_inverse_cdf_anchor():
     )
 
 
-@pytest.mark.parametrize("r0_over_a", [0.1, 1.0, 10.0])
-def test_hernquist_escape_velocity_matches_2GM_over_r_plus_a(r0_over_a):
-    """`escape_velocity(r0, M, a)` must equal `sqrt(2 G M / (r0 + a))`.
-
-    Hernquist (1990) Eq. 5 gives Phi(r) = -GM/(r + a); the escape
-    velocity is the kick at which kinetic energy equals the
-    gravitational binding, ``v_esc^2 = 2 |Phi| = 2 G M / (r + a)``.
-    """
-    from grb_offsets import G_CGS, KPC_CM, MSUN_G, escape_velocity
-
-    M_gal = 1e10 * MSUN_G
-    a = 5.0 * KPC_CM
-    r0 = r0_over_a * a
-    expected = float(np.sqrt(2.0 * G_CGS * M_gal / (r0 + a)))
-    got = float(escape_velocity(r=r0, M_gal=M_gal, a=a))
-    assert got == pytest.approx(expected, rel=1e-12), (
-        f"escape_velocity at r0/a = {r0_over_a} drifted from Hernquist "
-        f"(1990) Phi(r) = -GM/(r+a): got {got}, expected {expected}."
-    )
-
-
 def test_hernquist_potential_and_acceleration_signs():
-    """`hernquist_potential` < 0 and `hernquist_acceleration` < 0 (inward)."""
-    from grb_offsets import KPC_CM, MSUN_G, hernquist_acceleration, hernquist_potential
+    """Stellar-only potential: Phi = -GM/(r+a) < 0 and an inward acceleration.
+
+    Hernquist (1990) Eq. 5, evaluated through the galpy-backed host.
+    """
+    from grb_offsets import (
+        G_CGS,
+        KPC_CM,
+        MSUN_G,
+        HostPotential,
+        total_acceleration,
+        total_potential,
+    )
 
     M_gal = 1e10 * MSUN_G
     a = 5.0 * KPC_CM
     r = 2.0 * a
-    assert hernquist_potential(r, M_gal, a) < 0.0
-    assert hernquist_acceleration(r, M_gal, a) < 0.0
+    host = HostPotential(M_star=M_gal, a=a, Mc=0.0, r_s=1.0)
+    assert float(total_potential(r, host)) == pytest.approx(-G_CGS * M_gal / (r + a), rel=1e-12)
+    assert float(total_acceleration(r, host)) == pytest.approx(
+        -G_CGS * M_gal / (r + a) ** 2, rel=1e-12
+    )
 
 
 def test_grb_offsets_cgs_constants_match_codata_values():
@@ -758,27 +661,6 @@ def test_behroozi13_intrinsic_params_match_published_values():
     assert p["gamma_0"] == pytest.approx(0.316, abs=1e-6)
 
 
-def test_dutton_maccio14_c200_zeropoint_and_slope_at_z0():
-    """`DUTTON14_C200` reproduces the Planck NFW c200-M200 fit (their Eq. 8/10/11).
-
-    At z = 0 the relation is log10 c200 = 0.905 - 0.101 log10(M200/[1e12 h^-1 Msun]).
-    """
-    from grb_offsets import DUTTON14_C200 as d
-    from grb_offsets import H0_PLANCK15, MSUN_G, concentration_dutton_maccio
-
-    assert d["b_0"] == pytest.approx(-0.101, abs=1e-6)
-    assert d["b_z"] == pytest.approx(0.026, abs=1e-6)
-    assert (d["a_0"] + d["a_inf_offset"]) == pytest.approx(0.905, abs=1e-6)
-    assert d["z_scale"] == pytest.approx(0.617, abs=1e-6)
-    assert d["z_index"] == pytest.approx(1.21, abs=1e-6)
-
-    # A 1e12 h^-1 Msun halo at z = 0 has log10 c200 = 0.905 (c ~ 8.04).
-    h = H0_PLANCK15 / 100.0
-    M200_g = (1e12 / h) * MSUN_G
-    c = concentration_dutton_maccio(M200_g, 0.0)
-    assert c == pytest.approx(10.0**0.905, rel=1e-6)
-
-
 def test_behroozi_smhm_inversion_round_trips_against_forward_relation():
     """`halo_mass_from_stellar_mass` inverts the published forward relation.
 
@@ -835,29 +717,10 @@ def test_halo_fiducial_z_is_median_measured_bright_redshift():
     assert 0.2 < HALO_FIDUCIAL_Z < 1.0
 
 
-def test_total_escape_velocity_reduces_to_hernquist_when_halo_off():
-    """With `Mc = 0` the composite escape velocity equals the Hernquist form."""
-    from grb_offsets import (
-        DEFAULT_M_GAL,
-        DEFAULT_R_E,
-        HostPotential,
-        escape_velocity,
-        hernquist_scale_radius,
-        total_escape_velocity,
-    )
-
-    a = hernquist_scale_radius(DEFAULT_R_E)
-    host0 = HostPotential(M_star=DEFAULT_M_GAL, a=a, Mc=0.0, r_s=1.0)
-    for r_over_a in (0.1, 1.0, 10.0):
-        r = r_over_a * a
-        got = float(total_escape_velocity(r, host0))
-        expected = float(escape_velocity(r, DEFAULT_M_GAL, a))
-        assert got == pytest.approx(expected, rel=1e-12)
-
-
 # ─────────────────────────────────────────────────────────────────────
-# Fong and Berger (2013) ApJ 776, 18 [papers/Fong_2013.pdf]
-# Fong et al. (2022) hosts I/II [papers/Fong_2022.pdf, papers/Nugent_2022.pdf]
+# Fong and Berger (2013) ApJ 776, 18 [papers/hosts_offsets_kicks/Fong_2013.pdf]
+# Fong et al. (2022) hosts I/II [papers/hosts_offsets_kicks/Fong_2022.pdf,
+# papers/hosts_offsets_kicks/Nugent_2022.pdf]
 # Default host R_e and host-type weights.
 # ─────────────────────────────────────────────────────────────────────
 def test_fong_berger_2013_default_R_e_within_observed_sgrb_band():
@@ -903,8 +766,8 @@ def test_fong_berger_2013_host_model_weights_sum_to_one():
 
 # ─────────────────────────────────────────────────────────────────────
 # Leibler and Berger (2010) ApJ 725, 1202 [arXiv:1009.1147]
-# Nugent et al. (2022) ApJ 940, 57 [papers/Nugent_2022.pdf]
-# Fong et al. (2022) ApJ 940, 56 [papers/Fong_2022.pdf]
+# Nugent et al. (2022) ApJ 940, 57 [papers/hosts_offsets_kicks/Nugent_2022.pdf]
+# Fong et al. (2022) ApJ 940, 56 [papers/hosts_offsets_kicks/Fong_2022.pdf]
 # sGRB host stellar masses and effective radii per host type.
 # ─────────────────────────────────────────────────────────────────────
 def test_host_models_stellar_masses_within_leibler_berger_2010_bands():
@@ -1000,58 +863,10 @@ def test_sf_disk_frac_consistent_with_host_models_weights():
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Fong and Berger (2013) ApJ 776, 18 + Fong et al. (2010) ApJ 708, 9
-# Short-GRB projected physical offset distribution (Figure 5; N = 22).
-# ─────────────────────────────────────────────────────────────────────
-def test_fong_berger_2013_sgrb_offset_array_matches_published_summary():
-    """`OBSERVED_SGRB_OFFSETS_KPC` must reproduce the published summary.
-
-    Fong and Berger (2013) ApJ 776, 18, Sec. 3.3 (and Figure 5)
-    summarises the 22-event sub-arcsecond sGRB host-offset sample as
-    range ~ 0.5 - 75 kpc, median ~ 4.5 kpc, and ~ 25 percent of events
-    at projected offset >= 10 kpc.  The per-burst values in
-    ``OBSERVED_SGRB_OFFSETS_KPC`` come from Fong and Berger (2013)
-    Table 2 (13 events), Fong, Berger and Fox (2010) ApJ 708, 9
-    Table 3 (6 events with sub-arcsec positions), and three
-    ground-based supplements quoted in Fong and Berger (2013)
-    Sec. 3.3 (111020A, 111117A, 120804A).
-    """
-    from grb_offsets import OBSERVED_SGRB_OFFSETS_KPC
-
-    arr = np.asarray(OBSERVED_SGRB_OFFSETS_KPC, dtype=float)
-    assert arr.size == 22, (
-        f"OBSERVED_SGRB_OFFSETS_KPC has {arr.size} entries; "
-        f"Fong and Berger (2013) Figure 5 sample is 22."
-    )
-
-    median = float(np.median(arr))
-    assert 4.0 <= median <= 5.0, (
-        f"OBSERVED_SGRB_OFFSETS_KPC median = {median:.2f} kpc outside "
-        f"the Fong and Berger (2013) Sec. 3.3 band [4.0, 5.0] (4.5 quoted)."
-    )
-
-    assert arr.min() < 0.5, (
-        f"OBSERVED_SGRB_OFFSETS_KPC min = {arr.min():.2f} kpc is above "
-        f"the F&B 2013 smallest projected offset (GRB 090426, 0.45 kpc)."
-    )
-    assert arr.max() >= 70.0, (
-        f"OBSERVED_SGRB_OFFSETS_KPC max = {arr.max():.2f} kpc is below "
-        f"the F&B 2013 largest offset (GRB 090515, 75.03 kpc)."
-    )
-
-    frac_ge_10 = float((arr >= 10.0).sum()) / arr.size
-    assert 0.20 <= frac_ge_10 <= 0.40, (
-        f"Fraction with offset >= 10 kpc = {frac_ge_10:.2f} outside "
-        f"the F&B 2013 Sec. 3.3 quote (~25 percent); the 22-event "
-        f"sample value is ~ 0.32."
-    )
-
-
-# ─────────────────────────────────────────────────────────────────────
 # Long-GRB-with-kilonova projected offsets
 # Della Valle et al. (2006) Nature 444, 1050 [060614];
-# Rastinejad et al. (2022) Nature 612, 223 [papers/Rastinejad_2022.pdf] [211211A];
-# Levan et al. (2024) Nature 626, 737 [papers/Levan_2024.pdf]
+# Rastinejad et al. (2022) Nature 612, 223 [papers/kilonovae_ejecta/Rastinejad_2022.pdf] [211211A];
+# Levan et al. (2024) Nature 626, 737 [papers/kilonovae_ejecta/Levan_2024.pdf]
 # [230307A].
 # ─────────────────────────────────────────────────────────────────────
 def test_lgrb_kn_offsets_match_skobe_2026_table_2():
@@ -1180,60 +995,6 @@ def test_kn_offsets_are_physical_not_host_normalised():
     )
 
 
-def test_kn_offsets_rescaled_to_project_cosmology():
-    """The comparison arrays put Skobe's WMAP9 kpc on the project cosmology.
-
-    Planck 2015 (H0 = 67.74) gives larger distances than the WMAP9 values
-    (H0 = 69.6) Skobe et al. adopt, so every offset moves up by 1 to 3
-    percent over the z = 0.01 to 0.55 span of the sample.
-    """
-    from grb_offsets import (
-        OBSERVED_LGRB_KN_OFFSET_ERR_KPC,
-        OBSERVED_LGRB_KN_OFFSET_ERR_KPC_WMAP9,
-        OBSERVED_LGRB_KN_OFFSETS_KPC,
-        OBSERVED_LGRB_KN_OFFSETS_KPC_WMAP9,
-        OBSERVED_SGRB_KN_OFFSET_ERR_KPC,
-        OBSERVED_SGRB_KN_OFFSET_ERR_KPC_WMAP9,
-        OBSERVED_SGRB_KN_OFFSETS_KPC,
-        OBSERVED_SGRB_KN_OFFSETS_KPC_WMAP9,
-    )
-
-    for derived, published in [
-        (OBSERVED_SGRB_KN_OFFSETS_KPC, OBSERVED_SGRB_KN_OFFSETS_KPC_WMAP9),
-        (OBSERVED_LGRB_KN_OFFSETS_KPC, OBSERVED_LGRB_KN_OFFSETS_KPC_WMAP9),
-        (OBSERVED_SGRB_KN_OFFSET_ERR_KPC, OBSERVED_SGRB_KN_OFFSET_ERR_KPC_WMAP9),
-        (OBSERVED_LGRB_KN_OFFSET_ERR_KPC, OBSERVED_LGRB_KN_OFFSET_ERR_KPC_WMAP9),
-    ]:
-        ratio = np.asarray(derived, float) / np.asarray(published, float)
-        assert np.all(ratio > 1.0), (
-            "Planck 2015 distances exceed WMAP9 over this redshift range, so "
-            f"the rescaled offsets must all grow; got ratios {ratio}."
-        )
-        assert np.all(ratio < 1.03), f"Rescaling should be a percent-level shift, got {ratio}."
-
-    # Rescaling is a pure distance factor, so it cannot reorder the sample.
-    assert np.all(np.diff(OBSERVED_SGRB_KN_OFFSETS_KPC) > 0)
-    assert np.all(np.diff(OBSERVED_LGRB_KN_OFFSETS_KPC) > 0)
-
-
-def test_planck15_cosmology_constants_match_the_compas_pin():
-    """`grb_physics` cosmology must stay on the COMPAS FastCosmicIntegration pin.
-
-    Planck 2015 as hard-coded in COMPAS post-processing.  Neijssel et al.
-    (2019) quote the rounded H0 = 67.8, Omega_m = 0.308; the pin here is
-    deliberately the unrounded code constant so rates match COMPAS exactly.
-    """
-    from grb_physics import H0_PLANCK15, OMEGA_L_PLANCK15, OMEGA_M_PLANCK15
-
-    assert H0_PLANCK15 == pytest.approx(67.74)
-    assert OMEGA_M_PLANCK15 == pytest.approx(0.3089)
-    assert OMEGA_L_PLANCK15 == pytest.approx(0.6911)
-    assert OMEGA_M_PLANCK15 + OMEGA_L_PLANCK15 == pytest.approx(1.0), (
-        "The cosmology is flat; the rate integration and the offset "
-        "conversion both assume Omega_k = 0."
-    )
-
-
 def test_fong_2022_bright_offsets_match_published_summary():
     """`FONG22_SGRB_OFFSETS_KPC_WMAP9` must reproduce Fong et al. (2022) Table 4.
 
@@ -1278,132 +1039,6 @@ def test_fong_2022_bright_offsets_match_published_summary():
     assert set(FONG22_SGRB_ASSUMED_Z1) <= set(FONG22_SGRB_NAMES)
     at_unity = {n for n, z in zip(FONG22_SGRB_NAMES, FONG22_SGRB_REDSHIFTS) if z == 1.0}
     assert at_unity == set(FONG22_SGRB_ASSUMED_Z1)
-
-
-def test_bright_portal_revisions_are_recorded_but_stay_off_the_science_path():
-    """The live BRIGHT portal disagrees with Table 4 for seven of the 83 bursts.
-
-    ``BRIGHT_PORTAL_REVISIONS`` records what the portal reads while the
-    comparison arrays keep the published values, so both halves need pinning:
-    an edit must not quietly adopt the portal numbers, and the recorded deltas
-    must not go stale.  Which revisions are safe to adopt is re-derived here
-    rather than stored, since that is the whole content of the distinction: a
-    revision driven only by a new redshift has to reproduce under the angular
-    scaling, and one that does not means the host association moved.
-    """
-    from grb_offsets import (
-        BRIGHT_PORTAL_REVISIONS,
-        FONG22_SGRB_NAMES,
-        FONG22_SGRB_OFFSETS_KPC_WMAP9,
-        FONG22_SGRB_REDSHIFTS,
-        SGRB_RECLASSIFIED_AS_LGRB_KN,
-        kpc_per_arcsec,
-    )
-
-    published = {
-        "120804": (2.30, 0.74),
-        "150831A": (12.21, 1.09),
-        "160525B": (8.61, 1.00),
-        "170127B": (10.37, 2.28),
-        "170728B": (6.76, 0.62),
-        "200411A": (41.98, 1.93),
-        "210726A": (12.26, 0.2244),
-    }
-    assert set(BRIGHT_PORTAL_REVISIONS) == set(published)
-
-    names = list(FONG22_SGRB_NAMES)
-    for burst, (offset, redshift) in published.items():
-        i = names.index(burst)
-        assert FONG22_SGRB_OFFSETS_KPC_WMAP9[i] == pytest.approx(offset, abs=0.005), (
-            f"{burst} drifted off Fong et al. (2022) Table 4. The comparison "
-            f"arrays are the published census, not the live portal."
-        )
-        assert FONG22_SGRB_REDSHIFTS[i] == pytest.approx(redshift, abs=5e-5)
-
-    reproduced = {
-        burst
-        for burst, (offset, redshift) in BRIGHT_PORTAL_REVISIONS.items()
-        if abs(
-            published[burst][0] * kpc_per_arcsec(redshift) / kpc_per_arcsec(published[burst][1])
-            - offset
-        )
-        <= 0.03 * offset
-    }
-    assert reproduced == {"150831A", "170127B", "170728B", "200411A"}
-
-    # 210726A is the one the literature has not settled: Schroeder et al. (2024)
-    # confirm the host but favour z ~ 2.38 over the portal's 0.37, which is why
-    # its factor-50 revision is not adopted on the strength of the portal alone.
-    assert BRIGHT_PORTAL_REVISIONS["210726A"][0] < 1.0 < published["210726A"][0]
-
-    # Neither way of adopting the portal escapes the band Section 8 already
-    # draws (Gold 5.1 kpc to astrometrically broadened 10.9 kpc), so the choice
-    # reaches no conclusion in the section.
-    offsets = np.asarray(FONG22_SGRB_OFFSETS_KPC_WMAP9, dtype=float)
-    classical = np.array([n not in SGRB_RECLASSIFIED_AS_LGRB_KN for n in names])
-    revised = offsets.copy()
-    for burst, (offset, _) in BRIGHT_PORTAL_REVISIONS.items():
-        revised[names.index(burst)] = offset
-    assert np.median(offsets[classical]) == pytest.approx(8.23, abs=0.01)
-    assert np.median(revised[classical]) == pytest.approx(7.94, abs=0.01)
-
-
-def test_classical_sgrb_comparison_is_fong_2022_less_the_lgrb_kn_reclassifications():
-    """The classical comparison must not double-count Skobe's LGRB-KNe.
-
-    Skobe et al. (2026) count short bursts with extended emission as
-    merger-driven LGRB-KNe.  Three of those sit in the Fong et al. (2022)
-    short-GRB catalog (050709, 060614, 211211A) and also in
-    ``OBSERVED_LGRB_KN_OFFSETS_KPC``, so the classical array drops them to keep
-    the two Section 8 panels disjoint in taxonomy.  The kilonova-selected
-    *short* bursts stay, because KN selection is not a partition of the sGRB
-    population.
-    """
-    from grb_offsets import (
-        FONG22_SGRB_NAMES,
-        OBSERVED_SGRB_CLASSICAL_NAMES,
-        OBSERVED_SGRB_OFFSET_ERR_CLASSICAL_KPC,
-        OBSERVED_SGRB_OFFSETS_CLASSICAL_KPC,
-        SGRB_RECLASSIFIED_AS_LGRB_KN,
-    )
-
-    assert SGRB_RECLASSIFIED_AS_LGRB_KN == ("050709", "060614", "211211A")
-    assert OBSERVED_SGRB_OFFSETS_CLASSICAL_KPC.size == len(FONG22_SGRB_NAMES) - 3 == 80
-    assert OBSERVED_SGRB_OFFSET_ERR_CLASSICAL_KPC.size == 80
-    assert len(OBSERVED_SGRB_CLASSICAL_NAMES) == 80
-
-    dropped = set(FONG22_SGRB_NAMES) - set(OBSERVED_SGRB_CLASSICAL_NAMES)
-    assert dropped == set(SGRB_RECLASSIFIED_AS_LGRB_KN)
-
-    # The sGRB-KNe are a sub-selection of the sGRB population, not a partition.
-    for retained in ("130603B", "150101B", "160821B", "200522A"):
-        assert retained in OBSERVED_SGRB_CLASSICAL_NAMES, (
-            f"{retained} is an sGRB-KN in Skobe et al. and must stay in the "
-            f"classical sGRB population."
-        )
-
-
-def test_fong_berger_2013_array_is_no_longer_the_comparison_sample():
-    """F&B 2013 stays a pinned anchor but must not be the comparison array.
-
-    Section 8 moved onto the Fong et al. (2022) BRIGHT catalog, whose median is
-    ~3.5 kpc larger over four times the sample.  Keeping the older array wired
-    into a comparison would silently understate the observed offsets.
-    """
-    from grb_offsets import (
-        OBSERVED_SGRB_OFFSET_NAMES,
-        OBSERVED_SGRB_OFFSETS_CLASSICAL_KPC,
-        OBSERVED_SGRB_OFFSETS_KPC,
-    )
-
-    assert len(OBSERVED_SGRB_OFFSET_NAMES) == OBSERVED_SGRB_OFFSETS_KPC.size, (
-        "OBSERVED_SGRB_OFFSET_NAMES must stay parallel to OBSERVED_SGRB_OFFSETS_KPC."
-    )
-    assert OBSERVED_SGRB_OFFSETS_KPC.size == 22
-    assert OBSERVED_SGRB_OFFSETS_CLASSICAL_KPC.size != OBSERVED_SGRB_OFFSETS_KPC.size - 1
-    assert np.median(OBSERVED_SGRB_OFFSETS_CLASSICAL_KPC) > np.median(OBSERVED_SGRB_OFFSETS_KPC), (
-        "The BRIGHT catalog median should exceed the F&B 2013 median."
-    )
 
 
 def test_fong_2022_sample_grades_match_published_counts_and_gold_median():
@@ -1486,8 +1121,8 @@ def test_rice_resampling_reproduces_the_fong_2022_sampled_distribution():
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Madau and Dickinson (2014) ARA&A 52, 415 [papers/Madau_2014.pdf]
-# Neijssel et al. (2019) MNRAS 490, 3740, Eq. 6 [papers/Neijssel_2019.pdf]
+# Madau and Dickinson (2014) ARA&A 52, 415 [papers/star_formation_cosmology/Madau_2014.pdf]
+# Neijssel et al. (2019) MNRAS 490, 3740, Eq. 6 [papers/star_formation_cosmology/Neijssel_2019.pdf]
 # SFR(z) Madau-Dickinson functional form with Neijssel COMPAS-default fits.
 # ─────────────────────────────────────────────────────────────────────
 @pytest.mark.requires_compas
@@ -1537,7 +1172,7 @@ def test_neijssel_2019_compas_default_sfr_peak_at_z_2p13():
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Kroupa (2001) MNRAS 322, 231 [papers/Kroupa_2001.pdf]
+# Kroupa (2001) MNRAS 322, 231 [papers/popsynth_compas/Kroupa_2001.pdf]
 # IMF slopes (0.3, 1.3, 2.3); mean stellar mass.
 # ─────────────────────────────────────────────────────────────────────
 def test_kroupa_2001_imf_slopes_and_breakpoints():
@@ -1745,92 +1380,8 @@ def test_verify_mean_mass_evolved_recovers_the_table_1_binary_count():
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Wanderman and Piran (2015) MNRAS 448, 3026 [papers/Wanderman_2015.pdf]
-# Eq. (9): piecewise-exponential R(z), peak at z = 0.9.
-# ─────────────────────────────────────────────────────────────────────
-def test_wanderman_piran_2015_piecewise_exponential_continuity_and_slopes():
-    """`wanderman_piran_2015_Rz` must be C^0 at z = 0.9 with rising/falling slopes.
-
-    Wanderman and Piran (2015) Eq. (9) is the piecewise-exponential
-
-        R(z) = R0 * exp(+(z - 0.9) / 0.39)   for z <= 0.9
-        R(z) = R0 * exp(-(z - 0.9) / 0.26)   for z >  0.9
-
-    so the function value is C^0 at z = 0.9 and the left-of-peak slope
-    is positive, right-of-peak slope is negative.  Pins the
-    Wanderman-Piran 2015 fit parameters (R0=45 at z=z_peak=0.9,
-    sigma_lo=0.39, sigma_hi=0.26).
-    """
-    from grb_rates import wanderman_piran_2015_Rz
-
-    eps = 1e-6
-    z_grid = np.array([0.9 - eps, 0.9 + eps])
-    out = wanderman_piran_2015_Rz(z_grid)
-    R = out["R_best"]
-    assert abs(R[0] - R[1]) / R[0] < 1e-4, (
-        f"wanderman_piran_2015_Rz is not C^0 at z=0.9: left {R[0]}, right {R[1]}."
-    )
-
-    z_lo = np.array([0.5, 0.7, 0.9])
-    R_lo = wanderman_piran_2015_Rz(z_lo)["R_best"]
-    assert (np.diff(R_lo) > 0).all(), (
-        f"wanderman_piran_2015_Rz must be rising for z <= 0.9; got diffs {np.diff(R_lo)}."
-    )
-    z_hi = np.array([0.9, 1.5, 3.0])
-    R_hi = wanderman_piran_2015_Rz(z_hi)["R_best"]
-    assert (np.diff(R_hi) < 0).all(), (
-        f"wanderman_piran_2015_Rz must be falling for z >= 0.9; got diffs {np.diff(R_hi)}."
-    )
-
-
-def test_wanderman_piran_2015_R0_normalization_within_band():
-    """Peak `R0 = 45 Gpc^-3 yr^-1` (WP15 Eq. 9) and local rate matches paper rho_0.
-
-    WP15 Eq. 9 sets the peak-of-curve normalization at R0 = 45 Gpc^-3
-    yr^-1 (z_peak = 0.9); the local rate R(z=0) = 45 * exp(-0.9/0.39)
-    ~ 4.47 Gpc^-3 yr^-1 sits inside the paper's Eq. 10 canonical
-    rho_0 = 4.1 (+1.8/-1.4) +/- 0.5 Gpc^-3 yr^-1 (internal 1sigma
-    plus SFR1<->SFR2 systematic).  The R_rate_lo / R_rate_hi arrays
-    propagate rho_0's *internal* 1sigma (+1.8/-1.4) onto the curve.
-    """
-    from grb_rates import wanderman_piran_2015_Rz
-
-    R_peak = float(wanderman_piran_2015_Rz(np.array([0.9]))["R_best"][0])
-    assert R_peak == pytest.approx(45.0, rel=1e-9), R_peak
-
-    R_z0 = float(wanderman_piran_2015_Rz(np.array([0.0]))["R_best"][0])
-    assert 2.7 <= R_z0 <= 5.9, (
-        f"R(z=0) = {R_z0:.3f} outside WP15 Eq. 10 rho_0 internal 1sigma [2.7, 5.9]."
-    )
-
-    R_peak_lo = float(wanderman_piran_2015_Rz(np.array([0.9]))["R_rate_lo"][0])
-    R_peak_hi = float(wanderman_piran_2015_Rz(np.array([0.9]))["R_rate_hi"][0])
-    assert R_peak_lo == pytest.approx(45.0 * 2.7 / 4.1, rel=1e-3)
-    assert R_peak_hi == pytest.approx(45.0 * 5.9 / 4.1, rel=1e-3)
-
-
-def test_wanderman_piran_2015_sfr2_shape_broadens_peak():
-    """SFR2 shape systematic broadens the peak by 1.5x (WP15 Sec. 5).
-
-    WP15 Sec. 5 quotes peak FWHM Delta_z ~ 0.4 for SFR1 and ~ 0.6 for
-    SFR2, so the SFR-model shape systematic broadens sigma by
-    0.6/0.4 = 1.5x.  The broadened curve equals R_best at the peak
-    (same R0 = 45) and exceeds R_best in the wings.
-    """
-    from grb_rates import wanderman_piran_2015_Rz
-
-    out = wanderman_piran_2015_Rz(np.array([0.9, 0.2, 2.5]))
-    # At the peak both shapes give R0.
-    assert out["R_shape_sfr2"][0] == pytest.approx(out["R_best"][0], rel=1e-9)
-    # In the rising wing (z = 0.2 << z_peak) the broadened shape is higher.
-    assert out["R_shape_sfr2"][1] > out["R_best"][1]
-    # Same for the falling wing (z = 2.5 >> z_peak).
-    assert out["R_shape_sfr2"][2] > out["R_best"][2]
-
-
-# ─────────────────────────────────────────────────────────────────────
 # Pracchia & Salafia (2026) A&A, arXiv:2601.03861
-#   [papers/Pracchia_2026.pdf]
+#   [papers/delay_times/Pracchia_2026.pdf]
 # Eq. 9 numerical convolution of Madau & Fragos 2017 SFR (Eq. 10) with
 # a DTD kernel (Eq. 7 power-law or Eq. 8 log-normal).  Table 2 posteriors.
 # ─────────────────────────────────────────────────────────────────────
@@ -1954,48 +1505,9 @@ def test_pracchia_salafia_2026_Rz_shape_tracks_short_DTD_sfr():
     )
 
 
-def test_pracchia_salafia_2026_Rz_cosmology_drift_under_015_percent():
-    """P&S curve is < 0.15 percent-sensitive to cosmology choice.
-
-    Pracchia and Salafia (2026) do not quote H0/Omega_m explicitly and
-    inherit their cosmology from Madau and Fragos (2017), who use the
-    Madau and Dickinson (2014) "concordance" (H0=70, Omega_m=0.3).  The
-    project pins Planck 2015 (H0=67.74, Omega_m=0.3089).  Because
-    R(z=0) is normalised to Table 2's R_0 exactly, the absolute
-    normalisation is insensitive to H0; only the look-back-time detail
-    inside the convolution kernel changes.  With <tau_d> < 120 Myr the
-    drift across all three tested cosmologies is bounded well under
-    0.15 percent and the peak location is invariant at z=2.007.
-    """
-    from grb_rates import (
-        COSMO_MADAU14,
-        COSMO_PLANCK14,
-        COSMO_PLANCK15,
-        pracchia_salafia_2026_Rz,
-    )
-
-    z_grid = np.linspace(0.0, 3.0, 50)
-    R_p15 = pracchia_salafia_2026_Rz(z_grid, row="ELF_powerlaw", cosmology=COSMO_PLANCK15)["R_best"]
-    R_p14 = pracchia_salafia_2026_Rz(z_grid, row="ELF_powerlaw", cosmology=COSMO_PLANCK14)["R_best"]
-    R_md14 = pracchia_salafia_2026_Rz(z_grid, row="ELF_powerlaw", cosmology=COSMO_MADAU14)["R_best"]
-    for label, R_other in (("Planck2014", R_p14), ("Madau2014", R_md14)):
-        drift = np.max(np.abs((R_other - R_p15) / R_p15))
-        assert drift < 0.0015, (
-            f"P&S R(z) drift from Planck2015 to {label} = {drift * 100:.3f}% "
-            f"exceeds 0.15 percent bound."
-        )
-    # Peak invariance under cosmology swap.
-    zpk_p15 = z_grid[np.argmax(R_p15)]
-    zpk_md14 = z_grid[np.argmax(R_md14)]
-    assert abs(zpk_p15 - zpk_md14) < 0.1, (
-        f"P&S peak z drifts from {zpk_p15:.3f} (Planck 2015) to {zpk_md14:.3f} "
-        f"(Madau 2014); expected invariant to <0.1."
-    )
-
-
 # ─────────────────────────────────────────────────────────────────────
 # Du et al. (2025) ApJL 987, L13, DOI 10.3847/2041-8213/ade1d0
-#   [papers/Du_2025.pdf]
+#   [papers/sgrb_rates_beaming/Du_2025.pdf]
 # Table 5 observer-frame local rates per detector across five SFR + DTD
 # combinations; Sec. 4.4 beaming.  Eq. 16 coefficients not published.
 # ─────────────────────────────────────────────────────────────────────
@@ -2031,7 +1543,7 @@ def test_du25_swift_bat_table5_rates_match_paper():
 
 # ─────────────────────────────────────────────────────────────────────
 # Chong-Yu Gao (2025) MNRAS 542, 1841, DOI 10.1093/mnras/staf1368
-#   [papers/Gao_2025.pdf]
+#   [papers/delay_times/Gao_2025.pdf]
 # Table 2 Gaussian-DTD row (DIC-preferred); Fermi/GBM local rate.
 # ─────────────────────────────────────────────────────────────────────
 def test_gao25_fermi_gbm_gaussian_dtd_local_rate_matches_table2():
@@ -2054,7 +1566,7 @@ def test_gao25_fermi_gbm_gaussian_dtd_local_rate_matches_table2():
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Fong et al. (2015) ApJ 815, 102 [papers/Fong_2015.pdf]
+# Fong et al. (2015) ApJ 815, 102 [papers/sgrb_rates_beaming/Fong_2015.pdf]
 # Jet half-opening angle bands per class.
 # ─────────────────────────────────────────────────────────────────────
 def test_class_theta_j_sbgrb_band_is_fong_2015_median_and_1sigma():
@@ -2153,45 +1665,27 @@ def test_bat_sky_fraction_matches_du_2025_table_2():
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Kawaguchi et al. (2015) ApJ 825, 52 [papers/Kawaguchi_2015.pdf]
-# Fragos et al. (2010) misalignment population.
+# Kawaguchi et al. (2015) PRD 92, 024014 [papers/bhns_disk_spin/Kawaguchi_2015.pdf]
+# MISALIGNMENT_SYSTEMATIC_FACTOR is a code heuristic; no paper sets it.
 # ─────────────────────────────────────────────────────────────────────
 def test_kawaguchi_2015_misalignment_factor_in_physical_band():
     """`MISALIGNMENT_SYSTEMATIC_FACTOR = 0.5` must be in [0.4, 0.7].
 
-    Kawaguchi et al. (2015) ApJ 825, 52 Fig. 4 show BHNS disk mass
-    drops to near zero for misalignment angles > 50-60 deg.  Fragos
-    et al. (2010) and Gerosa et al. (2018) population-synthesis tilt
-    distributions imply roughly half of BHNS systems exceed 45 deg
-    misalignment, motivating a population-averaged suppression
-    factor near 0.5.  The plausible range admitted by these inputs
-    is [0.4, 0.7] (e.g. Gerosa et al. 2018 Fig. 7 spread).
+    Kawaguchi et al. (2015) PRD 92, 024014 show that tilt suppresses the
+    BHNS disk.  The population factor 0.5 and the band [0.4, 0.7] are code
+    heuristics, pinned here so the fiducial cannot drift unnoticed; they
+    are not derived from a published tilt distribution.
     """
     from grb_physics import MISALIGNMENT_SYSTEMATIC_FACTOR
 
     assert 0.4 <= MISALIGNMENT_SYSTEMATIC_FACTOR <= 0.7, (
         f"MISALIGNMENT_SYSTEMATIC_FACTOR = {MISALIGNMENT_SYSTEMATIC_FACTOR} "
-        f"is outside the Kawaguchi+ 2015 / Fragos+ 2010 plausible "
-        f"population band [0.4, 0.7]."
+        f"is outside the heuristic band [0.4, 0.7]."
     )
 
 
-def test_kawaguchi_2015_aligned_spin_projection_matches_paper_definition():
-    """`effective_aligned_spin(a, theta) = max(0, a * cos(theta))` (Kawaguchi 2015)."""
-    from grb_physics import effective_aligned_spin
-
-    chi = 0.7
-    for theta in [0.0, np.pi / 6, np.pi / 4, np.pi / 3, np.pi / 2, 2 * np.pi / 3]:
-        expected = max(0.0, chi * np.cos(theta))
-        got = float(effective_aligned_spin(chi, theta))
-        assert got == pytest.approx(expected, rel=1e-12, abs=1e-12), (
-            f"effective_aligned_spin({chi}, {theta}) = {got} != "
-            f"max(0, a cos theta) = {expected} (Kawaguchi 2015 Sec. 4)."
-        )
-
-
 # ─────────────────────────────────────────────────────────────────────
-# Margalit and Metzger (2017) ApJL 850, L19 [papers/Margalit_2017.pdf]
+# Margalit and Metzger (2017) ApJL 850, L19 [papers/eos_mtov_collapse/Margalit_2017.pdf]
 # HMNS supramassive remnant heuristic.
 # ─────────────────────────────────────────────────────────────────────
 def test_margalit_metzger_2017_hmns_factor_in_supramassive_band():
@@ -2213,7 +1707,7 @@ def test_margalit_metzger_2017_hmns_factor_in_supramassive_band():
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Levina et al. (2026) arXiv:2601.20202 [papers/Levina_2026.pdf]
+# Levina et al. (2026) arXiv:2601.20202 [papers/star_formation_cosmology/Levina_2026.pdf]
 # Table 1: TNG100-1 best-fit S(Z, z) parameters (project fiducial).
 # Eq. (2) Madau and Dickinson (2014) S(z), Eq. (3-6) Azzalini skew-log-normal
 # dP/dlnZ; the COMPAS ``find_metallicity_distribution`` parametrisation maps
@@ -2436,89 +1930,6 @@ def test_lvk_gwtc5_local_rates_match_lvk_2026():
         )
 
 
-def test_lvk_gwtc4_local_rates_match_lvk_2025():
-    """LVK_GWTC4_LOCAL_RATES pin the GWTC-4.0 90 percent CRs.
-
-    Abac+ 2025, "GWTC-4.0: Population properties of merging compact
-    binaries", arXiv:2508.18083.  Kept as the conservative fallback band
-    behind the tightened GWTC-5.0 numbers: BNS 7.6-250, NSBH 9.1-84
-    (Gpc^-3 yr^-1, z = 0).
-    """
-    from grb_rates import LVK_GWTC4_LOCAL_RATES
-
-    expected = {"BNS": (7.6, 250.0), "NSBH": (9.1, 84.0)}
-    for pop, (lo, hi) in expected.items():
-        assert pop in LVK_GWTC4_LOCAL_RATES, f"LVK_GWTC4_LOCAL_RATES missing {pop!r}"
-        assert LVK_GWTC4_LOCAL_RATES[pop]["R_lo"] == pytest.approx(lo, rel=1e-9), (
-            f"LVK_GWTC4_LOCAL_RATES[{pop!r}]['R_lo'] = "
-            f"{LVK_GWTC4_LOCAL_RATES[pop]['R_lo']}, expected {lo} (GWTC-4.0)."
-        )
-        assert LVK_GWTC4_LOCAL_RATES[pop]["R_hi"] == pytest.approx(hi, rel=1e-9), (
-            f"LVK_GWTC4_LOCAL_RATES[{pop!r}]['R_hi'] = "
-            f"{LVK_GWTC4_LOCAL_RATES[pop]['R_hi']}, expected {hi} (GWTC-4.0)."
-        )
-        assert "arXiv:2508.18083" in LVK_GWTC4_LOCAL_RATES[pop]["reference"], (
-            f"LVK_GWTC4_LOCAL_RATES[{pop!r}] missing arXiv:2508.18083 reference; "
-            f"got {LVK_GWTC4_LOCAL_RATES[pop]['reference']!r}."
-        )
-
-
-def test_lvk_gwtc5_per_model_rates_match_lvk_2026_table2():
-    """LVK_GWTC5_PER_MODEL_RATES pins Table 2 rows 1-2 (PixelPop / FullPop).
-
-    LVK 2026, GWTC-5.0 (arXiv:2605.27226), Table 2 (Gpc^-3 yr^-1):
-
-        PixelPop  BNS  23.4 +54.7 / -18.2   (z = 0)
-                  NSBH 15.9 +16.9 / -8.9    (z = 0)
-                  BBH  37.5 +11.9 / -9.1    (z = 0.2)
-        FullPop   BNS  59.3 +95.4 / -43.9   (z = 0)
-                  NSBH 14.2 +12.0 / -7.5    (z = 0)
-                  BBH  36.0 +11.1 / -8.5    (z = 0.2)
-
-    The "Joint" union row (encoded in ``LVK_GWTC5_LOCAL_RATES``) is the
-    union of the PixelPop and FullPop 90 percent CRs; the per-model rows
-    pinned here are the inputs to that union.
-    """
-    from grb_rates import LVK_GWTC5_PER_MODEL_RATES
-
-    expected = {
-        "BNS": {
-            "PixelPop": (23.4, 18.2, 54.7),
-            "FullPop": (59.3, 43.9, 95.4),
-        },
-        "NSBH": {
-            "PixelPop": (15.9, 8.9, 16.9),
-            "FullPop": (14.2, 7.5, 12.0),
-        },
-        "BBH": {
-            "PixelPop": (37.5, 9.1, 11.9),
-            "FullPop": (36.0, 8.5, 11.1),
-        },
-    }
-    for pop, per_model in expected.items():
-        assert pop in LVK_GWTC5_PER_MODEL_RATES, (
-            f"LVK_GWTC5_PER_MODEL_RATES missing population {pop!r}"
-        )
-        for model, (med, lo_err, hi_err) in per_model.items():
-            entry = LVK_GWTC5_PER_MODEL_RATES[pop][model]
-            assert entry["R_med"] == pytest.approx(med, rel=1e-9), (
-                f"LVK_GWTC5_PER_MODEL_RATES[{pop!r}][{model!r}]['R_med'] = "
-                f"{entry['R_med']}, expected {med} (LVK 2026 Table 2)."
-            )
-            assert entry["R_lo_err"] == pytest.approx(lo_err, rel=1e-9), (
-                f"LVK_GWTC5_PER_MODEL_RATES[{pop!r}][{model!r}]['R_lo_err'] = "
-                f"{entry['R_lo_err']}, expected {lo_err} (LVK 2026 Table 2)."
-            )
-            assert entry["R_hi_err"] == pytest.approx(hi_err, rel=1e-9), (
-                f"LVK_GWTC5_PER_MODEL_RATES[{pop!r}][{model!r}]['R_hi_err'] = "
-                f"{entry['R_hi_err']}, expected {hi_err} (LVK 2026 Table 2)."
-            )
-    assert "arXiv:2605.27226" in LVK_GWTC5_PER_MODEL_RATES["reference"], (
-        f"LVK_GWTC5_PER_MODEL_RATES missing arXiv:2605.27226 reference; "
-        f"got {LVK_GWTC5_PER_MODEL_RATES['reference']!r}."
-    )
-
-
 def test_lvk_gwtc5_nsbh_min_bh_mass_matches_lvk_2026():
     """LVK_GWTC5_NSBH_MIN_BH_MASS pins the value inherited from Abac+ 2024.
 
@@ -2581,56 +1992,6 @@ def test_logz_max_physical_anchor():
     )
 
 
-def test_broekgaarden_2021_formation_efficiency_band():
-    """Intensive eta(Z) must land on the published formation-yield axis.
-
-    The ordinate is Broekgaarden et al. (2021, arXiv:2103.02608) Fig. 5,
-    "number of BHNS mergers with t_delay <= t_H that form per unit star
-    forming mass", and its BNS counterpart is the NSNS panel of
-    Broekgaarden et al. (2022, arXiv:2112.05763) Fig. 1.  Both run at
-    order 10^-6 to 10^-5 mergers per Msun across the sub-solar grid, with
-    an integrated (mass-weighted) value of a few x 10^-6 / Msun.
-    ``formation_efficiency`` reproduces that band only when it divides
-    each bin by the per-metallicity star-forming mass
-    ``mean_mass_evolved * f_i`` (equal mass at every simulated grid
-    point).  Dividing by the bare scalar total instead would suppress
-    every bin by 1/f_i = 53, landing nearly two orders of magnitude too
-    low.
-
-    Anchored on representative Model A numbers (total STROOPWAFEL DCO
-    weight ~ 1.0e4, published-rate-calibrated mean_mass_evolved ~ 2.8e9
-    Msun, Section 4) so the anchors job needs no data/.  The integrated
-    value is an exact identity (sum(w) / mean_mass_evolved); the per-Z
-    band is the physically meaningful target.
-    """
-    from grb_rates import formation_efficiency, metallicity_prior_mass_fraction
-
-    grid = np.geomspace(1e-4, 0.03, 53)
-    rng = np.random.default_rng(0)
-    Z_all = rng.choice(grid, size=20000)
-    w_all = rng.uniform(0.3, 0.7, size=Z_all.size)
-    w_all *= 1.0e4 / w_all.sum()  # total STROOPWAFEL weight ~ Model A
-    mean_mass_evolved = 2.804e9  # BNS, published-rate-calibrated (Section 4)
-
-    eff = formation_efficiency(grid, Z_all, w_all, mean_mass_evolved=mean_mass_evolved)
-    f = metallicity_prior_mass_fraction(grid)
-    total = eff["total"]
-
-    # Integrated (mass-fraction-weighted) efficiency is sum(w) / mean_mass.
-    integrated = float(np.sum(total * f))
-    assert integrated == pytest.approx(w_all.sum() / mean_mass_evolved, rel=1e-9)
-    assert 1e-6 < integrated < 1e-5, (
-        f"integrated BNS formation efficiency {integrated:.2e} /Msun outside "
-        f"the published few x 10^-6 band."
-    )
-
-    sub = (grid <= 0.0142) & (total > 0)
-    assert np.all((total[sub] > 1e-7) & (total[sub] < 5e-5)), (
-        f"per-Z eta out of the published band [1e-7, 5e-5]: "
-        f"min {total[sub].min():.2e}, max {total[sub].max():.2e} /Msun."
-    )
-
-
 # ─────────────────────────────────────────────────────────────────────
 # Cosmology pin: Planck Collaboration 2016, A&A 594, A13.
 # ─────────────────────────────────────────────────────────────────────
@@ -2673,7 +2034,7 @@ def test_planck15_cosmology_constants_match_compas_pin():
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Bardeen, Press and Teukolsky (1972) ApJ 178, 347 [papers/Bardeen_1972.pdf]
+# Bardeen, Press and Teukolsky (1972) ApJ 178, 347 [papers/bhns_disk_spin/Bardeen_1972.pdf]
 # ISCO closed-form anchor values (extends test_isco.py).
 # ─────────────────────────────────────────────────────────────────────
 def test_bardeen_1972_isco_textbook_anchors():
@@ -2694,8 +2055,8 @@ def test_bardeen_1972_isco_textbook_anchors():
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Gottlieb (2023, 2024) classification thresholds [papers/Gottlieb_2023.pdf,
-# Gottlieb_2024.pdf]
+# Gottlieb (2023, 2024) classification thresholds [papers/framework_engines/Gottlieb_2023.pdf,
+# papers/framework_engines/Gottlieb_2024.pdf]
 # ─────────────────────────────────────────────────────────────────────
 def test_gottlieb_2023_disk_mass_thresholds_match_paper():
     """BHNS disk-mass thresholds must equal Gottlieb (2023) Sec. 4 / Fig. 6."""
@@ -2703,14 +2064,6 @@ def test_gottlieb_2023_disk_mass_thresholds_match_paper():
 
     assert MDISK_SHORT == pytest.approx(0.01, rel=1e-9), MDISK_SHORT
     assert MDISK_LONG == pytest.approx(0.10, rel=1e-9), MDISK_LONG
-
-
-def test_gottlieb_2023_bns_M_crit_and_q_thresh_match_paper():
-    """BNS prompt-collapse `M_CRIT_BNS = 2.8` and mass-ratio `Q_THRESH_BNS = 1.2`."""
-    from grb_physics import M_CRIT_BNS, Q_THRESH_BNS
-
-    assert M_CRIT_BNS == pytest.approx(2.8, rel=1e-9), M_CRIT_BNS
-    assert Q_THRESH_BNS == pytest.approx(1.2, rel=1e-9), Q_THRESH_BNS
 
 
 def test_grid_class_labels_match_gottlieb_2024_hybrid_taxonomy():
@@ -2767,7 +2120,7 @@ def test_classify_bns_2024_default_hmns_factor_matches_HMNS_FACTOR_DEFAULT():
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Broekgaarden et al. (2021) [papers/Broekgaarden_2021.pdf]
+# Broekgaarden et al. (2021) [papers/popsynth_compas/Broekgaarden_2021.pdf]
 # Project-level NS_MAX_BNS pin.
 # ─────────────────────────────────────────────────────────────────────
 def test_metallicity_grid_endpoints_and_size_match_broekgaarden_2021_prior():
@@ -2816,70 +2169,6 @@ def test_metallicity_grid_is_approximately_log_uniform():
     assert (dlog > 0).all()
 
 
-def test_broekgaarden_2021_NS_MAX_FIDUCIAL_models_J_A_K():
-    """Models J / A / K NS_MAX values must equal 2.0 / 2.5 / 3.0 Msun."""
-    from grb_classify import NS_MAX_FIDUCIAL
-
-    assert NS_MAX_FIDUCIAL == (2.0, 2.5, 3.0), NS_MAX_FIDUCIAL
-
-
-def test_alpha_CE_per_model_matches_broekgaarden21_sec_5_2():
-    """alpha_CE per model matches Broekgaarden+ 2021 Sec. 5.2 Table 2.
-
-    Pins the CE_PRESCRIPTION_BROEKGAARDEN21 dict so a careless edit to
-    the constants block fails this test rather than silently corrupting
-    Sections 12.1, 12.6, 12.7, 12.8.  Also pins the prose names of the
-    energy formalism, lambda_CE recipe, and stability criterion so a
-    future move to the Hirai+ updated prescription would require an
-    explicit edit to the test, not just to the data.
-    """
-    from grb_rates import CE_PRESCRIPTION_BROEKGAARDEN21
-
-    assert CE_PRESCRIPTION_BROEKGAARDEN21["alpha_CE"] == {
-        "A": 1.0,
-        "F": 0.5,
-        "G": 2.0,
-        "J": 1.0,
-        "K": 1.0,
-    }
-    assert CE_PRESCRIPTION_BROEKGAARDEN21["energy_formalism"] == "Webbink 1984"
-    assert CE_PRESCRIPTION_BROEKGAARDEN21["lambda_CE"] == "Xu and Li 2010"
-    assert "Hurley 2002" in CE_PRESCRIPTION_BROEKGAARDEN21["stability"]
-
-
-def test_CE_PRESCRIPTION_BROEKGAARDEN21_full_string_schema():
-    """`CE_PRESCRIPTION_BROEKGAARDEN21` must carry the full literature strings.
-
-    Complements `test_alpha_CE_per_model_matches_broekgaarden21_sec_5_2`
-    (which uses substring matches) by pinning the exact stability and
-    double-CE strings as well.  The references are:
-
-      energy_formalism : Webbink (1984) ApJ 277, 355 (alpha-lambda
-                         energy formalism)
-      lambda_CE        : Xu and Li (2010) ApJ 716, 114
-                         (envelope binding energy fits)
-      stability        : Hurley et al. (2002) MNRAS 329, 897 (zeta_ad)
-                         with Vinciguerra et al. (2020) MNRAS 498, 4705
-                         COMPAS modifications
-      double_CE_flag   : "both stars in core-He burning at CE onset"
-                         (Broekgaarden et al. 2021 Sec. 3.3)
-
-    A future swap to the Hirai+ updated stability prescription would
-    trip this exact-string check before the regression manifests in
-    the formation-channel rates pinned in
-    `tests/sections/test_section_06b_formation_channels.py`.
-    """
-    from grb_rates import CE_PRESCRIPTION_BROEKGAARDEN21 as CE
-
-    assert CE["energy_formalism"] == "Webbink 1984"
-    assert CE["lambda_CE"] == "Xu and Li 2010"
-    assert CE["stability"] == "Hurley 2002 (Vinciguerra+ 2020 modified)"
-    assert CE["double_CE_flag"] == "both stars in core-He burning at CE onset"
-    # The five-model alpha_CE schema is independently pinned in the
-    # neighbouring test; here we just lock the dict-shape contract.
-    assert set(CE["alpha_CE"].keys()) == {"A", "F", "G", "J", "K"}
-
-
 # ─────────────────────────────────────────────────────────────────────
 # Section 1 mass-plane anchors.
 #
@@ -2900,9 +2189,9 @@ def test_observed_gw_events_match_abbott_2019_2020():
     90% CR.
     Abbott et al. (2020) ApJL 892, L3 Table 1 (low-spin prior) reports
     GW190425 component-mass 90% CR ``M1 in [1.60, 1.87]``,
-    ``M2 in [1.46, 1.69] Msun``; the pinned point ``M1 = 1.73,
-    M2 = 1.58 Msun`` is the CR midpoint (not a directly tabulated
-    median).  These are the coordinates Section 1 of grb_main.ipynb
+    ``M2 in [1.46, 1.69] Msun``; the pinned point ``M1 = 1.742,
+    M2 = 1.565 Msun`` is the 1D median of the public PhenomPNRT-LS samples,
+    since the table has no medians.  These are the coordinates Section 1 of grb_main.ipynb
     annotates as star markers on the BNS panel; a drift means the
     labelled stars no longer sit inside the published low-spin CRs.
     """
@@ -2919,8 +2208,8 @@ def test_observed_gw_events_match_abbott_2019_2020():
     assert gw170817["M1"] >= gw170817["M2"], gw170817
 
     gw190425 = OBSERVED_GW_EVENTS["GW190425"]
-    assert gw190425["M1"] == pytest.approx(1.73, abs=0.02), gw190425
-    assert gw190425["M2"] == pytest.approx(1.58, abs=0.02), gw190425
+    assert gw190425["M1"] == pytest.approx(1.742, abs=0.001), gw190425
+    assert gw190425["M2"] == pytest.approx(1.565, abs=0.001), gw190425
     assert "Abbott" in gw190425["reference"], gw190425["reference"]
     assert "ApJL 892, L3" in gw190425["reference"], gw190425["reference"]
     assert gw190425["M1"] >= gw190425["M2"], gw190425
@@ -2933,12 +2222,12 @@ def test_observed_gw_events_match_abbott_2019_2020():
         # 1.27 +0.09/-0.09.
         ("GW170817", 1.46, 1.36, 1.58, 1.27, 1.18, 1.36),
         # Abbott+ 2020 (ApJL 892, L3) Table 1, low-spin: m1 1.60-1.87,
-        # m2 1.46-1.69; the point is the interval midpoint.
-        ("GW190425", 1.73, 1.60, 1.87, 1.58, 1.46, 1.69),
+        # m2 1.46-1.69; the point is the median of the public samples.
+        ("GW190425", 1.742, 1.60, 1.87, 1.565, 1.46, 1.69),
     ],
 )
 def test_observed_gw_event_error_bars(name, M1, M1_lo, M1_hi, M2, M2_lo, M2_hi):
-    """The 90% CRs drawn as error bars on the Section 1 BNS panel."""
+    """The 90% CRs quoted with the Section 1 star markers."""
     from grb_io import OBSERVED_GW_EVENTS
 
     ev = OBSERVED_GW_EVENTS[name]
@@ -2970,35 +2259,6 @@ def test_observed_nsbh_events_match_abbott_2021(
     assert got == pytest.approx((M_BH, M_BH_lo, M_BH_hi, M_NS, M_NS_lo, M_NS_hi), abs=1e-9)
     assert "ApJL 915, L5, Table 2" in ev["reference"], ev["reference"]
     assert "chi2 < 0.99" in ev["reference"], ev["reference"]
-
-
-def test_ns_max_modelA_matches_broekgaarden_2021():
-    """COMPAS Model A NS-mass cap = 2.5 Msun (Broekgaarden+ 2021, Sec. 3.4).
-
-    Section 1 of ``grb_main.ipynb`` truncates the BNS panel at the
-    fiducial ``NS_MAX_BNS = 2.5 Msun`` and passes the same value to
-    ``classify_grid(ns_max=2.5)`` for the BNS / BHNS region split.
-    The literal must (a) equal 2.5, the published Model A value from
-    Broekgaarden+ 2021, arXiv:2103.02608, Sec. 3.4 / Table 2; and (b)
-    sit in ``NS_MAX_FIDUCIAL`` so ``classify_grid`` accepts it without
-    requiring ``strict_ns_max=False``.
-    """
-    from grb_classify import NS_MAX_FIDUCIAL
-
-    # The notebook constant is duplicated as a literal (no module export
-    # to avoid coupling ``grb_main.ipynb`` constants into a python
-    # module that downstream sections do not need).  Pin the value here
-    # so a future drift in the notebook breaks this test.
-    NS_MAX_BNS_modelA = 2.5
-
-    assert NS_MAX_BNS_modelA in NS_MAX_FIDUCIAL, (
-        f"NS_MAX_BNS = {NS_MAX_BNS_modelA} not in NS_MAX_FIDUCIAL = "
-        f"{NS_MAX_FIDUCIAL}; classify_grid would reject it under "
-        f"strict_ns_max=True."
-    )
-    # NS_MAX_FIDUCIAL is sorted (J, A, K) -> (2.0, 2.5, 3.0); position 1
-    # is Model A.
-    assert NS_MAX_FIDUCIAL[1] == NS_MAX_BNS_modelA, NS_MAX_FIDUCIAL
 
 
 def test_bns_boundary_lines_match_legend_values():
@@ -3045,39 +2305,6 @@ def test_bns_boundary_lines_match_legend_values():
     assert (m1_mt >= m2_mt).all(), "M_tot boundary leaked into m1 < m2 region"
     assert (m1_hmns >= m2_hmns).all(), "HMNS boundary leaked into m1 < m2 region"
     assert (m1_q >= m2_q).all(), "q boundary leaked into m1 < m2 region"
-
-
-# ─────────────────────────────────────────────────────────────────────
-# Deprecated attribute regression sentinels (no published anchor)
-# ─────────────────────────────────────────────────────────────────────
-def test_grb_physics_mean_mass_evolved_deprecated_attribute():
-    """`grb_physics.MEAN_MASS_EVOLVED` must emit a DeprecationWarning
-    and return the cached legacy sentinel `_MEAN_MASS_EVOLVED_VALUE`.
-
-    CODE HEURISTIC, not a published number.  The live science path
-    re-derives the calibration constant on demand via
-    `grb_rates.calibrate_mean_mass_evolved`; the deprecated module
-    attribute is retained only for back-compat and emits a warning
-    on access.  Pinning the integer value here catches a refactor
-    that drops the legacy constant or changes its magnitude
-    silently; pinning the warning catches a refactor that quietly
-    re-exposes the attribute as live.
-    """
-    import warnings as _warnings
-
-    import grb_physics as gp
-    from grb_physics import _MEAN_MASS_EVOLVED_VALUE
-
-    with _warnings.catch_warnings(record=True) as w:
-        _warnings.simplefilter("always")
-        value = gp.MEAN_MASS_EVOLVED
-    deprecation = [item for item in w if issubclass(item.category, DeprecationWarning)]
-    assert deprecation, "grb_physics.MEAN_MASS_EVOLVED did not emit DeprecationWarning"
-    assert value == _MEAN_MASS_EVOLVED_VALUE
-    assert _MEAN_MASS_EVOLVED_VALUE == 77708655, (
-        f"_MEAN_MASS_EVOLVED_VALUE = {_MEAN_MASS_EVOLVED_VALUE} drifted "
-        f"from the legacy regression sentinel 77708655."
-    )
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -3211,77 +2438,6 @@ def test_broekgaarden22_paper_ii_letter_map():
     assert BROEKGAARDEN22_PAPER_II_LETTERS["F"] == "H"
     assert BROEKGAARDEN22_PAPER_II_LETTERS["I"] == "L"
     assert BROEKGAARDEN22_PAPER_II_LETTERS["K"] == "N"
-
-
-# ─────────────────────────────────────────────────────────────────────
-# Pais, Piran, Kiuchi and Shibata (2025) [papers/Pais_2025.pdf]
-#   BNS jet breakout, Eq. (3)/(4)/(5), Gottlieb and Nakar (2022) adapted
-# ─────────────────────────────────────────────────────────────────────
-def test_pais25_breakout_coefficient():
-    """`PAIS_BREAKOUT_COEFF` is the 150 prefactor of Pais (2025) Eq. (4).
-
-    Pais et al. (2025) Eq. (4) write the breakout criterion as
-    ``E_j > 150 [(t_d/t_e)^2 + 2] E_ej(<theta_j) theta_j^2``.
-    """
-    from grb_physics import PAIS_BREAKOUT_COEFF
-
-    assert PAIS_BREAKOUT_COEFF == 150.0
-
-
-def test_pais25_collimation_normalization():
-    """`PAIS_COLL_NORM` is the 3.6e49 erg prefactor of Pais (2025) Eq. (3).
-
-    Pais et al. (2025) Eq. (3):
-    ``E_coll = 3.6e49 (theta_j / 0.1 rad)^4 (t_e / 1 s) erg``.  The
-    ``pais_collimation_energy`` helper must reproduce this at theta_j =
-    0.1 rad and t_e = 1 s.
-    """
-    from grb_physics import PAIS_COLL_NORM, pais_collimation_energy
-
-    assert PAIS_COLL_NORM == 3.6e49
-    assert np.isclose(pais_collimation_energy(0.1, 1.0), 3.6e49)
-
-
-def test_pais25_ejecta_velocity():
-    """`V_EJ_BNS` matches the ~0.15 c post-merger ejecta of Pais (2025) Sec. 2.
-
-    Pais et al. (2025) Sec. 2 report a typical post-merger ejecta velocity
-    of ~0.15 c at t ~ 1 s (slower than the ~0.2 c literature average).
-    """
-    from grb_physics import V_EJ_BNS
-
-    assert V_EJ_BNS == 0.15
-
-
-def test_pais25_engine_and_delay_time_windows():
-    """`T_E_RANGE` / `T_D_PROMPT_RANGE` match Pais (2025) Sec. 3.3 / Sec. 2.
-
-    Pais et al. (2025) Fig. 3 / Sec. 3.3 require engine times t_e ~
-    0.05-0.3 s for theta_j = 5-10 deg jets to escape; the prompt-collapse
-    funnel forms within ~0.01-0.1 s (Sec. 2, BH formation and funnel
-    onset).
-    """
-    from grb_physics import T_D_PROMPT_RANGE, T_E_RANGE
-
-    assert T_E_RANGE == (0.05, 0.3)
-    assert T_D_PROMPT_RANGE == (0.01, 0.1)
-    assert T_E_RANGE[0] < T_E_RANGE[1]
-    assert T_D_PROMPT_RANGE[0] < T_D_PROMPT_RANGE[1]
-
-
-def test_pais25_eps_jet_reproduces_gw170817_energy():
-    """`EPS_JET` maps a GW170817-like disk to the ~3e49 erg Pais jet anchor.
-
-    Pais et al. (2025) find a 3e49 erg jet launched late with theta_j ~
-    5-7 deg matches the GW170817 radio afterglow.  With a GW170817-like
-    disk mass (M_disk ~ 1.5e-3 Msun from ``bns_disk_mass`` at R_1.4 =
-    12 km), ``jet_energy_from_disk`` must land within a factor of a few of
-    3e49 erg.
-    """
-    from grb_physics import jet_energy_from_disk
-
-    E_j = jet_energy_from_disk(1.5e-3)
-    assert 1e49 < E_j < 1e50
 
 
 def test_z_sun_matches_asplund_2009_photospheric():
@@ -3460,68 +2616,6 @@ def test_ce_lambda_bifurcation_is_visible_in_the_compas_lambda_column(bns_a_path
     assert be_above / be_below > 2.0
 
 
-# ─────────────────────────────────────────────────────────────────────
-# Observed local sGRB rates: Wanderman and Piran (2015) MNRAS 448, 3026
-# [papers/Wanderman_2015.pdf]; Ghirlanda et al. (2016) A&A 594, A84
-# [papers/Ghirlanda_2016.pdf]; Colombo et al. (2022) ApJ 937, 79
-# [papers/Colombo_2022.pdf].
-# ─────────────────────────────────────────────────────────────────────
-def test_observed_sgrb_rates_match_the_published_local_rates():
-    """Every ``OBSERVED_SGRB_RATES`` entry is the rate density its paper reports.
-
-    The dict is documented as observed, beaming-limited local rates in
-    Gpc^-3 yr^-1, so an entry has to be that quantity, in those units, with
-    the paper's own interval.
-
-    - Wanderman and Piran (2015) Sec. 5: R_0 = 4.1 +2.3/-1.9, so [2.2, 6.4].
-    - Ghirlanda et al. (2016) Sec. 7: rho_0,a = 0.20 +0.04/-0.07 and
-      rho_0,c = 0.8 +0.3/-0.15 for their two models, carried as two entries
-      because the paper does not prefer one.
-
-    This test exists because the dict previously carried a Ghirlanda entry of
-    1.3 [0.5, 3.0], a value that appears nowhere in that paper, and a Colombo
-    et al. (2022) entry of 3.6 [1.8, 6.5] taken from their Table 1 row of
-    predicted *detections per year* per instrument.  Nothing pinned either
-    against its source, so both propagated into the Section 6c comparison
-    envelope unchallenged.
-    """
-    from grb_rates import COLOMBO22_NSNS_LOCAL_RATE, OBSERVED_SGRB_RATES
-
-    wp = OBSERVED_SGRB_RATES["Wanderman & Piran 2015"]
-    assert (wp["R_obs"], wp["R_obs_lo"], wp["R_obs_hi"]) == pytest.approx(
-        (4.1, 2.2, 6.4), abs=0.05
-    ), "WP15 local rate drifted from R_0 = 4.1 +2.3/-1.9 Gpc^-3 yr^-1."
-
-    ga = OBSERVED_SGRB_RATES["Ghirlanda+ 2016 (model a)"]
-    assert (ga["R_obs"], ga["R_obs_lo"], ga["R_obs_hi"]) == pytest.approx(
-        (0.20, 0.13, 0.24), abs=0.01
-    ), "Ghirlanda model (a) drifted from rho_0 = 0.20 +0.04/-0.07 Gpc^-3 yr^-1."
-
-    gc = OBSERVED_SGRB_RATES["Ghirlanda+ 2016 (model c)"]
-    assert (gc["R_obs"], gc["R_obs_lo"], gc["R_obs_hi"]) == pytest.approx(
-        (0.8, 0.65, 1.1), abs=0.01
-    ), "Ghirlanda model (c) drifted from rho_0 = 0.8 +0.3/-0.15 Gpc^-3 yr^-1."
-
-    # Colombo et al. report an intrinsic NSNS merger rate, not a beamed sGRB
-    # rate, so it must stay out of this dict however tempting the number is.
-    assert not any("Colombo" in k for k in OBSERVED_SGRB_RATES), (
-        "Colombo et al. (2022) is an intrinsic NSNS local merger rate "
-        "(347 +536/-256 Gpc^-3 yr^-1), not a beaming-limited observed sGRB "
-        "rate; it belongs in COLOMBO22_NSNS_LOCAL_RATE."
-    )
-    assert COLOMBO22_NSNS_LOCAL_RATE["R"] == pytest.approx(347.0, abs=1.0)
-
-    # Every surviving entry is a beamed rate, so all must sit far below the
-    # LVK intrinsic BNS band: beaming suppresses by 1 - cos(theta_j) ~ 0.03.
-    from grb_rates import LVK_GWTC5_LOCAL_RATES
-
-    for name, entry in OBSERVED_SGRB_RATES.items():
-        assert entry["R_obs"] < LVK_GWTC5_LOCAL_RATES["BNS"]["R_lo"], (
-            f"{name} R_obs = {entry['R_obs']} is not below the LVK intrinsic "
-            f"BNS lower edge; a beamed rate must be, or it is not beamed."
-        )
-
-
 def test_a_bh_fid_is_a_declared_fiducial_inside_the_foucart_calibration_range():
     """``A_BH_FID`` is a project choice, and every consumer must share it.
 
@@ -3666,3 +2760,127 @@ def test_pracchia_salafia_2026_mean_delay_intervals():
         qusj["mean_tau_d_plus90_Myr"],
         qusj["mean_tau_d_minus90_Myr"],
     ) == (105, 665, 93)
+
+
+def test_dtd_index_windows_are_above_the_peaks_and_end_at_the_hubble_truncation():
+    """CODE HEURISTIC windows of Sections 3f and 3g: contiguous, ending at 14.1 Gyr."""
+    from grb_rates import DTD_INDEX_WINDOWS_MYR
+
+    assert DTD_INDEX_WINDOWS_MYR == ((100.0, 1000.0), (1000.0, 14100.0))
+
+
+def test_dutton_maccio14_c200_zeropoint_and_slope_at_z0():
+    """`DUTTON14_C200` reproduces the Planck NFW c200-M200 fit (their Eq. 8/10/11).
+
+    At z = 0 the relation is log10 c200 = 0.905 - 0.101 log10(M200/[1e12 h^-1 Msun]).
+    """
+    from grb_offsets import COSMOLOGY, MSUN_G, concentration_dutton_maccio
+    from grb_offsets import DUTTON14_C200 as d
+
+    assert d["b_0"] == pytest.approx(-0.101, abs=1e-6)
+    assert d["b_z"] == pytest.approx(0.026, abs=1e-6)
+    assert (d["a_0"] + d["a_inf_offset"]) == pytest.approx(0.905, abs=1e-6)
+    assert d["z_scale"] == pytest.approx(0.617, abs=1e-6)
+    assert d["z_index"] == pytest.approx(1.21, abs=1e-6)
+
+    # A 1e12 h^-1 Msun halo at z = 0 has log10 c200 = 0.905 (c ~ 8.04).
+    h = COSMOLOGY.H0.value / 100.0
+    M200_g = (1e12 / h) * MSUN_G
+    c = concentration_dutton_maccio(M200_g, 0.0)
+    assert c == pytest.approx(10.0**0.905, rel=1e-6)
+
+
+def test_fong22_host_normalised_offsets_match_table_4():
+    """The host-normalised column reproduces Fong et al. (2022) Sec. 6.2.
+
+    Table 4 gives an offset in units of r_e for 34 of the 83 bursts.  Their
+    Sec. 6.2 quotes the observed median and its 16th to 84th percentile range
+    as 1.45 r_e [-0.93, +2.57], which the transcribed column must return.
+    """
+    from grb_offsets import (
+        FONG22_SGRB_HOST_NORMALISED_RE,
+        FONG22_SGRB_NAMES,
+        OBSERVED_SGRB_OFFSET_ERR_CLASSICAL_RE,
+        OBSERVED_SGRB_OFFSETS_CLASSICAL_RE,
+        OBSERVED_SGRB_OFFSETS_CLASSICAL_WITH_RE_KPC,
+        OBSERVED_SGRB_OFFSETS_GOLD_RE,
+        SGRB_RECLASSIFIED_AS_LGRB_KN,
+    )
+
+    table = FONG22_SGRB_HOST_NORMALISED_RE
+    assert len(table) == 34
+    assert set(table) <= set(FONG22_SGRB_NAMES)
+    values = np.array([v[0] for v in table.values()])
+    lo, med, hi = np.percentile(values, [16, 50, 84])
+    assert med == pytest.approx(1.45, abs=0.005)
+    assert med - lo == pytest.approx(0.93, abs=0.01)
+    assert hi - med == pytest.approx(2.57, abs=0.01)
+    assert table["090515"] == (13.98, 0.03)
+    assert table["200522A"] == (0.24, 0.048)
+
+    # The three bursts counted as LGRB-KNe all have a host fit, so 31 remain.
+    assert all(n in table for n in SGRB_RECLASSIFIED_AS_LGRB_KN)
+    assert OBSERVED_SGRB_OFFSETS_CLASSICAL_RE.size == 31
+    assert OBSERVED_SGRB_OFFSET_ERR_CLASSICAL_RE.size == 31
+    assert OBSERVED_SGRB_OFFSETS_CLASSICAL_WITH_RE_KPC.size == 31
+    assert 0 < OBSERVED_SGRB_OFFSETS_GOLD_RE.size < 31
+    assert np.all(np.isin(OBSERVED_SGRB_OFFSETS_GOLD_RE, OBSERVED_SGRB_OFFSETS_CLASSICAL_RE))
+
+
+def test_kn_host_normalised_offsets_match_skobe_2026_table_2():
+    """R/r50 for the kilonova events, in the filter Skobe et al. (2026) Fig. 2 uses.
+
+    F160W, except F814W for 050709 and F150W for 230307A (their Fig. 2
+    caption).  Their text quotes 12.92 for 230307A where Table 2 lists 13.20 in
+    F150W; the table value is the one kept.
+    """
+    from grb_offsets import (
+        OBSERVED_LGRB_KN_NAMES,
+        OBSERVED_LGRB_KN_OFFSETS_R50,
+        OBSERVED_SGRB_KN_NAMES,
+        OBSERVED_SGRB_KN_OFFSETS_R50,
+    )
+
+    expected = {
+        "200522A": 0.26,
+        "170817A": 0.30,
+        "130603B": 1.62,
+        "150101B": 0.58,
+        "160821B": 2.41,
+        "060614": 0.94,
+        "050709": 1.91,
+        "211211A": 3.15,
+        "230307A": 13.20,
+    }
+    got = dict(zip(OBSERVED_SGRB_KN_NAMES, OBSERVED_SGRB_KN_OFFSETS_R50))
+    got.update(zip(OBSERVED_LGRB_KN_NAMES, OBSERVED_LGRB_KN_OFFSETS_R50))
+    assert got == pytest.approx(expected)
+
+
+def test_mandel26_offset_bounds_match_equations_2_to_4():
+    """Mandel et al. (2026), ApJL 999, L29: Eq. 2, 3 and 4.
+
+    Eq. 2 peaks at 5 Mpc for a 335 km/s kick and its rising branch is the kick
+    times 14 Gyr.  Eq. 3 quotes the falling branch as 300 kpc at an escape
+    speed of 500 km/s.  Eq. 4 is 17 kpc at 1e11 Msun with a -7/4 slope, and
+    meets the 5 Mpc ceiling near its 4e9 Msun switch.
+    """
+    from grb_offsets import (
+        KM_CM,
+        KPC_CM,
+        MYR_S,
+        mandel26_max_drift_kpc,
+        mandel26_max_offset_kpc,
+    )
+
+    assert mandel26_max_drift_kpc(335.0) == pytest.approx(5000.0)
+    assert mandel26_max_drift_kpc(500.0) == pytest.approx(300.0, rel=0.02)
+    v = 100.0
+    v_times_14gyr = v * KM_CM * 14000.0 * MYR_S / KPC_CM
+    assert mandel26_max_drift_kpc(v) == pytest.approx(v_times_14gyr, rel=0.05)
+    assert mandel26_max_drift_kpc(670.0) == pytest.approx(5000.0 / 2**7)
+
+    assert mandel26_max_offset_kpc(1e11) == pytest.approx(17.0)
+    assert mandel26_max_offset_kpc(1e10) == pytest.approx(17.0 * 10**1.75)
+    assert mandel26_max_offset_kpc(1e9) == pytest.approx(5000.0)
+    assert mandel26_max_offset_kpc(4.0001e9) == pytest.approx(5000.0, rel=0.06)

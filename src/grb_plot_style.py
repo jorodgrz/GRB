@@ -1,113 +1,125 @@
 """Canonical project palette and ApJ rcParams.
 
-Fixed colour palette and a canonical
-``matplotlib.rcParams`` block for every paper-bound figure.  This
-module is the single source of truth: the palette dictionary below
-is the project's locked palette, and ``apply_apj_rcparams()``
-registers the rcParams the figure-generation code uses across
-notebooks.
+Every colour in a figure comes from here, and every colour here comes from
+Paul Tol's colour-blind-safe schemes through the ``tol_colors`` package: the
+qualitative sets for categories, the discrete rainbow for the 20 models, and
+the sequential ``YlOrBr`` map for densities.  ``apply_apj_rcparams()``
+registers the rcParams the figure code uses.
 
-Tests in ``tests/unit/test_palette_and_rcparams.py`` lock the hex codes
-and the rcParams settings against drift.
+Colours that meet in one figure are taken from one set where the set is large
+enough, because Tol tunes each set as a whole.  The assignments were checked
+by the smallest pairwise CIELab distance under normal vision and simulated
+deuteranopia, protanopia and tritanopia; ``tests/unit/test_palette_and_rcparams.py``
+pins the hex codes and those distances.
 
 References
 ----------
-Crameri, Shephard and Heron (2020), Nat. Commun. 11, 5444.
+Tol (2021), "Colour Schemes", SRON/EPS/TN/09-002, issue 3.2.
 ApJ figure guidelines (single column 3.5 in, double column 7.0 in).
 """
 
 from __future__ import annotations
 
 import numpy as np
+import tol_colors as tc
+from cycler import cycler
+from matplotlib.colors import LinearSegmentedColormap, to_hex
 from numpy.typing import ArrayLike, NDArray
 
-C_SB_BLUE: str = "#06B6D4"
+C_SB_BLUE: str = tc.bright.blue
 """sbGRB plus blue KN (long-lived HMNS engine)."""
 
-C_LB_HMNS: str = "#DC2626"
+C_LB_HMNS: str = tc.bright.red
 """lbGRB plus red KN (short-lived HMNS engine)."""
 
-C_LB_DISK: str = "#DC2626"
-"""lbGRB plus red KN (disk; prompt collapse, massive disk)."""
+C_LB_DISK: str = tc.bright.red
+"""lbGRB plus red KN (disk; prompt collapse, massive disk).  The same red as
+``C_LB_HMNS``: both are the long-burst, red-kilonova outcome, and figures that
+show them together separate them by line style or hatch."""
 
-C_FAINT: str = "#F59E0B"
+C_FAINT: str = tc.bright.yellow
 """Faint lbGRB (prompt collapse, small disk)."""
 
-C_NO_GRB: str = "#334155"
+C_NO_GRB: str = tc.dark.dark_grey
 """No GRB / background."""
 
-C_MODEL_A: str = "#1D4ED8"
-"""Model A reference (blue, solid)."""
+C_MODEL_A: str = tc.high_contrast.blue
+"""Model A reference (dark blue, drawn heavier than the other models)."""
 
-C_MODEL_F: str = "#243c6e"
-"""Model F (alpha_CE=0.5; cividis 0.15, dashed)."""
 
-C_MODEL_G: str = "#7d7c78"
-"""Model G (alpha_CE=2.0; cividis 0.50, dash-dot)."""
+C_PS26: str = tc.muted.indigo
+"""Pracchia and Salafia 2026 R(z) overlay (indigo, dashed)."""
 
-C_MODEL_J: str = "#d6c35d"
-"""Model J (M_NS,max=2.0; cividis 0.85, dotted)."""
+C_DU25: str = tc.muted.teal
+"""Du et al. 2025 Swift/BAT local-rate marker (teal square).  Teal rather than
+the bright green, which a tritanope cannot tell from ``C_SB_BLUE``."""
 
-C_MODEL_K: str = "#DC2626"
-"""Model K reference (red, dash-dot-dot-dot)."""
-
-C_WP15: str = "#6366F1"
-"""Wanderman and Piran 2015 R(z) overlay (indigo, dashed)."""
-
-C_PS26: str = "#6366F1"
-"""Pracchia and Salafia 2026 R(z) overlay (indigo, dashed).  Reuses the
-former WP15 hex slot because the two are the same dashed-empirical role
-on the plot; both are never rendered simultaneously."""
-
-C_DU25: str = "#14B8A6"
-"""Du et al. 2025 Swift/BAT local-rate marker (teal square).  Chosen to
-be perceptually orthogonal to C_SB_BLUE (Model A cyan), C_PS26 (indigo),
-and C_OBSERVED (purple)."""
-
-C_OBSERVED: str = "#6B21A8"
+C_OBSERVED: str = tc.bright.purple
 """Observed sample overlay (purple)."""
 
-C_TNG_TABLE: str = "#E8862A"
+C_OBS_GW: str = tc.bright.cyan
+"""Observed GW event markers on the Section 1 mass planes (light cyan).  It
+sits on the blue side of the yellow-to-brown density map at every level."""
+
+C_ON_MAP: str = tc.bright.blue
+"""Lines and labels drawn on top of the density map.  Blue is far from every
+level of the yellow-to-brown map and still reads where the map is empty."""
+
+C_GUIDE: str = tc.bright.grey
+"""Guide lines and secondary annotations (grey)."""
+
+C_TEXT: str = tc.high_contrast.black
+"""Annotation text drawn on a figure."""
+
+C_BOX_EDGE: str = tc.pale.pale_grey
+"""Edges of annotation and legend boxes."""
+
+C_TNG_TABLE: str = tc.vibrant.orange
 """IllustrisTNG S(Z, z) simulation table in the Section 4e marginals
 (orange, solid), against the black dashed Levina+ 2026 fit, as in their
-Fig. 3.  Kept clear of the viridis map it sits beside."""
+Fig. 3."""
 
-C_SLOPE_GUIDE: str = "#475569"
-"""Power-law slope guides (t^-1, t^-2) in Section 3c: solid dark slate, so a
-reference slope reads apart from both the pastel models and the dashed
+C_POPULATION_DTD: str = tc.high_contrast.black
+"""Whole-class delay-time distribution over its channel curves in Section 3f
+(black, thin and dashed), matching its power-law fit lines; blue and red stay
+for channels I and IV."""
+
+C_INK: str = tc.high_contrast.black
+"""Black linework: marker outlines, fitted and published reference curves, the
+summed curve under per-class curves, and the Section 12 decision-tree lines."""
+
+C_INK_SOFT: str = tc.dark.dark_grey
+"""Dark grey for neutral legend entries that stand in for coloured curves or
+markers, and for secondary text on a figure."""
+
+C_BACKGROUND: str = tc.high_contrast.white
+"""Page colour: faces of annotation and legend boxes, hollow markers, and the
+thin edges that keep stacked bars and overlapping markers apart."""
+
+C_SHADE: str = tc.pale.pale_grey
+"""Light fill behind the data: grid lines and shaded flagged rows."""
+
+C_SLOPE_GUIDE: str = tc.dark.dark_grey
+"""Power-law slope guides (t^-1, t^-2) in Section 3c: solid dark grey, so a
+reference slope reads apart from both the model curves and the dashed
 literature fits."""
 
 LITERATURE_DTD_PALETTE: dict[str, str] = {
-    "PS26_ELF": "#D55E00",
-    "PS26_QUSJ": "#CC79A7",
-    "Gao25": "#009E73",
-    "Zevin22": "#56B4E9",
-    "DAvanzo14": "#E69F00",
-    "WP15": "#8C510A",
-    "MN25_slow": "#7F3C8D",
-    "MN25_fast": "#7F3C8D",
-    "Chen25": "#6B6B6B",
+    "PS26_ELF": tc.muted.wine,
+    "PS26_QUSJ": tc.muted.rose,
+    "Gao25": tc.muted.green,
+    "Zevin22": tc.muted.cyan,
+    "DAvanzo14": tc.muted.sand,
+    "WP15": tc.muted.olive,
+    "MN25_slow": tc.muted.purple,
+    "MN25_fast": tc.muted.purple,
+    "Chen25": tc.muted.teal,
 }
 """Published delay-time constraints in Section 3c, keyed like
-``grb_rates.SGRB_DTD_POWERLAW_LITERATURE``.  Okabe and Ito (2008) colours,
-saturated so they stand apart from the pastel model curves they overlay.
-WP15 is the ColorBrewer BrBG dark brown rather than the project indigo
-``C_WP15``: in this panel the indigo dashes sat on top of Model A's dashed
-cosmic-Z curve below 0.1 Gyr and read as it (CIELab dE 12 under normal vision,
-8 under simulated tritanopia).  The brown keeps dE >= 13.9 to every other line
-on the figure under normal vision and simulated deuteranopia, protanopia and
-tritanopia.
-Model A's blue is left out of the set.  The two Maoz and Nakar populations
-share one colour: they are one fit, told apart by marker fill."""
-
-
-CLASS_PALETTE: dict[str, str] = {
-    "sbGRB + blue KN": C_SB_BLUE,
-    "lbGRB + red KN (HMNS)": C_LB_HMNS,
-    "lbGRB + red KN (disk)": C_LB_DISK,
-    "Faint lbGRB": C_FAINT,
-    "No GRB": C_NO_GRB,
-}
+``grb_rates.SGRB_DTD_POWERLAW_LITERATURE``.  Eight colours of Tol's muted set.
+Its indigo is left out because it sits close to Model A's dark blue, which
+this panel also draws.  The two Maoz and Nakar populations share one colour:
+they are one fit, told apart by marker fill."""
 
 
 # Canonical display labels, keyed by the classify_bns_2024 / classify_bhns
@@ -139,40 +151,26 @@ CLASS_LABELS_SHORT: dict[str, str] = {
     "No GRB": "No GRB",
 }
 
-MODEL_PALETTE: dict[str, str] = {
-    "A": C_MODEL_A,
-    "F": C_MODEL_F,
-    "G": C_MODEL_G,
-    "J": C_MODEL_J,
-    "K": C_MODEL_K,
-}
 
-MODEL_LINESTYLES: dict[str, object] = {
-    "A": "-",
-    "F": "--",
-    "G": "-.",
-    "J": ":",
-    "K": (0, (3, 1, 1, 1)),
-}
-
-
+# Channels take Tol's muted set and classes his bright set, so a figure that
+# shows a class panel beside a channel panel (Section 11.1) does not reuse a
+# colour for two meanings.
 # Broekgaarden+ 2021 formation channels I-V (Sec. 4, Fig. 9).  Fixed once and
 # reused wherever a figure splits a population by channel, so a reader tracks
-# a channel across panels by colour.  Channel V is empty in every model of the
-# grid but is kept here so the mapping is complete and stable.
-C_CHANNEL_I: str = "#3B82F6"
+# a channel across panels by colour.
+C_CHANNEL_I: str = tc.muted.indigo
 """Channel I: classic isolated binary (stable MT then CE)."""
 
-C_CHANNEL_II: str = "#10B981"
+C_CHANNEL_II: str = tc.muted.teal
 """Channel II: stable mass transfer only (no CE)."""
 
-C_CHANNEL_III: str = "#F59E0B"
+C_CHANNEL_III: str = tc.muted.olive
 """Channel III: single-core CE."""
 
-C_CHANNEL_IV: str = "#EF4444"
+C_CHANNEL_IV: str = tc.muted.wine
 """Channel IV: double-core CE."""
 
-C_CHANNEL_V: str = "#8B5CF6"
+C_CHANNEL_V: str = tc.muted.purple
 """Channel V: other / unclassified."""
 
 CHANNEL_PALETTE: dict[str, str] = {
@@ -202,124 +200,272 @@ MODEL_GRID_FAMILY_ORDER: list[str] = [
     "wr_winds",
 ]
 
-# Twenty separable colours for the 20-model grid, as an alternative to the
-# cividis ramp of ``model_grid_colors``.  A sequential colormap sampled at 20
-# points is the wrong tool for 20 categories: on the Section 6d / 7c rate
-# panels the neighbouring cividis shades are not tellable apart, which is the
-# whole point of drawing every model.
+# One colour per model of the 20-model grid.  Model A keeps ``C_MODEL_A``: it
+# is the fiducial and is drawn heavier than the rest.  The other 19 are Tol's
+# discrete rainbow at 19 colours, which is his scheme for more categories than
+# a qualitative set holds.  They are handed out in ``MODEL_GRID_FAMILY_ORDER``,
+# so one physics knob occupies one stretch of the rainbow.
 #
-# Model A keeps ``C_MODEL_A``: it is the fiducial, it is drawn heavier than the
-# rest, and a pastel reference would be the least visible line on the panel.
-# The other 19 are the solution of a constrained search over the pastel box
-# L* in [68, 90], C* in [14, 36] (CIELCh), maximising the minimum pairwise
-# CIELab distance for normal vision subject to floors on that distance under
-# simulated deuteranopia, protanopia and tritanopia (Vienot, Brettel and
-# Mollon 1999 dichromat projection).  Pure CVD optimisation was tried first
-# and rejected: it collapses the set onto the blue-yellow axis, the only axis
-# a dichromat retains, and the result reads as monotonous to everyone else.
-#
-# Achieved separations, pinned by tests/unit/test_palette_and_rcparams.py:
-# normal 17.1, deuteranopia 6.1, protanopia 5.7, tritanopia 4.3.  Twenty
-# categories cannot be made fully CVD-safe (ColorBrewer stops at 12 for
-# qualitative sets, 8 of them CVD-safe), so the legend order and the family
-# hue bands carry identification where colour alone runs out.
-#
-# Colours are assigned family-major: the selected set is sorted by hue and
-# handed out in ``MODEL_GRID_FAMILY_ORDER``, so one physics knob occupies one
-# hue band and members within it run light to dark.
-MODEL_GRID_PASTEL: dict[str, str] = {
+# Smallest pairwise CIELab distance over the 20, pinned by
+# tests/unit/test_palette_and_rcparams.py: normal 12.1, deuteranopia 8.9,
+# protanopia 10.4, tritanopia 4.4.  Twenty colours cannot all be told apart by
+# colour alone, so figures also label the models or order the legend.
+_MODEL_GRID_ORDER: tuple[str, ...] = (
+    "alpha0p1", "F", "G", "alpha10",
+    "B", "C", "D",
+    "E", "EH",
+    "H",
+    "I",
+    "J", "K",
+    "L",
+    "M", "N",
+    "O",
+    "fWR0p1", "fWR5",
+)  # fmt: skip
+_RAINBOW_19 = tc.rainbow_discrete(n_colors=len(_MODEL_GRID_ORDER))
+MODEL_GRID_COLORS: dict[str, str] = {
     "A": C_MODEL_A,
-    "alpha0p1": "#EAC7BF",
-    "F": "#FFB495",
-    "G": "#E8929B",
-    "alpha10": "#C69F68",
-    "B": "#F9E39E",
-    "C": "#C6BF9C",
-    "D": "#AEBD7C",
-    "E": "#CDE8BC",
-    "EH": "#9FC2AE",
-    "H": "#6DBE99",
-    "I": "#9CEAE0",
-    "J": "#A2D5FA",
-    "K": "#5BC9DC",
-    "L": "#8FA8C4",
-    "M": "#DCD3F0",
-    "N": "#8AABE6",
-    "O": "#E5B1E9",
-    "fWR0p1": "#FFC6DD",
-    "fWR5": "#C69FAF",
+    **{suffix: to_hex(_RAINBOW_19(i)).upper() for i, suffix in enumerate(_MODEL_GRID_ORDER)},
 }
+
+
+DTD_CHANNEL_LINES: dict[str, tuple] = {"cosmic": ("-", 1.3), "grid": ((0, (3, 1.5)), 0.8)}
+"""Channel curves in the Section 3 sequence figures, as (linestyle, width).  Each
+pattern means one thing across a figure: plain dashes are only the grid-Z channels."""
+
+DTD_POPULATION_LINES: dict[str, tuple] = {
+    "cosmic": ((0, (7, 2, 1, 2)), 0.55),
+    "grid": ((0, (4, 1.5, 1, 1.5, 1, 1.5)), 0.55),
+}
+"""Whole-class DTD: dash-dot for cosmic Z and dash-dot-dot for grid Z.  Thinner than
+the grid-Z channels, so it reads clearly without covering them."""
+
+LITERATURE_DTD_TAGS: dict[str, str] = {
+    "PS26_ELF": "PS26 ELF",
+    "PS26_QUSJ": "PS26 QUSJ",
+    "Gao25": "Gao25",
+    "Zevin22": "Zevin22",
+    "DAvanzo14": "D'Av14",
+    "WP15": "WP15",
+    "MN25_slow": "MN25 slow",
+    "MN25_fast": "MN25 fast",
+    "Chen25": "Chen25",
+}
+"""Short tags for published DTD indices, as on the Section 3c axis."""
+
+
+def draw_dtd_literature_indices(
+    ax,
+    literature: dict[str, dict],
+    x_start: float,
+    ylim: tuple[float, float],
+    spacing: float = 1.0,
+    non_sgrb: tuple[str, ...] = ("MN25_slow", "MN25_fast", "Chen25"),
+) -> NDArray[np.float64]:
+    """Draw published indices as alpha = -alpha_tau on an axis limited to ``ylim``.
+
+    An interval is clipped to the axis.  A central value below the axis becomes a
+    triangle at the edge with its value, and a one-sided limit an arrow from it.
+    Squares are short-GRB fits, diamonds the ``non_sgrb`` entries.  Returns the x
+    position of each entry.
+    """
+    xs = x_start + spacing * np.arange(len(literature), dtype=float)
+    for x, (key, r) in zip(xs, literature.items(), strict=True):
+        col = LITERATURE_DTD_PALETTE[key]
+        a0, lo_t, hi_t = r["alpha_tau"], r["alpha_tau_lo"], r["alpha_tau_hi"]
+        if np.isfinite(lo_t) and np.isfinite(hi_t):
+            ax.plot([x, x], [max(-hi_t, ylim[0]), min(-lo_t, ylim[1])], color=col, lw=1.4, zorder=2)
+        if r["ci"] == "lower limit":
+            ax.annotate(
+                "",
+                xy=(x, max(-lo_t - 0.4, ylim[0])),
+                xytext=(x, -lo_t),
+                arrowprops=dict(arrowstyle="->", color=col, lw=1.2),
+            )
+            ax.plot(x, -lo_t, "_", ms=6, mew=1.4, color=col)
+        if not np.isfinite(a0):
+            continue
+        if -a0 < ylim[0]:
+            ax.plot(x, ylim[0] + 0.05, "v", ms=3.6, mfc=col, mec=C_INK, mew=0.4, zorder=3)
+            ax.text(
+                x + 0.12,
+                ylim[0] + 0.12,
+                f"{-a0:.2f}",
+                rotation=90,
+                fontsize=5.5,
+                color=col,
+                ha="left",
+                va="bottom",
+            )
+        else:
+            hollow = key == "MN25_slow"
+            ax.plot(
+                x,
+                -a0,
+                "D" if key in non_sgrb else "s",
+                ms=3.8,
+                mfc=C_BACKGROUND if hollow else col,
+                mec=col if hollow else C_INK,
+                mew=1.0 if hollow else 0.4,
+                zorder=3,
+            )
+    return xs
+
+
+def label_dtd_literature_groups(
+    ax,
+    xs: NDArray[np.float64],
+    keys,
+    divider_color,
+    text_color,
+    non_sgrb: tuple[str, ...] = ("MN25_slow", "MN25_fast", "Chen25"),
+) -> None:
+    """Name the two literature groups at the top of an index panel, with a divider.
+
+    The short-GRB label says what those values are, since they sit on the same axis
+    as window indices without being measured the same way.
+    """
+    is_non = np.array([k in non_sgrb for k in keys])
+    xs = np.asarray(xs, dtype=float)
+    divider = 0.5 * (xs[~is_non].max() + xs[is_non].min())
+    ax.axvline(divider, color=divider_color, lw=0.6, ls=":", zorder=0)
+    trans = ax.get_xaxis_transform()
+    for x, label in (
+        (xs[~is_non].mean(), r"short GRBs: one power law from own $\tau_\mathrm{min}$"),
+        (xs[is_non].mean(), "Milky Way"),
+    ):
+        ax.text(
+            x, 0.97, label, transform=trans, fontsize=6, color=text_color, ha="center", va="top"
+        )
+
+
+DTD_WINDOW_MARKERS = ("o", "^")
+"""Marker per fixed delay window, in the order of ``grb_rates.DTD_INDEX_WINDOWS_MYR``.
+Circles and upward triangles, since squares, diamonds and downward triangles already
+mean published fits, other constraints and off-axis values in the same panels."""
+
+
+def draw_dtd_window_indices(
+    ax,
+    x: float,
+    fits_grid: list[dict] | None,
+    fits_cosmic: list[dict] | None,
+    color,
+    ess_min: float = 100.0,
+    dx_window: float = 0.06,
+) -> None:
+    """Draw one curve's fixed-window indices: cosmic Z filled, grid Z open, joined by a line.
+
+    ``fits_*`` come from ``grb_rates.powerlaw_indices_in_windows``, or are None for a
+    weighting with no fit.  A window under ``ess_min`` effective systems is not drawn.
+    Sampling errors are not drawn; the captions quote them.
+    """
+    present = fits_grid if fits_grid is not None else fits_cosmic
+    if present is None:
+        return
+    n_windows = len(present)
+    for j in range(n_windows):
+        xj = x + dx_window * (2 * j - (n_windows - 1))
+        g = None if fits_grid is None else fits_grid[j]
+        c = None if fits_cosmic is None else fits_cosmic[j]
+        g = g if g is not None and g["ess"] >= ess_min else None
+        c = c if c is not None and c["ess"] >= ess_min else None
+        marker = DTD_WINDOW_MARKERS[j]
+        if g is not None and c is not None:
+            ax.plot([xj, xj], [g["alpha"], c["alpha"]], color=color, lw=0.8, zorder=2)
+        for fit, face, edge, mew in ((g, C_BACKGROUND, color, 0.9), (c, color, C_INK, 0.3)):
+            if fit is None:
+                continue
+            ax.plot(xj, fit["alpha"], marker, ms=3.2, mfc=face, mec=edge, mew=mew, zorder=3)
+
+
+TNG_BOX_COLORS: dict[str, str] = {
+    "TNG50-1": tc.high_contrast.yellow,
+    "TNG100-1": tc.high_contrast.blue,
+    "TNG300-1": tc.high_contrast.red,
+}
+"""One colour per IllustrisTNG box, Tol's high-contrast triplet.  The fiducial
+TNG100-1 takes the blue."""
+
+
+CMAP_DENSITY_NAME: str = "tol.YlOrBr"
+"""Sequential map for densities, registered with matplotlib by ``tol_colors``."""
+
+_DENSITY_CMAP_LOW: float = 0.15
+"""Fraction of ``YlOrBr`` cut from its pale end by ``density_cmap``."""
+
+
+def density_cmap() -> LinearSegmentedColormap:
+    """Tol's ``YlOrBr`` without its near-white end, for maps on a white page.
+
+    The full map starts at an off-white that cannot be told from an empty
+    cell.  Starting at ``_DENSITY_CMAP_LOW`` makes the faintest filled cell a
+    visible yellow.  Values under the norm, and masked cells, are white.
+    """
+    base = tc.YlOrBr
+    cmap = LinearSegmentedColormap.from_list(
+        "tol.YlOrBr_page", base(np.linspace(_DENSITY_CMAP_LOW, 1.0, 256))
+    )
+    cmap.set_under(C_BACKGROUND)
+    cmap.set_bad(C_BACKGROUND)
+    return cmap
+
+
+def ordered_line_colors(n: int) -> list[tuple[float, float, float, float]]:
+    """``n`` colours for curves of an ordered quantity, darkest first.
+
+    Samples Tol's ``YlOrBr`` from its dark end down to a mid orange, so the
+    last curve still reads on white.
+    """
+    return [tuple(c) for c in tc.YlOrBr(np.linspace(1.0, 0.45, n))]
 
 
 def model_grid_colors(
     models: dict[str, dict] | None = None,
-    cmap_name: str = "cividis",
-    style: str = "cividis",
 ) -> dict[str, tuple[float, float, float, float]]:
-    """Assign one colour per model in the 20-variation Broekgaarden+ 2021 grid.
+    """One colour per model of the 20-variation Broekgaarden+ 2021 grid.
 
-    The variations are ordered family-major (``MODEL_GRID_FAMILY_ORDER``,
-    then registry order within a family) and sampled at evenly spaced points
-    of a single perceptually uniform, colourblind-safe colormap (cividis by
-    default; Crameri et al. 2020).  Family-major ordering puts the members of
-    one physics knob in an adjacent hue band, so a reader tracks a family
-    across the figure by colour while every model still gets a distinct
-    shade.  Returns ``{suffix: rgba}`` for every model in ``models``.
-
-    Parameters
-    ----------
-    models : dict, optional
-        Registry mapping ``suffix -> {"family": ...}``.  Defaults to
-        ``grb_io.BROEKGAARDEN21_MODELS`` (imported lazily to avoid a
-        plot-to-loader import cycle).
-    cmap_name : str
-        Any perceptually uniform colormap; cividis and viridis are the
-        project defaults.  Ignored when ``style="pastel"``.
-    style : {"cividis", "pastel"}
-        ``"cividis"`` samples the colormap, which keeps a family band
-        readable as a ramp but makes individual models hard to separate.
-        ``"pastel"`` returns ``MODEL_GRID_PASTEL``, the separable
-        categorical set the Section 6d / 7c rate panels use.
+    Returns ``{suffix: rgba}`` from ``MODEL_GRID_COLORS`` for every key of
+    ``models`` (default: all 20).  A suffix with no entry is an error, not a
+    colormap sample, so a model keeps one colour across every figure.
     """
-    import matplotlib
+    from matplotlib.colors import to_rgba
 
-    if style == "pastel":
-        keys = list(models) if models is not None else list(MODEL_GRID_PASTEL)
-        missing = [k for k in keys if k not in MODEL_GRID_PASTEL]
-        if missing:
-            raise KeyError(
-                f"MODEL_GRID_PASTEL has no colour for {missing}; add one there "
-                f"rather than falling back to a colormap sample, so the model "
-                f"keeps one colour across every figure."
-            )
-        return {k: matplotlib.colors.to_rgba(MODEL_GRID_PASTEL[k]) for k in keys}
-    if style != "cividis":
-        raise ValueError(f"style must be 'cividis' or 'pastel', got {style!r}")
-
-    if models is None:
-        from grb_io import BROEKGAARDEN21_MODELS  # lazy: no import cycle
-
-        models = BROEKGAARDEN21_MODELS
-
-    fam_rank = {fam: i for i, fam in enumerate(MODEL_GRID_FAMILY_ORDER)}
-    ordered = sorted(
-        models,
-        key=lambda s: (fam_rank.get(models[s]["family"], len(fam_rank)), list(models).index(s)),
-    )
-    cmap = matplotlib.colormaps[cmap_name]
-    n = len(ordered)
-    positions = np.linspace(0.05, 0.95, n) if n > 1 else np.array([0.5])
-    return {suffix: tuple(cmap(pos)) for suffix, pos in zip(ordered, positions, strict=True)}
+    keys = list(models) if models is not None else list(MODEL_GRID_COLORS)
+    missing = [k for k in keys if k not in MODEL_GRID_COLORS]
+    if missing:
+        raise KeyError(f"MODEL_GRID_COLORS has no colour for {missing}; add one there.")
+    return {k: to_rgba(MODEL_GRID_COLORS[k]) for k in keys}
 
 
 APJ_RCPARAMS: dict[str, object] = {
+    "figure.dpi": 150,
+    "savefig.dpi": 300,
+    "savefig.format": "pdf",
+    "axes.linewidth": 0.7,
+    "axes.labelsize": 9,
+    "axes.titlesize": 9,
+    "xtick.labelsize": 7,
+    "ytick.labelsize": 7,
+    "xtick.top": True,
+    "ytick.right": True,
+    "legend.fontsize": 7,
+    "legend.frameon": True,
+    "legend.framealpha": 0.92,
+    "lines.linewidth": 1.0,
     "font.size": 8,
-    "mathtext.fontset": "cm",
+    # STIX is Times-like and has matching math, so text and symbols read as one
+    # font; it ships with matplotlib, so no figure depends on a system install.
+    "font.family": ["serif"],
+    "font.serif": ["STIXGeneral"],
+    "mathtext.fontset": "stix",
     "xtick.direction": "in",
     "ytick.direction": "in",
     "xtick.minor.visible": True,
     "ytick.minor.visible": True,
     "savefig.bbox": "tight",
+    # Curves drawn without an explicit colour cycle through Tol's bright set.
+    "axes.prop_cycle": cycler(color=list(tc.bright)),
 }
 
 
@@ -338,124 +484,6 @@ def apply_apj_rcparams(extra: dict[str, object] | None = None) -> None:
         mpl.rcParams.update(extra)
 
 
-def weighted_hist_pdf(
-    data: ArrayLike,
-    mask: ArrayLike,
-    w: ArrayLike,
-    bins: ArrayLike,
-    w_total: float,
-) -> tuple[NDArray[np.float64], NDArray[np.float64]] | None:
-    """Abundance-weighted PDF of ``data[mask]`` against ``bins``.
-
-    Returns ``(bin_centers, density)`` with
-
-        density = sum(w_in_bin) / (w_total * binw).
-
-    Across mutually exclusive masks for the same population the per-class
-    curve areas sum to the in-range weight fraction (= 1 when ``bins``
-    covers the full support), so each curve's area equals that class's
-    population fraction. Data outside ``[bins[0], bins[-1]]`` is silently
-    dropped from the numerator but ``w_total`` is unchanged: the caller
-    is responsible for choosing bins that cover the full support of every
-    class plotted with the same ``w_total``.
-
-    Returns ``None`` when the mask is empty so the caller can skip
-    plotting without an empty-array branch.
-    """
-    data_arr = np.asarray(data)
-    mask_arr = np.asarray(mask, dtype=bool)
-    w_arr = np.asarray(w)
-    bins_arr = np.asarray(bins)
-
-    if not mask_arr.any():
-        return None
-
-    sub_d = data_arr[mask_arr]
-    sub_w = w_arr[mask_arr]
-    mu, _ = np.histogram(sub_d, bins=bins_arr, weights=sub_w)
-    binw = np.diff(bins_arr)
-    centers = 0.5 * (bins_arr[:-1] + bins_arr[1:])
-    return centers, mu / (w_total * binw)
-
-
-def weighted_hist_pdf_per_dex(
-    data: ArrayLike,
-    mask: ArrayLike,
-    w: ArrayLike,
-    bins: ArrayLike,
-    w_total: float,
-    zero_fill: float | None = None,
-) -> NDArray[np.float64] | None:
-    """``weighted_hist_pdf`` converted to a density per decade of ``data``.
-
-    Returns ``dp/dlog10(x)`` on ``bins``, so that visual area under a curve
-    drawn on a log-x axis reads as probability. This follows the t_inspiral
-    panel of Broekgaarden+ 2021 Fig. 7, which plots R_form(log10 t_inspiral)
-    for R_form(x) = dN/(dM_SFR dx), a density per dex of log10 t. Their Fig. 8
-    is a different object and not the reference: a detection-weighted
-    R_det(t_inspiral) in yr^-1 Gyr^-1 against linear t.
-
-    The conversion evaluates the Jacobian at the geometric bin centre, the bin
-    midpoint in the log coordinate being plotted:
-
-        dp/dlog10(x) = x * ln(10) * dp/dx.
-
-    Requires log-spaced ``bins``; on a linear grid the geometric centre is not
-    the midpoint of the bin in log space and the conversion is biased.
-
-    Area is conserved only to second order in the bin width: on a grid of ratio
-    r the recovered probability is short by a factor sqrt(r) ln(r) / (r - 1),
-    which is 0.35 percent on the 30-bin Section 3 grid. The factor depends on r
-    alone, so it is a uniform rescaling of every bin and leaves the shape and
-    the relative height of any two curves untouched. Use the logarithmic mean
-    (x_hi - x_lo) / ln(x_hi / x_lo) in place of the geometric centre if an
-    exactly normalised curve is ever needed.
-
-    A power law dp/dx ~ x^alpha is drawn on this ordinate with slope alpha + 1,
-    so the canonical delay-time index (alpha = -1 for gravitational-wave
-    inspiral of a log-uniform separation distribution) appears flat rather than
-    sloping at -1. Quote alpha from the underlying dp/dx if a caption states it.
-
-    Zero-weight bins come back as ``nan`` by default, so a caller drawing on a
-    log-y axis gets a gap. Pass ``zero_fill`` (typically an order of magnitude
-    below the axis floor) to send an empty bin down instead: the curve drops
-    off the bottom of the panel and returns, which reads as "no systems here"
-    rather than leaving a disconnected segment floating in mid-panel.
-
-    Filled are the bins interior to the support and the single empty bin
-    flanking each end of it, so the curve closes downward where the
-    distribution stops, the way a stepped histogram closes to its baseline.
-    Bins further out stay ``nan``: the curve is never laid flat along the axis
-    floor across a range it does not reach. A log axis cannot render zero,
-    which is why the caller supplies a finite sentinel and lets the axis clip
-    it, leaving a bare vertical drop.
-
-    Closing an end asserts that the density really is zero just past the last
-    populated bin. That is only true when ``bins`` spans the full support of
-    ``data[mask]``; if the range clips the distribution the drop is an artifact
-    of the binning, so verify coverage before reading an edge as an endpoint.
-
-    Returns ``None`` for an empty mask, matching ``weighted_hist_pdf``.
-    """
-    h = weighted_hist_pdf(data, mask, w, bins, w_total)
-    if h is None:
-        return None
-    _, mu = h
-    bins_arr = np.asarray(bins)
-    t_geom = np.sqrt(bins_arr[:-1] * bins_arr[1:])
-    out = np.where(mu > 0, mu * t_geom * np.log(10.0), np.nan)
-
-    populated = mu > 0
-    if zero_fill is not None and populated.any():
-        first = int(np.argmax(populated))
-        last = populated.size - 1 - int(np.argmax(populated[::-1]))
-        fill = ~populated
-        fill[: max(first - 1, 0)] = False
-        fill[last + 2 :] = False
-        out[fill] = zero_fill
-    return out
-
-
 def weighted_kde_per_dex(
     data: ArrayLike,
     w: ArrayLike,
@@ -466,8 +494,7 @@ def weighted_kde_per_dex(
 ) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     """Weighted Gaussian KDE of ``log10(data)``, as ``dp/dlog10(x)`` on ``[x_lo, x_hi]``.
 
-    The step-free counterpart of ``weighted_hist_pdf_per_dex``, in the form
-    Broekgaarden+ 2021 use for their Fig. 7 distributions (a weighted kernel
+    In the form Broekgaarden+ 2021 use for their Fig. 7 distributions (a weighted kernel
     density estimate on a log axis).  ``bw_dex`` is the Gaussian sigma in dex.
 
     Evaluated as a binned KDE: the weights are histogrammed on ``n_grid``
@@ -496,6 +523,58 @@ def weighted_kde_per_dex(
         return 10**lx, np.zeros_like(lx)
     dens = gaussian_filter1d(h / (h.sum() * dx), bw_dex / dx, mode="reflect")
     return 10**lx, dens
+
+
+def weighted_kde_direct_per_dex(
+    data: ArrayLike,
+    w: ArrayLike,
+    x_eval: ArrayLike,
+    x_lo: float,
+    x_hi: float,
+    bw_dex: float,
+) -> NDArray[np.float64]:
+    """The estimator of ``weighted_kde_per_dex`` as a direct kernel sum at ``x_eval``.
+
+    Slow and exact, so it can check the binned evaluation.  Each system also
+    contributes its mirror images about ``x_lo`` and ``x_hi``; as in the binned
+    form, the kernel is cut at 4 sigma and renormalised over the retained range.
+    """
+    lt = np.log10(np.asarray(data, dtype=float))
+    wt = np.asarray(w, dtype=float)
+    lx = np.log10(np.asarray(x_eval, dtype=float))
+    lo, hi = np.log10(x_lo), np.log10(x_hi)
+    u_max = 4.0
+    grid_u = np.linspace(-u_max, u_max, 4001)
+    kernel = np.exp(-0.5 * grid_u**2)
+    norm = bw_dex * 0.5 * ((kernel[1:] + kernel[:-1]) * np.diff(grid_u)).sum()
+    out = np.zeros_like(lx)
+    for centres in (lt, 2.0 * lo - lt, 2.0 * hi - lt):
+        for i, xi in enumerate(lx):
+            u = (xi - centres) / bw_dex
+            out[i] += (wt * np.exp(-0.5 * u**2) * (np.abs(u) <= u_max)).sum()
+    return out / (wt.sum() * norm)
+
+
+def dpdt_share_gyr(
+    t: ArrayLike,
+    w: ArrayLike,
+    mask: ArrayLike,
+    x_lo: float,
+    x_hi: float,
+    bw_dex: float,
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    """KDE dp/dt of the ``mask`` subset in Gyr^-1, normalised by the weight of all of ``w``.
+
+    Delays and range are in Myr, and the returned time is in Gyr.  Because the
+    normalisation is the whole sample, subset curves add up to the whole-sample
+    curve and their heights carry each subset's share.
+    """
+    t = np.asarray(t, dtype=float)
+    w = np.asarray(w, dtype=float)
+    mask = np.asarray(mask, dtype=bool)
+    x, p = weighted_kde_per_dex(t[mask], w[mask], x_lo, x_hi, bw_dex)
+    x_gyr = x / 1e3
+    return x_gyr, p * w[mask].sum() / w.sum() / (x_gyr * np.log(10.0))
 
 
 def plot_gated_curve(

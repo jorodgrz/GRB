@@ -345,52 +345,6 @@ def test_match_sn_to_dco_warns_on_unmatched(synthetic_kicks_unmatched_path):
 
 
 # ─────────────────────────────────────────────────────────────────────
-# weighted_sample bias (Executor smoke)
-# ─────────────────────────────────────────────────────────────────────
-def test_weighted_sample_mean_within_5pct():
-    """Weighted-sample mean recovers ``np.average`` within 5 percent.
-
-    A subsampler that ignored ``weight`` would converge to the
-    *unweighted* mean instead.  The test uses skewed weights that make
-    the unweighted and weighted means measurably different.
-    """
-    from grb_io import weighted_sample
-
-    rng = np.random.default_rng(0)
-    n = 50_000
-    x = rng.standard_normal(n) + 5.0
-    # Heavily skewed weights: the upper-tail samples dominate.
-    w = np.exp(0.5 * x)
-
-    mask = np.ones(n, dtype=bool)
-    idx = weighted_sample(mask, w, n_target=10_000, rng=np.random.default_rng(7))
-    sample_mean = float(np.mean(x[idx]))
-    weighted_mean = float(np.average(x, weights=w))
-    unweighted_mean = float(np.mean(x))
-
-    # Sanity: the weighting must matter for this fixture.
-    assert abs(weighted_mean - unweighted_mean) > 0.1, (
-        "Test fixture is too symmetric; weighted_sample bias check "
-        "would pass even if the subsampler ignored weights."
-    )
-    assert abs(sample_mean - weighted_mean) / abs(weighted_mean) < 0.05, (
-        f"weighted_sample mean {sample_mean:.3f} deviates >5% from "
-        f"np.average mean {weighted_mean:.3f}"
-    )
-
-
-def test_weighted_sample_handles_empty_mask():
-    """Empty-mask call returns an empty index array, not a crash."""
-    from grb_io import weighted_sample
-
-    n = 10
-    mask = np.zeros(n, dtype=bool)
-    w = np.linspace(0.1, 1.0, n)
-    idx = weighted_sample(mask, w, n_target=5)
-    assert idx.size == 0
-
-
-# ─────────────────────────────────────────────────────────────────────
 # Loader return-dict carries `model` and `ns_max` (Section 11 prereq)
 # ─────────────────────────────────────────────────────────────────────
 # The Section 11 grid scan of grb_main.ipynb iterates over all 20
@@ -535,25 +489,6 @@ def test_registry_matches_downloader_grid():
         assert entry["ns_max"] == grid_ns_max[suffix], (
             f"ns_max mismatch for {suffix}: registry={entry['ns_max']}, "
             f"downloader={grid_ns_max[suffix]}."
-        )
-
-
-def test_registry_alpha_ce_matches_ce_prescription_constant():
-    """Registry alpha_CE agrees with ``CE_PRESCRIPTION_BROEKGAARDEN21``.
-
-    ``grb_rates.CE_PRESCRIPTION_BROEKGAARDEN21['alpha_CE']`` is the
-    five-core-model alpha table.  Where the two overlap they must
-    carry the same value, so a future edit to one does not silently
-    contradict the other.
-    """
-    from grb_io import BROEKGAARDEN21_MODELS
-    from grb_rates import CE_PRESCRIPTION_BROEKGAARDEN21
-
-    for letter, alpha in CE_PRESCRIPTION_BROEKGAARDEN21["alpha_CE"].items():
-        assert BROEKGAARDEN21_MODELS[letter]["alpha_ce"] == alpha, (
-            f"alpha_CE mismatch for {letter}: registry="
-            f"{BROEKGAARDEN21_MODELS[letter]['alpha_ce']}, "
-            f"CE_PRESCRIPTION={alpha}."
         )
 
 

@@ -43,17 +43,6 @@ def synthetic_table(tmp_path):
     return str(path), sfr_box, Z_edges
 
 
-def test_load_tng_sfrd_divides_by_the_comoving_box_volume(synthetic_table):
-    from grb_io import TNG_BOX_SIZE_MPC_H, load_tng_sfrd
-    from grb_physics import H0_PLANCK15
-
-    path, sfr_box, _ = synthetic_table
-    d = load_tng_sfrd(box="TNG100-1", path=path)
-    assert np.array_equal(d["z"], [0.0, 2.0])
-    V_Gpc3 = (TNG_BOX_SIZE_MPC_H["TNG100-1"] / (H0_PLANCK15 / 100.0) / 1e3) ** 3
-    assert np.allclose(d["sfrd"], sfr_box[::-1] / V_Gpc3, rtol=1e-12)
-
-
 def test_load_tng_sfrd_rejects_an_unknown_box(synthetic_table):
     from grb_io import load_tng_sfrd
 
@@ -157,3 +146,14 @@ def test_cosmic_sf_fraction_defaults_to_the_tng100_table():
     F_tng = cosmic_sf_mass_fraction_per_grid_point(grid, (grid[0], grid[-1]), tng_box="TNG100-1")
     assert np.allclose(F_default, F_tng)
     assert F_default.sum() == pytest.approx(1.0)
+
+
+def test_load_tng_sfrd_divides_by_the_comoving_box_volume(synthetic_table):
+    from grb_io import TNG_BOX_SIZE_MPC_H, load_tng_sfrd
+    from grb_physics import COSMOLOGY
+
+    path, sfr_box, _ = synthetic_table
+    d = load_tng_sfrd(box="TNG100-1", path=path)
+    assert np.array_equal(d["z"], [0.0, 2.0])
+    V_Gpc3 = (TNG_BOX_SIZE_MPC_H["TNG100-1"] / (COSMOLOGY.H0.value / 100.0) / 1e3) ** 3
+    assert np.allclose(d["sfrd"], sfr_box[::-1] / V_Gpc3, rtol=1e-12)

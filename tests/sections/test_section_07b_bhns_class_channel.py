@@ -21,8 +21,8 @@ Marker stack: ``requires_data`` + ``requires_compas`` + ``slow``.
 
 References: Gottlieb et al. (2023), arXiv:2309.00038, Sec. 4 (BHNS
 disk-mass cuts); Broekgaarden et al. (2021), arXiv:2103.02608, Sec. 5
-(channels I-V) and Sec. 3.3, 4.1.3 (BHNS Channel I dominance); Fragos et al. (2010), ApJL 719, L79;
-Kawaguchi et al. (2015), ApJ 807, 95 (BHNS misalignment).
+(channels I-V) and Sec. 3.3, 4.1.3 (BHNS Channel I dominance);
+Kawaguchi et al. (2015), PRD 92, 024014 (BHNS misalignment).
 """
 
 from __future__ import annotations
@@ -76,12 +76,12 @@ _R0_PINS_BHNS = {
     ("No GRB", "I  Stable MT + CE"): 47.2274,
     ("No GRB", "II  Stable MT only"): 1.41755,
     ("No GRB", "III Single-core CE"): 3.03421,
-    ("No GRB", "IV  Double-core CE"): 0.378848,
+    ("No GRB", "IV  Double-core CE"): 0.23299,
     ("No GRB", "V   Other"): 2.97784,
     ("Faint lbGRB (BHNS)", "I  Stable MT + CE"): 5.29523,
     ("Faint lbGRB (BHNS)", "II  Stable MT only"): 0.494472,
     ("Faint lbGRB (BHNS)", "III Single-core CE"): 0.643221,
-    ("Faint lbGRB (BHNS)", "IV  Double-core CE"): 0.010384,
+    ("Faint lbGRB (BHNS)", "IV  Double-core CE"): 0.00610246,
     ("Faint lbGRB (BHNS)", "V   Other"): 0.0360843,
     ("lbGRB + red KN (BHNS disk)", "I  Stable MT + CE"): 0.626756,
     ("lbGRB + red KN (BHNS disk)", "II  Stable MT only"): 0.567003,
@@ -191,7 +191,7 @@ def test_section_07b_channel_sum_equals_misalignment_corrected_per_class_total(
     """sum_ch R_cell[cl][ch] equals the class total, corrected the same way.
 
     Holds at rtol = 1e-12 because the misalignment correction is a scalar
-    multiplier per class (Fragos+ 2010, Kawaguchi+ 2015) and therefore
+    multiplier per class (``MISALIGNMENT_SYSTEMATIC_FACTOR``) and therefore
     commutes with the per-channel sum.
     """
     R_cell = bhns_class_channel_rates["R_cell"]
@@ -269,8 +269,7 @@ def test_section_07b_misalignment_only_on_grb_classes(bhns_class_channel_rates):
     drifts from the rate level (population-averaged factor of 0.5) to
     the sample level (dropping individual systems).  The latter is
     physically wrong because the per-system misalignment angle is not
-    in the COMPAS output (Fragos+ 2010 argue from spin-orbit dynamics,
-    not from explicit kick orientations), so applying it sample-level
+    in the COMPAS output, so applying it sample-level
     would either double-count or under-count depending on the
     implementation.
     """

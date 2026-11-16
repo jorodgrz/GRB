@@ -61,15 +61,13 @@ def test_caption_numbers_appear_in_the_stored_output():
         "9.6",
         "9.24",
         "9.36",
-        "15.08",
-        "14.12",
         "18.3",
         "4.4",
         "31.3",
         "24.1",
-        "(361)",
         "137{,}482",
         "1{,}197{,}779",
+        "361",
     ):
         assert s in caption, s
     assert not re.search("[–—]", caption), "no en or em dashes in captions"

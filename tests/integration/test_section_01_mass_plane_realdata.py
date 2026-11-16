@@ -34,7 +34,10 @@ import h5py as h5
 import numpy as np
 import pytest
 
-from grb_classify import NS_MAX_FIDUCIAL, classify_bhns, classify_bns_2024
+from grb_classify import (
+    classify_bhns,
+    classify_bns_2024,
+)
 from grb_io import (
     filter_systems,
     load_bhns_with_channels,
@@ -44,8 +47,6 @@ from grb_physics import (
     M_TOV,
     cold_stable_bhns_mask,
     cold_stable_ns_mask,
-    remap_ns_marginal,
-    remap_ns_masses_double_gaussian,
 )
 
 # ─────────────────────────────────────────────────────────────────────
@@ -54,8 +55,8 @@ from grb_physics import (
 # rather than silently shifting the panel limits.
 # ─────────────────────────────────────────────────────────────────────
 _NS_MAX_BNS = 2.5  # Broekgaarden+ 2021 Model A M_NS_max
-_M2_LO_BNS, _M2_HI_BNS = 1.25, 2.2
-_M1_LO_BNS, _M1_HI_BNS = 1.25, 2.2
+_M2_LO_BNS, _M2_HI_BNS = 1.15, 2.2
+_M1_LO_BNS, _M1_HI_BNS = 1.15, 2.2
 
 _BNS_CLASS_KEYS = [
     "sbGRB + blue KN",
@@ -150,82 +151,6 @@ def test_bns_a_wrong_expected_model_raises(bns_a_path):
         load_bns_with_channels(path=bns_a_path, expected_model="K")
 
 
-# ─────────────────────────────────────────────────────────────────────
-# Section 1 panel constants line up with what classify_grid expects.
-# ─────────────────────────────────────────────────────────────────────
-@pytest.mark.requires_data
-def test_notebook_ns_max_matches_file_attribute(bns_a_path):
-    """Section 1's literal ``NS_MAX_BNS = 2.5`` must match the HDF5 attribute.
-
-    Canonical gotcha from CLAUDE.md: passing the wrong ``ns_max`` to
-    ``classify_grid`` silently reassigns NS-NS systems to BHNS or BBH.
-    This test pins the Section 0 literal against the embedded HDF5
-    attribute set by ``tools/embed_model_metadata.py``.  Test skips
-    if the attribute is absent so a fresh download without metadata
-    annotation does not poison CI.
-    """
-    with h5.File(bns_a_path, "r") as f:
-        ns_max_attr = f.attrs.get("ns_max")
-    if ns_max_attr is None:
-        pytest.skip(
-            "BNS A HDF5 has no embedded 'ns_max' attribute; run "
-            "tools/embed_model_metadata.py to enable validation."
-        )
-    assert float(ns_max_attr) == pytest.approx(_NS_MAX_BNS, rel=1e-9), (
-        f"BNS A embedded ns_max = {float(ns_max_attr)} != notebook "
-        f"literal NS_MAX_BNS = {_NS_MAX_BNS}.  Section 1's panel "
-        f"extent and classify_grid call would silently mislabel the "
-        f"BNS/BHNS boundary."
-    )
-    assert _NS_MAX_BNS in NS_MAX_FIDUCIAL, NS_MAX_FIDUCIAL
-
-
-# ─────────────────────────────────────────────────────────────────────
-# Alsing remap: determinism (same seed -> same output) + safety
-# invariants (cap at M_TOV, preserve m1 >= m2, preserve total weight).
-# ─────────────────────────────────────────────────────────────────────
-@pytest.mark.requires_data
-def test_bns_remap_seed42_is_deterministic(bns_a_path):
-    """``remap_ns_masses_double_gaussian`` is reproducible at fixed seed.
-
-    Section 0 uses ``np.random.default_rng(42)`` for the BNS remap;
-    a future change to the function (e.g. an extra random call inside
-    the tie-breaking jitter) would silently shift the entire BNS
-    sample.  Run the remap twice with the same seed and assert bit-
-    exact equality on both component arrays.
-    """
-    bns = load_bns_with_channels(path=bns_a_path)
-
-    m1_a, m2_a = remap_ns_masses_double_gaussian(
-        bns["m1"].copy(),
-        bns["m2"].copy(),
-        weights=bns["weights"],
-        rng=np.random.default_rng(42),
-    )
-    m1_b, m2_b = remap_ns_masses_double_gaussian(
-        bns["m1"].copy(),
-        bns["m2"].copy(),
-        weights=bns["weights"],
-        rng=np.random.default_rng(42),
-    )
-    assert np.array_equal(m1_a, m1_b), (
-        "BNS remap with seed 42 differs between runs; the remap or "
-        "the underlying RNG path has acquired non-determinism."
-    )
-    assert np.array_equal(m2_a, m2_b), "Same as above for m2."
-
-
-@pytest.mark.requires_data
-def test_bhns_remap_seed43_is_deterministic(bhns_a_path):
-    """``remap_ns_marginal`` (M_NS only) reproduces under seed 43."""
-    bhns = load_bhns_with_channels(path=bhns_a_path)
-    M_NS_a = remap_ns_marginal(bhns["M_NS"], weights=bhns["weights"], rng=np.random.default_rng(43))
-    M_NS_b = remap_ns_marginal(bhns["M_NS"], weights=bhns["weights"], rng=np.random.default_rng(43))
-    assert np.array_equal(M_NS_a, M_NS_b), (
-        "BHNS remap with seed 43 differs between runs; ordering or jitter is non-deterministic."
-    )
-
-
 @pytest.mark.requires_data
 def test_bns_cut_enforces_m_tov_and_preserves_mass_ordering(bns_modelA_fiducial):
     """The cold-stability cut leaves the invariants Section 1 relies on.
@@ -262,38 +187,6 @@ def test_bhns_cut_enforces_M_NS_at_m_tov(bhns_modelA_fiducial):
     assert M_NS.min() > 0, "Cut NS mass has non-positive entries."
 
 
-@pytest.mark.requires_data
-def test_remap_preserves_total_weight(bns_a_path, bhns_a_path):
-    """STROOPWAFEL weights survive the remap unchanged.
-
-    Both ``remap_ns_masses_double_gaussian`` and ``remap_ns_marginal``
-    are rank-preserving quantile transforms applied to the mass
-    arrays; the per-system weights are not touched.  This test
-    guards against a future change that re-orders the weight array
-    or accidentally mutates it.
-    """
-    bns = load_bns_with_channels(path=bns_a_path)
-    w_before = bns["weights"].copy()
-    _ = remap_ns_masses_double_gaussian(
-        bns["m1"].copy(),
-        bns["m2"].copy(),
-        weights=bns["weights"],
-        rng=np.random.default_rng(42),
-    )
-    assert np.array_equal(bns["weights"], w_before), (
-        "remap_ns_masses_double_gaussian mutated the input weight "
-        "array in place.  Section 1's weighted KDE and printed "
-        "fractions would silently shift."
-    )
-
-    bhns = load_bhns_with_channels(path=bhns_a_path)
-    w_before_bhns = bhns["weights"].copy()
-    _ = remap_ns_marginal(bhns["M_NS"], weights=bhns["weights"], rng=np.random.default_rng(43))
-    assert np.array_equal(bhns["weights"], w_before_bhns), (
-        "remap_ns_marginal mutated the input weight array in place."
-    )
-
-
 # ─────────────────────────────────────────────────────────────────────
 # Plot honesty: the BNS panel's histogram actually sees the STROOPWAFEL
 # weights, not np.ones_like.  Easy diagnostic: the weighted and
@@ -310,15 +203,15 @@ def test_bns_histogram_is_actually_weighted_on_real_sample(bns_modelA_fiducial):
     Build the panel's histogram twice on the real sample -- once with
     weights, once with unit weights -- and assert the two normalised
     bin fields differ by more than 5 percent in L1 norm on the
-    M_TOV-anchored 0.01 Msun grid Section 1 uses.
+    M_TOV-anchored 0.02 Msun grid Section 1 uses.
     """
     m1 = bns_modelA_fiducial["m1"]
     m2 = bns_modelA_fiducial["m2"]
     w = bns_modelA_fiducial["weights"]
 
-    _bw = 0.01
+    _bw = 0.02
     _nb = int(np.ceil((M_TOV - _M2_LO_BNS) / _bw))
-    edges = M_TOV - _bw * np.arange(_nb, -1, -1)
+    edges = np.round(M_TOV - _bw * np.arange(_nb, -1, -1), 10)
 
     Hw, _, _ = np.histogram2d(m2, m1, bins=[edges, edges], weights=w)
     Hu, _, _ = np.histogram2d(m2, m1, bins=[edges, edges])
@@ -347,9 +240,9 @@ def test_bhns_histogram_is_actually_weighted_on_real_sample(bhns_modelA_fiducial
     BH = bhns_modelA_fiducial["M_BH"]
     w = bhns_modelA_fiducial["weights"]
 
-    _bw_ns = 0.01
+    _bw_ns = 0.02
     _nb_ns = int(np.ceil((M_TOV - 1.25) / _bw_ns))
-    ns_edges = M_TOV - _bw_ns * np.arange(_nb_ns, -1, -1)
+    ns_edges = np.round(M_TOV - _bw_ns * np.arange(_nb_ns, -1, -1), 10)
     bh_edges = 2.5 + 0.25 * np.arange(int(np.round((18.0 - 2.5) / 0.25)) + 1)
 
     Hw, _, _ = np.histogram2d(NS_bh, BH, bins=[ns_edges, bh_edges], weights=w)
@@ -464,50 +357,3 @@ def test_observed_gw_events_fall_inside_grid_panel():
             f"{name}: M1 = {m1} falls outside the Section 1 BNS panel "
             f"M1 extent [{_M1_LO_BNS}, {_M1_HI_BNS}]."
         )
-
-
-@pytest.mark.requires_data
-@pytest.mark.slow
-def test_over_cap_components_stay_bns_across_the_grid(repo_root):
-    """Every COMPAS-typed NS above its own file's cap stays in the BNS region.
-
-    COMPAS writes gravitational masses after enforcing ``M_NS_max``, so a
-    handful of components land a rounding step above the cap.  Compared
-    exactly they leave the BNS region and are handed a Foucart BHNS disk
-    mass, inverting the classification the simulation made.  On the 20-model
-    grid that is 41 BNS systems, in models I, P, Q and R (paper-II letters).
-
-    Data-bound because the excess is a property of the released files, not
-    something a synthetic grid reproduces.
-    """
-    import os
-
-    from grb_classify import classify_grid
-    from grb_io import ALL_MODEL_SUFFIXES, load_bns
-
-    checked = 0
-    for suffix in ALL_MODEL_SUFFIXES:
-        path = os.path.join(repo_root, "data", f"COMPASCompactOutput_BNS_{suffix}.h5")
-        if not os.path.exists(path):
-            continue
-        bns = load_bns(path, expected_model=suffix)
-        cap = bns["ns_max"]
-        over = (bns["m1"] > cap) | (bns["m2"] > cap)
-        if not over.any():
-            continue
-        m1, m2 = bns["m1"][over], bns["m2"][over]
-        # The excess must be a rounding step, not physics; assert that before
-        # relying on the tolerance to absorb it.
-        excess = np.maximum(m1, m2).max() - cap
-        assert 0 < excess < 1e-2, (
-            f"{suffix}: component exceeds M_NS_max by {excess:.2e} Msun, too "
-            f"large to be an output rounding step"
-        )
-        cls = classify_grid(m1, m2, ns_max=cap, R_1p4_km=12.0)
-        assert np.all(np.isin(cls, (1, 2, 3, 4))), (
-            f"{suffix}: {int((~np.isin(cls, (1, 2, 3, 4))).sum())} COMPAS-typed "
-            f"BNS systems left the BNS region; labels {sorted(set(cls.tolist()))}"
-        )
-        checked += int(over.sum())
-    if checked == 0:
-        pytest.skip("no over-cap components in the available files")

@@ -67,13 +67,3 @@ def test_lower_kick_velocity_gives_smaller_offsets():
         f"high-kick median {med_high:.3f} kpc; the kick-velocity trend "
         f"is inverted."
     )
-
-
-def test_observed_offset_overlays_are_available_and_positive():
-    """The published sGRB and lGRB-KN offset overlays are loadable and positive."""
-    from grb_offsets import OBSERVED_LGRB_KN_OFFSETS_KPC, OBSERVED_SGRB_OFFSETS_KPC
-
-    assert OBSERVED_SGRB_OFFSETS_KPC.size > 0
-    assert np.all(OBSERVED_SGRB_OFFSETS_KPC > 0)
-    assert OBSERVED_LGRB_KN_OFFSETS_KPC.size > 0
-    assert np.all(OBSERVED_LGRB_KN_OFFSETS_KPC > 0)

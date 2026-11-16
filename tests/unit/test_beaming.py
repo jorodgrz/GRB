@@ -16,7 +16,10 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from grb_rates import CLASS_THETA_J, beamed_rate, beamed_rate_mixed
+from grb_rates import (
+    CLASS_THETA_J,
+    beamed_rate,
+)
 
 
 def test_beamed_rate_zero_opening_angle_is_zero():
@@ -29,17 +32,6 @@ def test_beamed_rate_round_trip_for_sbgrb_fiducial():
     R_obs = beamed_rate(R_int, theta)
     f_beam = 1.0 - np.cos(np.radians(theta))
     assert R_obs == pytest.approx(R_int * f_beam, rel=1e-12)
-
-
-def test_beamed_rate_mixed_matches_per_class_sum():
-    rates = {"sbGRB": 50.0, "lbGRB": 25.0}
-    thetas = {
-        "sbGRB": CLASS_THETA_J["sbGRB"]["fid"],
-        "lbGRB": CLASS_THETA_J["lbGRB"]["fid"],
-    }
-    expected = sum(beamed_rate(rates[c], thetas[c]) for c in rates)
-    got = beamed_rate_mixed(rates, thetas)
-    assert got == pytest.approx(expected, rel=1e-12)
 
 
 def test_class_theta_j_lo_fid_hi_ordered():

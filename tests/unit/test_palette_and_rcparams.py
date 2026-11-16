@@ -1,9 +1,9 @@
 """Lock the project palette and ApJ rcParams against drift.
 
-"Plotting Standards" mandates a fixed hex
-palette and a canonical ``matplotlib.rcParams`` block.  This file
-asserts both against ``grb_plot_style`` so silent edits to the
-single source of truth fail loudly.
+The palette is built from Paul Tol's colour-blind-safe schemes
+(``tol_colors``).  This file pins the resulting hex codes, the smallest
+colour distances under simulated colour-vision deficiency, and the
+rcParams block, so a silent edit to ``grb_plot_style`` fails loudly.
 """
 
 from __future__ import annotations
@@ -11,90 +11,27 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+import grb_plot_style
 from grb_plot_style import (
     APJ_RCPARAMS,
-    C_FAINT,
-    C_LB_DISK,
-    C_LB_HMNS,
     C_MODEL_A,
-    C_MODEL_F,
-    C_MODEL_G,
-    C_MODEL_J,
-    C_MODEL_K,
-    C_NO_GRB,
-    C_OBSERVED,
-    C_SB_BLUE,
-    C_WP15,
     CHANNEL_PALETTE,
     CLASS_LABELS,
     CLASS_LABELS_SHORT,
-    CLASS_PALETTE,
-    MODEL_PALETTE,
     apply_apj_rcparams,
 )
-
-REFERENCE_PALETTE = {
-    "C_SB_BLUE": "#06B6D4",
-    "C_LB_HMNS": "#DC2626",
-    "C_LB_DISK": "#DC2626",
-    "C_FAINT": "#F59E0B",
-    "C_NO_GRB": "#334155",
-    "C_MODEL_A": "#1D4ED8",
-    "C_MODEL_F": "#243c6e",
-    "C_MODEL_G": "#7d7c78",
-    "C_MODEL_J": "#d6c35d",
-    "C_MODEL_K": "#DC2626",
-    "C_WP15": "#6366F1",
-    "C_OBSERVED": "#6B21A8",
-}
-
-MODULE_CONSTANTS = {
-    "C_SB_BLUE": C_SB_BLUE,
-    "C_LB_HMNS": C_LB_HMNS,
-    "C_LB_DISK": C_LB_DISK,
-    "C_FAINT": C_FAINT,
-    "C_NO_GRB": C_NO_GRB,
-    "C_MODEL_A": C_MODEL_A,
-    "C_MODEL_F": C_MODEL_F,
-    "C_MODEL_G": C_MODEL_G,
-    "C_MODEL_J": C_MODEL_J,
-    "C_MODEL_K": C_MODEL_K,
-    "C_WP15": C_WP15,
-    "C_OBSERVED": C_OBSERVED,
-}
-
-
-@pytest.mark.parametrize("name", sorted(REFERENCE_PALETTE))
-def test_palette_hex_matches_reference(name):
-    assert MODULE_CONSTANTS[name].lower() == REFERENCE_PALETTE[name].lower(), (
-        f"{name} drift: module={MODULE_CONSTANTS[name]} reference={REFERENCE_PALETTE[name]}"
-    )
-
-
-def test_class_palette_keys_match_classify_bns_2024():
-    """The four Gottlieb (2024) class labels are present in the palette
-    plus a 'No GRB' fallback for grid background."""
-    expected = {
-        "sbGRB + blue KN",
-        "lbGRB + red KN (HMNS)",
-        "lbGRB + red KN (disk)",
-        "Faint lbGRB",
-        "No GRB",
-    }
-    assert set(CLASS_PALETTE) == expected
-
-
-def test_model_palette_keys_match_broekgaarden_grid():
-    assert set(MODEL_PALETTE) == {"A", "F", "G", "J", "K"}
 
 
 def test_channel_palette_covers_broekgaarden_channels_I_to_V():
     """The five Broekgaarden+ 2021 formation channels each carry a hex."""
     assert set(CHANNEL_PALETTE) == {"I", "II", "III", "IV", "V"}
-    assert CHANNEL_PALETTE["I"].lower() == "#3b82f6"
-    assert CHANNEL_PALETTE["IV"].lower() == "#ef4444"
+    assert CHANNEL_PALETTE["I"].lower() == "#332288"
+    assert CHANNEL_PALETTE["IV"].lower() == "#882255"
     distinct = {v.lower() for v in CHANNEL_PALETTE.values()}
     assert len(distinct) == len(CHANNEL_PALETTE), "channel colours are not distinct"
+    # Section 11.1 draws classes and channels side by side: no shared colour.
+    classes = {grb_plot_style.C_SB_BLUE, grb_plot_style.C_LB_HMNS, grb_plot_style.C_FAINT}
+    assert not classes & set(CHANNEL_PALETTE.values())
 
 
 def _classifier_class_keys():
@@ -135,14 +72,61 @@ def test_short_labels_collapse_to_full_labels():
             assert token in full, (key, token, full)
 
 
+# Tol (2021) hex codes: bright, high-contrast, muted, dark, pale and vibrant sets.
+REFERENCE_PALETTE = {
+    "C_SB_BLUE": "#4477AA",
+    "C_LB_HMNS": "#EE6677",
+    "C_LB_DISK": "#EE6677",
+    "C_FAINT": "#CCBB44",
+    "C_NO_GRB": "#555555",
+    "C_MODEL_A": "#004488",
+    "C_PS26": "#332288",
+    "C_DU25": "#44AA99",
+    "C_OBSERVED": "#AA3377",
+    "C_OBS_GW": "#66CCEE",
+    "C_ON_MAP": "#4477AA",
+    "C_GUIDE": "#BBBBBB",
+    "C_TEXT": "#000000",
+    "C_BOX_EDGE": "#DDDDDD",
+    "C_TNG_TABLE": "#EE7733",
+    "C_SLOPE_GUIDE": "#555555",
+    "C_POPULATION_DTD": "#000000",
+    "C_INK": "#000000",
+    "C_INK_SOFT": "#555555",
+    "C_BACKGROUND": "#FFFFFF",
+    "C_SHADE": "#DDDDDD",
+}
+
+
+@pytest.mark.parametrize("name", sorted(REFERENCE_PALETTE))
+def test_palette_hex_matches_reference(name):
+    assert getattr(grb_plot_style, name).lower() == REFERENCE_PALETTE[name].lower(), (
+        f"{name} drift: module={getattr(grb_plot_style, name)} reference={REFERENCE_PALETTE[name]}"
+    )
+
+
+def test_apj_rcparams_carry_the_notebook_figure_defaults():
+    """The setup cell takes its rcParams from here, so the keys it used to set
+    by hand are pinned."""
+    assert APJ_RCPARAMS["savefig.dpi"] == 300
+    assert APJ_RCPARAMS["figure.dpi"] == 150
+    assert APJ_RCPARAMS["xtick.top"] is True and APJ_RCPARAMS["ytick.right"] is True
+    assert APJ_RCPARAMS["legend.fontsize"] == 7 and APJ_RCPARAMS["axes.labelsize"] == 9
+
+
 def test_apj_rcparams_match_reference():
     assert APJ_RCPARAMS["font.size"] == 8
-    assert APJ_RCPARAMS["mathtext.fontset"] == "cm"
+    assert APJ_RCPARAMS["font.family"] == ["serif"]
+    assert APJ_RCPARAMS["font.serif"] == ["STIXGeneral"]
+    assert APJ_RCPARAMS["mathtext.fontset"] == "stix"
     assert APJ_RCPARAMS["xtick.direction"] == "in"
     assert APJ_RCPARAMS["ytick.direction"] == "in"
     assert APJ_RCPARAMS["xtick.minor.visible"] is True
     assert APJ_RCPARAMS["ytick.minor.visible"] is True
     assert APJ_RCPARAMS["savefig.bbox"] == "tight"
+    import tol_colors as tc
+
+    assert APJ_RCPARAMS["axes.prop_cycle"].by_key()["color"] == list(tc.bright)
 
 
 def test_apply_apj_rcparams_updates_runtime():
@@ -162,7 +146,6 @@ def test_apply_apj_rcparams_updates_runtime():
 
 def test_model_grid_colors_cover_all_twenty_and_are_distinct():
     """The 20-model colour helper returns one distinct colour per variation."""
-    pytest.importorskip("matplotlib")
     from grb_io import BROEKGAARDEN21_MODELS
     from grb_plot_style import model_grid_colors
 
@@ -209,72 +192,119 @@ def _lab(hexcode, cvd=None):
     return np.array([116.0 * f[1] - 16.0, 500.0 * (f[0] - f[1]), 200.0 * (f[1] - f[2])])
 
 
-def test_model_grid_pastel_covers_the_registry_and_keeps_the_fiducial_reference():
-    """The pastel set is keyed to the same 20 suffixes and keeps Model A on
-    C_MODEL_A.
+def _min_separation(hexes, cvd=None):
+    """Smallest pairwise CIELab distance in a set of hex colours."""
+    lab = np.array([_lab(h, cvd) for h in hexes])
+    d = np.linalg.norm(lab[:, None] - lab[None, :], axis=-1)
+    np.fill_diagonal(d, np.inf)
+    return float(d.min())
 
-    Model A is drawn heavier than the rest on the Section 6d / 7c panels, so
-    it takes the locked reference blue rather than a pastel; a near-white
-    fiducial would be the least visible line on the figure.
-    """
+
+_VISIONS = (None, "deuteranopia", "protanopia", "tritanopia")
+
+
+def test_model_grid_colors_are_the_tol_rainbow_in_family_order():
+    """Model A keeps C_MODEL_A; the other 19 are Tol's discrete rainbow, handed
+    out family by family so one physics knob occupies one stretch of it."""
+    import tol_colors as tc
+    from matplotlib.colors import to_hex
+
     from grb_io import BROEKGAARDEN21_MODELS
-    from grb_plot_style import C_MODEL_A, MODEL_GRID_PASTEL, model_grid_colors
+    from grb_plot_style import MODEL_GRID_COLORS, MODEL_GRID_FAMILY_ORDER
 
-    assert set(MODEL_GRID_PASTEL) == set(BROEKGAARDEN21_MODELS)
-    assert MODEL_GRID_PASTEL["A"] == C_MODEL_A
-    assert len(set(MODEL_GRID_PASTEL.values())) == 20, "duplicate colour in the set"
-    # The 19 non-fiducial entries sit in the pastel box the search ran over.
-    for suffix, hexcode in MODEL_GRID_PASTEL.items():
-        if suffix == "A":
-            continue
-        L = _lab(hexcode)[0]
-        assert 66.0 <= L <= 92.0, f"{suffix} at L*={L:.0f} is outside the pastel band"
-
-    pastel = model_grid_colors(style="pastel")
-    cividis = model_grid_colors()
-    assert set(pastel) == set(cividis), "the two styles must key the same models"
+    assert set(MODEL_GRID_COLORS) == set(BROEKGAARDEN21_MODELS)
+    assert MODEL_GRID_COLORS["A"] == C_MODEL_A
+    assert len(set(MODEL_GRID_COLORS.values())) == 20, "duplicate colour in the set"
+    rainbow = tc.rainbow_discrete(n_colors=19)
+    others = [k for k in MODEL_GRID_COLORS if k != "A"]
+    assert [MODEL_GRID_COLORS[k] for k in others] == [to_hex(rainbow(i)).upper() for i in range(19)]
+    ranks = [MODEL_GRID_FAMILY_ORDER.index(BROEKGAARDEN21_MODELS[k]["family"]) for k in others]
+    assert ranks == sorted(ranks), "a family is split across the rainbow"
 
 
-def test_model_grid_pastel_separation_survives_colour_vision_deficiency():
-    """Minimum pairwise CIELab separation, for normal vision and under the
-    three dichromacies.
+def test_model_grid_separation_survives_colour_vision_deficiency():
+    """Smallest pairwise CIELab distance over the 20 models, per vision type.
 
-    These are the numbers the constrained search was solved for.  A regression
-    here means someone hand-edited a hex and collapsed a pair; the figure would
-    still render, just with two models the reader cannot tell apart, which is
-    the exact failure the palette replaced.  Thresholds sit just under the
-    achieved values (17.1 / 6.1 / 5.7 / 4.3) to allow rounding, not drift.
+    Floors sit just under the achieved values (12.1 / 8.9 / 10.4 / 4.4).  A
+    regression means a hex was edited and two models collapsed onto each other.
     """
-    from grb_plot_style import MODEL_GRID_PASTEL
+    from grb_plot_style import MODEL_GRID_COLORS
 
-    hexes = list(MODEL_GRID_PASTEL.values())
-    for kind, floor in (
-        (None, 17.0),
-        ("deuteranopia", 6.0),
-        ("protanopia", 5.6),
-        ("tritanopia", 4.2),
-    ):
-        lab = np.array([_lab(h, kind) for h in hexes])
-        d = np.linalg.norm(lab[:, None] - lab[None, :], axis=-1)
-        np.fill_diagonal(d, np.inf)
-        assert d.min() >= floor, (
-            f"minimum pairwise dE under {kind or 'normal vision'} fell to "
-            f"{d.min():.1f}, below the {floor} the palette was solved for"
-        )
+    hexes = list(MODEL_GRID_COLORS.values())
+    for kind, floor in zip(_VISIONS, (12.0, 8.8, 10.3, 4.3), strict=True):
+        got = _min_separation(hexes, kind)
+        assert got >= floor, f"{kind or 'normal vision'}: minimum dE fell to {got:.1f}"
 
 
-def test_model_grid_colors_rejects_an_unknown_suffix_in_pastel_style():
-    """A model with no pastel entry is an error, not a colormap fallback.
+@pytest.mark.parametrize(
+    "names",
+    [
+        # GRB classes with the observed overlay (Sections 3, 5 to 8).
+        ("C_SB_BLUE", "C_LB_HMNS", "C_FAINT", "C_NO_GRB", "C_OBSERVED"),
+        # Formation channels (Sections 3b, 3e to 3g, 6b, 7b, 11.1).
+        ("C_CHANNEL_I", "C_CHANNEL_II", "C_CHANNEL_III", "C_CHANNEL_IV", "C_CHANNEL_V"),
+        # Section 6c: the sbGRB model, two references and the observations.
+        ("C_SB_BLUE", "C_PS26", "C_DU25", "C_OBSERVED"),
+    ],
+)
+def test_colours_sharing_a_figure_stay_apart_under_colour_vision_deficiency(names):
+    """Colours drawn together keep a CIELab distance of at least 10 in every
+    vision type.  The pre-Tol channel palette reached 1.1 under deuteranopia
+    (channels I and V)."""
+    hexes = [getattr(grb_plot_style, n) for n in names]
+    for kind in _VISIONS:
+        got = _min_separation(hexes, kind)
+        assert got >= 10.0, f"{names} under {kind or 'normal vision'}: dE = {got:.1f}"
+
+
+def test_model_grid_colors_rejects_an_unknown_suffix():
+    """A model with no entry is an error, not a colormap fallback.
 
     Falling back would give the new model a colour that changes whenever the
     registry grows, so it would not match between the BNS and BHNS panels.
     """
     from grb_plot_style import model_grid_colors
 
-    with pytest.raises(KeyError, match="MODEL_GRID_PASTEL"):
-        model_grid_colors(models={"NOT_A_MODEL": {"family": "fiducial"}}, style="pastel")
-    with pytest.raises(ValueError, match="cividis"):
-        model_grid_colors(style="jet")
+    with pytest.raises(KeyError, match="MODEL_GRID_COLORS"):
+        model_grid_colors(models={"NOT_A_MODEL": {"family": "fiducial"}})
+
+
+def test_tng_box_colours_are_the_high_contrast_triplet():
+    import tol_colors as tc
+
+    from grb_plot_style import TNG_BOX_COLORS
+
+    assert TNG_BOX_COLORS["TNG100-1"] == tc.high_contrast.blue
+    assert set(TNG_BOX_COLORS.values()) == {
+        tc.high_contrast.blue,
+        tc.high_contrast.red,
+        tc.high_contrast.yellow,
+    }
+
+
+def test_density_cmap_starts_visible_and_ends_at_the_tol_brown():
+    """The page version of YlOrBr drops the near-white end and keeps the dark one."""
+    import tol_colors as tc
+    from matplotlib.colors import to_hex
+
+    from grb_plot_style import density_cmap, ordered_line_colors
+
+    cmap = density_cmap()
+    assert to_hex(cmap(1.0)) == to_hex(tc.YlOrBr(1.0))
+    # The lowest filled cell is clearly not white; an empty one is.
+    assert _lab(to_hex(cmap(0.0)).upper())[2] > 20.0
+    assert to_hex(cmap.get_under()) == "#ffffff" and to_hex(cmap.get_bad()) == "#ffffff"
+
+    # Annotations on the map stay far from every level of it, and from white.
+    levels = [to_hex(cmap(x)).upper() for x in np.linspace(0.0, 1.0, 9)] + ["#FFFFFF"]
+    for kind in _VISIONS:
+        gaps = [_min_separation([grb_plot_style.C_ON_MAP, level], kind) for level in levels]
+        assert min(gaps) >= 30.0, (kind, min(gaps))
+
+    lines = ordered_line_colors(6)
+    lightness = [_lab(to_hex(c).upper())[0] for c in lines]
+    assert lightness == sorted(lightness), "curves must run dark to light"
+    assert lightness[-1] < 80.0, "the last curve must still read on white"
 
 
 def test_model_grid_family_order_matches_registry_families():
@@ -287,145 +317,6 @@ def test_model_grid_family_order_matches_registry_families():
         f"families {reg_families - set(MODEL_GRID_FAMILY_ORDER)} are in the "
         f"registry but missing from MODEL_GRID_FAMILY_ORDER."
     )
-
-
-def test_per_dex_helper_applies_the_log10_jacobian_at_geometric_centres():
-    """dp/dlog10(t) = t ln10 dp/dt, with t the geometric bin centre."""
-    import numpy as np
-
-    from grb_plot_style import weighted_hist_pdf, weighted_hist_pdf_per_dex
-
-    rng = np.random.default_rng(0)
-    bins = np.logspace(0.0, 4.0, 21)
-    data = 10 ** rng.uniform(0.1, 3.9, 500)
-    w = rng.uniform(0.5, 2.0, 500)
-    mask = np.ones(500, dtype=bool)
-
-    _, mu = weighted_hist_pdf(data, mask, w, bins, w.sum())
-    mu_dex = weighted_hist_pdf_per_dex(data, mask, w, bins, w.sum())
-
-    t_geom = np.sqrt(bins[:-1] * bins[1:])
-    populated = mu > 0
-    np.testing.assert_allclose(
-        mu_dex[populated], (mu * t_geom * np.log(10.0))[populated], rtol=1e-12
-    )
-    # The geometric-centre Jacobian conserves area only to second order in the
-    # bin width: integrating dp/dlog10(t) over dlog10(t) falls short of the
-    # integral of dp/dt over dt by sqrt(r) ln(r) / (r - 1) for a grid of ratio
-    # r.  Pinned so a future switch to the logarithmic mean is a deliberate act.
-    r = bins[1] / bins[0]
-    shortfall = np.sqrt(r) * np.log(r) / (r - 1.0)
-    np.testing.assert_allclose(
-        np.nansum(mu_dex * np.diff(np.log10(bins))),
-        shortfall * (mu * np.diff(bins)).sum(),
-        rtol=1e-12,
-    )
-
-
-def test_per_dex_helper_gaps_empty_bins_and_skips_empty_masks():
-    """Empty bins come back as nan (a gap on log-y), an empty mask as None."""
-    import numpy as np
-
-    from grb_plot_style import weighted_hist_pdf_per_dex
-
-    bins = np.array([1.0, 10.0, 100.0, 1000.0])
-    data = np.array([2.0, 200.0])
-    w = np.array([1.0, 1.0])
-
-    mu_dex = weighted_hist_pdf_per_dex(data, np.ones(2, dtype=bool), w, bins, w.sum())
-    assert np.isnan(mu_dex[1]), "unpopulated bin should be a nan gap, not 0"
-    assert np.isfinite(mu_dex[[0, 2]]).all()
-
-    assert weighted_hist_pdf_per_dex(data, np.zeros(2, dtype=bool), w, bins, 1.0) is None
-
-
-def test_per_dex_helper_preserves_within_class_additivity():
-    """Per-dex curves of a partition of a class sum to the curve of the class."""
-    import numpy as np
-
-    from grb_plot_style import weighted_hist_pdf_per_dex
-
-    rng = np.random.default_rng(7)
-    bins = np.logspace(0.0, 3.0, 13)
-    data = 10 ** rng.uniform(0.05, 2.95, 300)
-    w = rng.uniform(0.5, 2.0, 300)
-    part_a = rng.random(300) < 0.4
-    part_b = ~part_a
-
-    total = weighted_hist_pdf_per_dex(data, np.ones(300, dtype=bool), w, bins, w.sum())
-    parts = [
-        np.nan_to_num(weighted_hist_pdf_per_dex(data, p, w, bins, w.sum()))
-        for p in (part_a, part_b)
-    ]
-    np.testing.assert_allclose(np.nan_to_num(total), parts[0] + parts[1], rtol=1e-12)
-
-
-def test_per_dex_zero_fill_drops_holes_and_closes_the_support():
-    """Interior holes and the bins flanking the support drop; nothing further out."""
-    import numpy as np
-
-    from grb_plot_style import weighted_hist_pdf_per_dex
-
-    # 9 bins (0..8). Data lands in 2, 4, 6, so the support is 2..6 with holes at
-    # 3 and 5, closing bins at 1 and 7, and bins 0 and 8 outside entirely.
-    bins = np.logspace(0.0, 9.0, 10)
-    data = np.array([1.5e2, 1.5e4, 1.5e6])
-    w = np.ones(3)
-    mask = np.ones(3, dtype=bool)
-
-    plain = weighted_hist_pdf_per_dex(data, mask, w, bins, w.sum())
-    assert np.isnan(plain[[0, 1, 3, 5, 7, 8]]).all(), "default leaves every empty bin a gap"
-
-    filled = weighted_hist_pdf_per_dex(data, mask, w, bins, w.sum(), zero_fill=1e-9)
-    assert (filled[[3, 5]] == 1e-9).all(), "interior holes must drop to the sentinel"
-    assert (filled[[1, 7]] == 1e-9).all(), "the support must close at both ends"
-    assert np.isnan(filled[[0, 8]]).all(), "no curve is laid along the floor past the closure"
-    np.testing.assert_allclose(filled[[2, 4, 6]], plain[[2, 4, 6]], rtol=1e-12)
-
-
-def test_per_dex_zero_fill_is_inert_without_holes_and_on_empty_masks():
-    """A gapless curve is untouched, and an empty mask still returns None."""
-    import numpy as np
-
-    from grb_plot_style import weighted_hist_pdf_per_dex
-
-    bins = np.logspace(0.0, 3.0, 4)
-    data = np.array([5.0, 50.0, 500.0])
-    w = np.ones(3)
-
-    a = weighted_hist_pdf_per_dex(data, np.ones(3, dtype=bool), w, bins, w.sum())
-    b = weighted_hist_pdf_per_dex(data, np.ones(3, dtype=bool), w, bins, w.sum(), zero_fill=1e-9)
-    np.testing.assert_allclose(a, b, rtol=1e-12)
-
-    assert (
-        weighted_hist_pdf_per_dex(data, np.zeros(3, dtype=bool), w, bins, 1.0, zero_fill=1e-9)
-        is None
-    )
-
-
-def test_per_dex_zero_fill_closes_an_end_only_when_a_bin_is_free_to_close_into():
-    """A support reaching the array edge cannot close, so it must stay open."""
-    import numpy as np
-
-    from grb_plot_style import weighted_hist_pdf_per_dex
-
-    bins = np.logspace(0.0, 5.0, 6)
-    w = np.ones(2)
-    mask = np.ones(2, dtype=bool)
-
-    # Support in bins 1..2, so bin 0 and bin 3 flank it and both close.
-    inner = weighted_hist_pdf_per_dex(
-        np.array([1.5e1, 1.5e2]), mask, w, bins, w.sum(), zero_fill=1e-9
-    )
-    assert inner[0] == 1e-9 and inner[3] == 1e-9, "a flanked support must close both ends"
-    assert np.isnan(inner[4]), "only the bin adjacent to the support closes"
-
-    # Support touching the last bin: there is no bin beyond it, so it stays open.
-    edge = weighted_hist_pdf_per_dex(
-        np.array([1.5e1, 1.5e4]), mask, w, bins, w.sum(), zero_fill=1e-9
-    )
-    assert edge[0] == 1e-9, "the low end still closes"
-    assert np.isfinite(edge[-1]), "a truncated high end is drawn, not closed away"
 
 
 def _segments(ax):
@@ -554,7 +445,7 @@ def test_weighted_kde_per_dex_weights_matter():
 
 
 def test_literature_dtd_palette_covers_every_literature_entry():
-    from grb_plot_style import C_MODEL_A, LITERATURE_DTD_PALETTE
+    from grb_plot_style import LITERATURE_DTD_PALETTE
     from grb_rates import SGRB_DTD_POWERLAW_LITERATURE
 
     assert set(LITERATURE_DTD_PALETTE) == set(SGRB_DTD_POWERLAW_LITERATURE)
@@ -563,5 +454,169 @@ def test_literature_dtd_palette_covers_every_literature_entry():
     assert len(set(studies.values())) == len(studies)
     assert LITERATURE_DTD_PALETTE["MN25_slow"] == LITERATURE_DTD_PALETTE["MN25_fast"]
     assert C_MODEL_A not in LITERATURE_DTD_PALETTE.values()
-    # WP15 sat on Model A's dashed cosmic-Z curve in the indigo C_WP15.
-    assert LITERATURE_DTD_PALETTE["WP15"] == "#8C510A"
+    # Tol's muted set, without the indigo that sits near Model A's dark blue.
+    import tol_colors as tc
+
+    assert set(LITERATURE_DTD_PALETTE.values()) <= set(tc.muted) - {tc.muted.indigo}
+
+
+def test_weighted_kde_direct_sum_matches_the_binned_evaluation():
+    """Both forms cut the kernel at 4 sigma and reflect at the range ends."""
+    from grb_plot_style import weighted_kde_direct_per_dex, weighted_kde_per_dex
+
+    rng = np.random.default_rng(5)
+    t = 10 ** rng.uniform(1.0, 4.1, 3000)
+    w = rng.uniform(0.1, 2.0, t.size)
+    x, d = weighted_kde_per_dex(t, w, 3.0, 14100.0, 0.04)
+    sub = np.arange(50, x.size, 100)
+    direct = weighted_kde_direct_per_dex(t, w, x[sub], 3.0, 14100.0, 0.04)
+    ok = direct > 1e-3 * direct.max()
+    np.testing.assert_allclose(d[sub][ok], direct[ok], rtol=0.02)
+
+
+def test_weighted_kde_direct_reflects_at_the_upper_cut():
+    """A sample piled against x_hi keeps its height there instead of halving."""
+    from grb_plot_style import weighted_kde_direct_per_dex
+
+    t = np.full(10, 14000.0)
+    x_hi = 14100.0
+    at_cut = weighted_kde_direct_per_dex(t, np.ones(10), [x_hi], 3.0, x_hi, 0.04)[0]
+    one_side = np.exp(-0.5 * (np.log10(x_hi / 14000.0) / 0.04) ** 2) / (0.04 * np.sqrt(2 * np.pi))
+    assert at_cut == pytest.approx(2.0 * one_side, rel=1e-3)
+
+
+def test_population_dtd_colour_stands_apart_from_the_channels():
+    from matplotlib.colors import to_rgb
+
+    from grb_plot_style import C_POPULATION_DTD, CHANNEL_PALETTE
+
+    for channel in ("I", "IV"):
+        gap = np.linalg.norm(
+            np.subtract(to_rgb(C_POPULATION_DTD), to_rgb(CHANNEL_PALETTE[channel]))
+        )
+        assert gap > 0.3, channel
+
+
+def test_literature_tags_cover_the_literature_table():
+    from grb_plot_style import LITERATURE_DTD_PALETTE, LITERATURE_DTD_TAGS
+    from grb_rates import SGRB_DTD_POWERLAW_LITERATURE
+
+    assert set(LITERATURE_DTD_TAGS) == set(SGRB_DTD_POWERLAW_LITERATURE)
+    assert set(LITERATURE_DTD_TAGS) == set(LITERATURE_DTD_PALETTE)
+
+
+def test_draw_dtd_literature_indices_keeps_every_mark_inside_the_axis():
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    from grb_plot_style import draw_dtd_literature_indices
+    from grb_rates import SGRB_DTD_POWERLAW_LITERATURE
+
+    fig, ax = plt.subplots()
+    ylim = (-2.5, -0.4)
+    xs = draw_dtd_literature_indices(ax, SGRB_DTD_POWERLAW_LITERATURE, 5.0, ylim, spacing=0.5)
+    assert xs.size == len(SGRB_DTD_POWERLAW_LITERATURE)
+    assert np.allclose(np.diff(xs), 0.5)
+    for line in ax.get_lines():
+        y = np.asarray(line.get_ydata(), dtype=float)
+        assert y.min() >= ylim[0] and y.max() <= ylim[1], line
+    plt.close(fig)
+
+
+def _window_fit(alpha, ess=1000.0):
+    return dict(alpha=alpha, sigma=0.01, ess=ess)
+
+
+def _marks(ax):
+    return [ln for ln in ax.get_lines() if ln.get_marker() not in ("None", None, "")]
+
+
+def test_draw_dtd_window_indices_leaves_out_sparse_fits():
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    from grb_plot_style import draw_dtd_window_indices
+
+    fig, ax = plt.subplots()
+    grid = [_window_fit(-1.0), _window_fit(-1.5, ess=50.0)]
+    cosmic = [_window_fit(-1.2), _window_fit(-1.4, ess=50.0)]
+    draw_dtd_window_indices(ax, 0.0, grid, cosmic, "k", ess_min=100.0)
+    ys = sorted(float(ln.get_ydata()[0]) for ln in _marks(ax))
+    assert ys == [-1.2, -1.0], "only the first window survives, in both weightings"
+    assert len(ax.get_lines()) == 3, "one join line, between the two that remain"
+    plt.close(fig)
+
+    fig, ax = plt.subplots()
+    draw_dtd_window_indices(ax, 0.0, None, cosmic, "k", ess_min=100.0)
+    assert len(_marks(ax)) == 1 and len(ax.get_lines()) == 1, "no partner, so no join line"
+    draw_dtd_window_indices(ax, 1.0, None, None, "k")
+    assert len(ax.get_lines()) == 1
+    plt.close(fig)
+
+
+def test_label_dtd_literature_groups_names_both_groups_between_their_members():
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    from grb_plot_style import draw_dtd_literature_indices, label_dtd_literature_groups
+    from grb_rates import SGRB_DTD_POWERLAW_LITERATURE as lit
+
+    fig, ax = plt.subplots()
+    xs = draw_dtd_literature_indices(ax, lit, 5.0, (-2.5, -0.4), spacing=0.5)
+    before = len(ax.get_lines())
+    label_dtd_literature_groups(ax, xs, lit, "0.5", "k")
+    keys = list(lit)
+    last_sgrb, first_non = xs[keys.index("WP15")], xs[keys.index("MN25_slow")]
+    divider = ax.get_lines()[before].get_xdata()[0]
+    assert last_sgrb < divider < first_non
+    labels = [
+        t.get_text()
+        for t in ax.texts
+        if "short GRBs" in t.get_text() or t.get_text() == "Milky Way"
+    ]
+    assert len(labels) == 2
+    plt.close(fig)
+
+
+def test_dpdt_share_gyr_subsets_add_up_to_the_whole():
+    from grb_plot_style import dpdt_share_gyr
+
+    rng = np.random.default_rng(8)
+    t = 10 ** rng.uniform(1.0, 4.1, 2000)
+    w = rng.uniform(0.1, 2.0, t.size)
+    part = rng.random(t.size) < 0.3
+    everything = np.ones(t.size, dtype=bool)
+    x, whole = dpdt_share_gyr(t, w, everything, 3.0, 14100.0, 0.04)
+    a = dpdt_share_gyr(t, w, part, 3.0, 14100.0, 0.04)[1]
+    b = dpdt_share_gyr(t, w, ~part, 3.0, 14100.0, 0.04)[1]
+    np.testing.assert_allclose(a + b, whole, rtol=1e-10, atol=1e-12)
+    # The curve integrates to 1 over the range when the time unit is applied.
+    dlog = np.log10(x[1] / x[0])
+    assert (whole * x * np.log(10.0) * dlog).sum() == pytest.approx(1.0, rel=1e-10)
+
+
+def test_notebook_code_cells_name_no_literal_colour():
+    """Every colour in grb_main.ipynb comes from a grb_plot_style constant.  A
+    keyword such as ``color='k'`` or ``mec='0.6'`` bypasses the palette and the
+    colour-vision test above, so none may appear in a code cell."""
+    import json
+    import re
+    from pathlib import Path
+
+    nb = json.loads((Path(__file__).resolve().parents[2] / "grb_main.ipynb").read_text())
+    value = r"""(['"])(?:k|w|black|white|gr[ae]y|red|blue|green|orange|purple|yellow|C\d|tab:\w+|0?\.\d+|#[0-9A-Fa-f]{3,8})\1"""
+    keyword = r"\b(?:\w*colou?rs?|fc|ec|mfc|mec|foreground|facecolors?|edgecolors?|ecolor)\s*=\s*"
+    found = []
+    for i, cell in enumerate(nb["cells"]):
+        if cell["cell_type"] != "code":
+            continue
+        for n, line in enumerate("".join(cell["source"]).splitlines(), 1):
+            if re.search(keyword + value, line) or re.search(r"\belse\s+" + value, line):
+                found.append(f"cell {i} line {n}: {line.strip()}")
+    assert not found, "literal colours in grb_main.ipynb:\n" + "\n".join(found)

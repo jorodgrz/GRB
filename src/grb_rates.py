@@ -5,11 +5,10 @@ compute_merger_rate is a thin chunked accumulator around
 ``compas_python_utils.cosmic_integration.FastCosmicIntegration.find_formation_and_merger_rates``;
 the fiducial S(Z, z) is the IllustrisTNG TNG100-1 star formation table
 itself (``tng_sfr_and_dPdlogZ``), with the Levina+ 2026 (arXiv:2601.20202)
-Table 1 analytic fits kept for comparison.  Also includes Kroupa (2001) IMF
-verification, per-system rate weights, EOS / spin / beaming sweeps, and
-LVK observed-rate constants (``OBSERVED_SGRB_RATES`` for beaming-limited
-sGRB rates, ``LVK_GWTC5_LOCAL_RATES`` for intrinsic GW merger rates from
-the GWTC-5.0 population analysis (arXiv:2605.27226)).
+Table 1 analytic fits kept for comparison.  Also holds the star-forming-mass
+normalisation (Kroupa 2001 IMF), per-system rate weights, the formation
+efficiency eta(Z), delay-time index fits, BH-spin marginalisation, beaming,
+and the literature rates the figures compare against.
 """
 
 import numpy as np
@@ -18,25 +17,7 @@ from scipy.interpolate import interp1d
 from scipy.ndimage import gaussian_filter1d as _gaussian_filter1d
 from scipy.stats import chi2 as _chi2
 
-from grb_physics import (
-    EOS_MODELS,
-    EPS_JET,
-    GOTTLIEB25_T_HMNS_RANGE,
-    GOTTLIEB25_WIND_FRAC,
-    H0_PLANCK15,
-    MISALIGNMENT_SYSTEMATIC_FACTOR,
-    OMEGA_L_PLANCK15,
-    OMEGA_M_PLANCK15,
-    T_D_PROMPT_RANGE,
-    T_E_RANGE,
-    V_EJ_BNS,
-    bns_disk_mass,
-    bns_dynamical_ejecta,
-    ejecta_energy_in_cone,
-    jet_breaks_out_pais,
-    jet_energy_from_disk,
-    ns_radius_from_eos,
-)
+from grb_physics import COSMOLOGY, MISALIGNMENT_SYSTEMATIC_FACTOR
 
 # ═══════════════════════════════════════════════════════════════════════════
 # MSSFR / SFR parameters: Levina+ 2026 analytic fits to IllustrisTNG
@@ -115,28 +96,6 @@ LEVINA26_BBH_LOCAL_RATES = {
     "TNG50-1": {"R_sim": 58.92, "R_fit": 73.72},
     "TNG100-1": {"R_sim": 42.91, "R_fit": 45.53},
     "TNG300-1": {"R_sim": 29.34, "R_fit": 27.81},
-}
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-# Common envelope prescription pin
-# ═══════════════════════════════════════════════════════════════════════════
-# Common envelope prescription, frozen at the COMPAS commit pinned in
-# environment.yml.  Energy formalism (Webbink 1984, ApJ 277, 355); envelope
-# binding energies from Xu and Li (2010, ApJ 716, 114) lambda_CE fits as
-# used by Broekgaarden+ 2021 (arXiv:2103.02608) Sec. 3.3.  Stability
-# criterion is the Hurley+ 2002 (MNRAS 329, 897) zeta_ad approach with
-# COMPAS modifications from Vinciguerra+ 2020 (MNRAS 498, 4705).  We do
-# NOT adopt the Hirai+ updated stability prescription; switching to that
-# would require a fresh COMPAS run and would trip the regression tests
-# in tests/sections/test_section_06b_formation_channels.py.
-# alpha_CE per Broekgaarden+ 2021 Sec. 5.2 Table 2.
-CE_PRESCRIPTION_BROEKGAARDEN21 = {
-    "energy_formalism": "Webbink 1984",
-    "lambda_CE": "Xu and Li 2010",
-    "stability": "Hurley 2002 (Vinciguerra+ 2020 modified)",
-    "double_CE_flag": "both stars in core-He burning at CE onset",
-    "alpha_CE": {"A": 1.0, "F": 0.5, "G": 2.0, "J": 1.0, "K": 1.0},
 }
 
 
@@ -336,7 +295,7 @@ def compute_merger_rate(
     via ``find_metallicity_distribution`` and passes them in, so the MSSFR
     convolution is not redone per spin / EOS / class subset.
 
-    ``n_formed`` must already include the 1/MEAN_MASS_EVOLVED factor.
+    ``n_formed`` must already be divided by the star-forming mass.
     ``find_sfr`` returns raw SFR in Msun/yr/Gpc^3; divide by the
     IMF-analytical value from
     ``calibrate_mean_mass_evolved(n_systems_drawn=...)`` first.
@@ -525,9 +484,8 @@ def detected_rate(
         Index in ``redshifts`` up to which detection probabilities are
         evaluated (``int(max_redshift_detection / redshift_step)``).
     sensitivity : {'O1', 'O3', 'design'}
-        LIGO sensitivity curve.  Default ``'O3'`` matches the post-O3
-        observed rate references in ``OBSERVED_SGRB_RATES``.  ``'O1'``
-        and ``'design'`` are also accepted by FCI.
+        LIGO sensitivity curve.  ``'O1'`` and ``'design'`` are also accepted by
+        FCI.
     snr_threshold : float
         Network-SNR detection threshold; default 8.0 (Finn-Chernoff).
     n_chunk : int
@@ -594,6 +552,41 @@ def detected_rate(
         total += (mr_chunk[:, :n_redshifts_detection] * det_prob_chunk).sum(axis=0)
 
     return total
+
+
+def fiducial_rate_inputs(path_a, path_b, box="TNG100-1"):
+    """Cosmic-integration inputs on the fiducial S(Z, z), as Section 4 builds them.
+
+    Section 1 draws its rate-weighted map before Section 4 runs, so it takes
+    these from here.  The project cosmology, the TNG table rather than the Levina fit, the
+    COMPAS ClassMSSFR metallicity bins, and one star-forming mass for both
+    populations.  ``path_a`` and ``path_b`` must share a metallicity prior.
+
+    Returns a dict with ``redshifts``, ``times``, ``time_first_SF``,
+    ``metallicities``, ``p_draw``, ``dPdlogZ``, ``n_formed`` and ``Z_grid``.
+    """
+    from compas_python_utils.cosmic_integration.FastCosmicIntegration import (
+        calculate_redshift_related_params,
+    )
+
+    from grb_io import METALLICITY_GRID, verify_shared_metallicity_prior
+
+    redshifts, _, times, time_first_SF, _, _ = calculate_redshift_related_params(
+        max_redshift=10.0, redshift_step=0.01, cosmology=COSMOLOGY
+    )
+    Z_grid = METALLICITY_GRID[np.concatenate(([True], np.diff(METALLICITY_GRID) != 0))]
+    metallicities, p_draw = fine_metallicity_grid(*verify_shared_metallicity_prior(path_a, path_b))
+    sfr, dPdlogZ_pointwise = tng_sfr_and_dPdlogZ(redshifts, metallicities, box=box)
+    return {
+        "redshifts": redshifts,
+        "times": times,
+        "time_first_SF": time_first_SF,
+        "metallicities": metallicities,
+        "p_draw": p_draw,
+        "dPdlogZ": dPdlogZ_binned_to_grid(dPdlogZ_pointwise, metallicities, Z_grid, p_draw),
+        "n_formed": sfr / simulation_star_forming_mass(n_metallicities=Z_grid.size),
+        "Z_grid": Z_grid,
+    }
 
 
 def per_system_rate_weights(
@@ -938,14 +931,13 @@ def cosmic_sf_mass_fraction_per_grid_point(
     with P_i(z) the ClassMSSFR bin probability of grid point i
     (``dPdlogZ_binned_to_grid``: log-midpoint interior edges, outer edges at
     ``MSSFR_Z_LOWER_LIMIT`` / ``MSSFR_Z_UPPER_LIMIT``, so the end points absorb
-    the tails).  Same FastCosmicIntegration calls and Planck 2015 cosmology as
+    the tails).  Same FastCosmicIntegration calls and cosmology as
     Section 4.  The simulation weights every grid point equally (1/N each,
     ``metallicity_prior_mass_fraction``); multiplying a system's STROOPWAFEL
     weight by N * F_i turns a grid-averaged distribution into the one the
     Universe's star formation would produce, integrated over all formation
     epochs.  Sums to 1.
     """
-    from astropy.cosmology import Planck15
     from compas_python_utils.cosmic_integration.FastCosmicIntegration import (
         calculate_redshift_related_params,
         find_metallicity_distribution,
@@ -954,7 +946,7 @@ def cosmic_sf_mass_fraction_per_grid_point(
 
     grid = np.asarray(metallicityGrid, dtype=float)
     z, _, times, _, _, _ = calculate_redshift_related_params(
-        max_redshift=max_redshift, redshift_step=redshift_step, cosmology=Planck15
+        max_redshift=max_redshift, redshift_step=redshift_step, cosmology=COSMOLOGY
     )
     use_fit = sfr_params is not None or mssfr_params is not None
     if use_fit and tng_box is not None:
@@ -979,6 +971,158 @@ def cosmic_sf_mass_fraction_per_grid_point(
     dt = np.abs(np.gradient(times))
     F = (sfr[:, None] * P * dt[:, None]).sum(axis=0)
     return F / F.sum()
+
+
+def cosmic_z_weights(w, Z, metallicityGrid, F):
+    """STROOPWAFEL weights rescaled to the cosmic star-forming mass per grid cell.
+
+    Returns ``w * N * F[i]``, with ``i`` the grid cell of each system and ``F``
+    from ``cosmic_sf_mass_fraction_per_grid_point``.  A metallicity that is not
+    a grid point raises: nearest-cell matching would hide a mismatched grid.
+    """
+    grid = np.asarray(metallicityGrid, dtype=float)
+    F = np.asarray(F, dtype=float)
+    Z = np.asarray(Z, dtype=float)
+    if F.shape != grid.shape:
+        raise ValueError(f"F has shape {F.shape}, the grid {grid.shape}")
+    k = np.minimum(np.searchsorted(grid, Z), grid.size - 1)
+    if not np.allclose(grid[k], Z):
+        raise ValueError("a system metallicity is not on the grid")
+    return np.asarray(w, dtype=float) * F[k] * grid.size
+
+
+def powerlaw_index_loglog(t, w, t_lo, t_hi, bin_dex=0.1):
+    """Straight-line fit to dp/dt against t in log-log space on [t_lo, t_hi].
+
+    The weighted delays go into bins of equal log width that tile the window
+    exactly.  An ordinary least-squares line through log10(density) at the
+    geometric bin centres gives the index, so each decade counts the same however
+    many systems it holds.  A power law keeps its slope under this binning at any
+    bin width.  Empty bins have no logarithm and are left out, which flattens a
+    fit through a very sparse tail.
+
+    ``sigma`` propagates the bin errors, sqrt(sum w^2) / sum w / ln 10 in dex,
+    through the line; the bins are independent and it matches a bootstrap.  It is
+    sampling error only.  ``rms_dex`` is the scatter of the bins about the line,
+    which says how far the curve is from a single power law.  ``log10_norm`` is
+    the intercept for a density normalised by the weight of the whole sample, per
+    unit of ``t``.  Returns NaNs when fewer than three bins hold weight.
+    """
+    t = np.asarray(t, dtype=float)
+    w = np.asarray(w, dtype=float)
+    if not 0.0 < t_lo < t_hi:
+        raise ValueError(f"need 0 < t_lo < t_hi, got {t_lo}, {t_hi}")
+    if bin_dex <= 0.0:
+        raise ValueError(f"need bin_dex > 0, got {bin_dex}")
+    n_bins = max(int(round(np.log10(t_hi / t_lo) / bin_dex)), 3)
+    edges = np.geomspace(t_lo, t_hi, n_bins + 1)
+    # geomspace can miss the end by rounding, and histogram closes only the last edge.
+    edges[0], edges[-1] = t_lo, t_hi
+    s1 = np.histogram(t, edges, weights=w)[0]
+    s2 = np.histogram(t, edges, weights=w**2)[0]
+    ok = s1 > 0.0
+    out = dict(
+        alpha=np.nan,
+        sigma=np.nan,
+        log10_norm=np.nan,
+        rms_dex=np.nan,
+        n_bins=n_bins,
+        n_empty=int(n_bins - ok.sum()),
+    )
+    if ok.sum() < 3:
+        return out
+    x = 0.5 * (np.log10(edges[:-1]) + np.log10(edges[1:]))[ok]
+    y = np.log10(s1[ok] / np.diff(edges)[ok] / w.sum())
+    d = x - x.mean()
+    sxx = np.sum(d**2)
+    alpha = np.sum(d * y) / sxx
+    sigma_y = np.sqrt(s2[ok]) / s1[ok] / np.log(10.0)
+    out.update(
+        alpha=float(alpha),
+        sigma=float(np.sqrt(np.sum((d / sxx) ** 2 * sigma_y**2))),
+        log10_norm=float(y.mean() - alpha * x.mean()),
+        rms_dex=float(np.sqrt(np.mean((y - (y.mean() + alpha * d)) ** 2))),
+    )
+    return out
+
+
+def powerlaw_loglog_from_dpdt_peak(t, w, x, density_per_dex, t_hi, bin_dex=0.1):
+    """``powerlaw_index_loglog`` from the maximum of a sample's dp/dt to ``t_hi``.
+
+    ``x, density_per_dex`` is the sample's dp/dlog10 t curve; dp/dt is that divided
+    by t ln 10.  The result also carries ``t_peak`` and ``w_frac``, the weight at or
+    above the peak.
+    """
+    t = np.asarray(t, dtype=float)
+    w = np.asarray(w, dtype=float)
+    x = np.asarray(x, dtype=float)
+    t_peak = float(x[np.argmax(np.asarray(density_per_dex, dtype=float) / x)])
+    fit = powerlaw_index_loglog(t, w, t_peak, t_hi, bin_dex=bin_dex)
+    return dict(fit, t_peak=t_peak, w_frac=float(w[t >= t_peak].sum() / w.sum()))
+
+
+def powerlaw_index_from_dpdt_peak(t, w, x, density_per_dex, t_hi):
+    """Power-law index of a delay sample from the maximum of its dp/dt to ``t_hi``.
+
+    ``x, density_per_dex`` is the sample's dp/dlog10 t curve.  dp/dt is that
+    divided by t ln 10, so its maximum is the maximum of density / x, which is
+    not the per-dex maximum.  Returns ``t_peak``, ``alpha``, ``sigma`` (from
+    ``powerlaw_index_mle``), ``w_frac``, the weight at or above the peak, and ``ess``,
+    the effective sample inside the fit range.  ``sigma`` holds the start fixed, so it
+    leaves out the error of locating the peak.
+    """
+    t = np.asarray(t, dtype=float)
+    w = np.asarray(w, dtype=float)
+    x = np.asarray(x, dtype=float)
+    t_peak = float(x[np.argmax(np.asarray(density_per_dex, dtype=float) / x)])
+    alpha, sigma = powerlaw_index_mle(t, w, t_peak, t_hi)
+    return dict(
+        t_peak=t_peak,
+        alpha=alpha,
+        sigma=sigma,
+        w_frac=w[t >= t_peak].sum() / w.sum(),
+        ess=kish_effective_sample_size(w[(t >= t_peak) & (t <= t_hi)]),
+    )
+
+
+# CODE HEURISTIC.  Delay windows (Myr) for comparing DTD slopes between models.  The
+# lower edge sits above the population peaks of the sbGRB class, which is what makes
+# the window independent of the kernel; the split at 1 Gyr follows the decades printed
+# in Section 3c and the upper edge is the Hubble-time truncation.
+DTD_INDEX_WINDOWS_MYR = ((100.0, 1000.0), (1000.0, 14100.0))
+
+
+def powerlaw_indices_in_windows(t, w, windows=DTD_INDEX_WINDOWS_MYR):
+    """Weighted maximum-likelihood index of a delay sample in each fixed window.
+
+    One dict per window: ``t_lo``, ``t_hi``, ``alpha`` and ``sigma`` from
+    ``powerlaw_index_mle``, ``alpha_loglog`` from ``powerlaw_index_loglog`` as the
+    check, then ``n``, ``ess`` and ``w_frac``, the share of the sample's weight in
+    the window.  With the window fixed in advance, ``sigma`` is the whole sampling
+    error of the index, and it stays calibrated for capped mixture weights such as
+    STROOPWAFEL's down to an ``ess`` near 100; a start read off the sample adds an
+    error it does not hold.
+    """
+    t = np.asarray(t, dtype=float)
+    w = np.asarray(w, dtype=float)
+    total = w.sum()
+    out = []
+    for t_lo, t_hi in windows:
+        m = (t >= t_lo) & (t <= t_hi)
+        alpha, sigma = powerlaw_index_mle(t, w, t_lo, t_hi)
+        out.append(
+            dict(
+                t_lo=t_lo,
+                t_hi=t_hi,
+                alpha=alpha,
+                sigma=sigma,
+                alpha_loglog=powerlaw_index_loglog(t, w, t_lo, t_hi)["alpha"],
+                n=int(m.sum()),
+                ess=kish_effective_sample_size(w[m]),
+                w_frac=float(w[m].sum() / total) if total > 0.0 else np.nan,
+            )
+        )
+    return out
 
 
 # Fractional tolerance on the check that a metallicity grid really is the
@@ -1071,63 +1215,6 @@ def _grid_weight_sums(idx, w_all, n_grid, mask=None):
     return Sw, Sw2, N
 
 
-def formation_efficiency(metallicityGrid, Z_all, w_all, masks=None, mean_mass_evolved=None):
-    """
-    Intensive formation efficiency eta(Z) per metallicity bin.
-
-    Returns the number of merging systems formed per solar mass of star
-    formation *at each metallicity*, the quantity Broekgaarden+ 2021
-    (arXiv:2103.02608, Fig. 5) plots::
-
-        eta(Z_i) = (sum of STROOPWAFEL weights at Z_i) / M_SF(Z_i)
-
-    The per-metallicity star-forming mass is the population total split
-    equally over the simulated grid points,
-    ``M_SF(Z_i) = mean_mass_evolved * f_i`` with ``f_i`` from
-    ``metallicity_prior_mass_fraction``.  Dividing by the per-Z mass
-    rather than the scalar total makes eta(Z) intensive (independent of
-    how the grid is binned) and lands it on the published
-    formation-efficiency axis; using the bare total instead
-    suppresses every bin by ~1/f_i (the number of sampled metallicities).
-
-    Parameters
-    ----------
-    metallicityGrid : 1-D array
-        Sorted grid of metallicity values (e.g. 53-point COMPAS grid).
-    Z_all : 1-D array
-        Metallicity of each merging system.
-    w_all : 1-D array
-        STROOPWAFEL weight of each merging system.
-    masks : dict of boolean arrays, optional
-        Sub-population masks (e.g. {'Short': mask_s, 'Long': mask_l}).
-        If None, only total efficiency is returned.  Per-mask curves are
-        additive (they share one M_SF(Z_i) denominator) and sum to
-        'total' bin by bin.
-    mean_mass_evolved : float
-        Total stellar mass evolved in the simulation [Msun].  Required;
-        use ``calibrate_mean_mass_evolved()`` on the population *before*
-        any physics cut, so the cut shows up in the yield instead of
-        being absorbed into the normalisation.
-
-    Returns
-    -------
-    dict of 1-D arrays keyed by mask name, plus 'total'.
-    """
-    if mean_mass_evolved is None:
-        raise ValueError(
-            "mean_mass_evolved must be provided; use calibrate_mean_mass_evolved() to derive it"
-        )
-    grid = np.asarray(metallicityGrid, dtype=float)
-    M_SF = mean_mass_evolved * metallicity_prior_mass_fraction(grid)
-    idx = _grid_index(grid, Z_all)
-
-    result = {"total": _grid_weight_sums(idx, w_all, grid.size)[0] / M_SF}
-    if masks is not None:
-        for name, m in masks.items():
-            result[name] = _grid_weight_sums(idx, w_all, grid.size, m)[0] / M_SF
-    return result
-
-
 GEHRELS86_UL_ZERO_COUNTS: float = 1.841
 """One-sigma (84.13 per cent) Poisson upper limit on the true rate given zero
 observed events.  Gehrels (1986), ApJ 303, 336, Table 1, ``n = 0`` column at
@@ -1141,8 +1228,8 @@ coarse bin well sampled.  CODE HEURISTIC; not from any single paper.  Neither
 Broekgaarden+ 2021 nor Broekgaarden+ 2022 gates their yield-versus-metallicity
 figures at all (their Fig. 5 and Fig. 1 plot every simulated grid point and name
 sampling noise in the caption), so no published threshold exists to inherit.
-The value is returned as ``ok`` for callers who want it; the Section 5 and 5b
-figures do not draw it, because the cut is arbitrary at the margin: on Model A
+The value is returned as ``ok`` for callers who want it; the Section 5
+figure does not draw it, because the cut is arbitrary at the margin: on Model A
 the two bins it rejects hold 45 and 40 systems against a neighbour it accepts
 at 56."""
 
@@ -1189,7 +1276,12 @@ def formation_efficiency_binned(
     n_min=ETA_GATE_N_MIN,
     ess_min=ETA_GATE_ESS_MIN,
 ):
-    """``formation_efficiency`` pooled into equal-count coarse log-Z bins.
+    """Formation efficiency eta(Z) in equal-count coarse log-Z bins.
+
+    eta(Z_i) = (sum of STROOPWAFEL weights at Z_i) / M_SF(Z_i), the number of
+    merging systems per solar mass of star formation at each metallicity
+    (Broekgaarden+ 2021 Fig. 5), with ``M_SF(Z_i) = mean_mass_evolved * f_i``
+    and ``f_i`` from ``metallicity_prior_mass_fraction``.
 
     Pooling adjacent grid points into ``n_bins`` equal-count groups trades
     metallicity resolution for per-bin sample size.  eta stays intensive
@@ -1309,12 +1401,6 @@ def formation_efficiency_binned(
 # ═══════════════════════════════════════════════════════════════════════════
 # BH spin marginalization
 # ═══════════════════════════════════════════════════════════════════════════
-def marginalize(rate_dict, weights):
-    """Weighted average over spin values: sum(w_a * rate[a]).
-
-    Prefer ``marginalize_bh_spin`` for continuous or callable PDFs.
-    """
-    return sum(weights[a] * rate_dict[a] for a in rate_dict)
 
 
 def marginalize_bh_spin(rate_per_spin, p_chi, spin_grid=None):
@@ -1324,8 +1410,7 @@ def marginalize_bh_spin(rate_per_spin, p_chi, spin_grid=None):
 
     - ``rate_per_spin`` is a dict ``{chi: rate_array_or_scalar}`` and
       ``p_chi`` is a dict with the same keys carrying weights that sum
-      to 1.  This matches the existing notebook ``marginalize(...)``
-      pattern and is preserved for back-compatibility.
+      to 1.
     - ``rate_per_spin`` is a 1-D array indexed by ``spin_grid`` and
       ``p_chi`` is either a 1-D array of weights (same length as
       ``spin_grid``) or a callable ``p_chi(chi)`` that returns the
@@ -1347,8 +1432,9 @@ def marginalize_bh_spin(rate_per_spin, p_chi, spin_grid=None):
         Same shape as the elements of ``rate_per_spin``.
 
     Caveat: this routine does not model channel-dependent spin
-    evolution (Fuller and Ma 2019 efficient AM transport, post-SN
-    tidal spin-up, Bavera+ 2020 accretion).  The caller supplies the
+    evolution (Fuller and Ma 2019 efficient AM transport; tidal spin-up
+    of the second-born BH's progenitor, Bavera et al. 2020).  The caller
+    supplies the
     appropriate ``p_chi`` for the channel of interest.
     """
     if isinstance(rate_per_spin, dict):
@@ -1390,336 +1476,19 @@ def marginalize_bh_spin(rate_per_spin, p_chi, spin_grid=None):
 def apply_bhns_misalignment(rate_bhns, factor=MISALIGNMENT_SYSTEMATIC_FACTOR):
     """BHNS GRB rate * ``MISALIGNMENT_SYSTEMATIC_FACTOR``.
 
-    Population-level half-suppression motivated by Fragos+ 2010 and
-    Kawaguchi+ 2015.  Do not also use ``effective_aligned_spin`` on the
-    same sample or the suppression double-counts.
+    Population-level half-suppression, a code heuristic (see
+    ``grb_physics.MISALIGNMENT_SYSTEMATIC_FACTOR``).  Rate level only: never
+    also cut the sample, or the suppression double-counts.
     """
     return np.asarray(rate_bhns) * factor
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-# BNS jet breakout efficiency (Pais et al. 2025)
-# ═══════════════════════════════════════════════════════════════════════════
-# Remnant -> delay-time window mapping.  Prompt-collapse remnants form a
-# clean polar funnel within ~0.1 s, so the jet launches with a short t_d;
-# long-lived / short-lived HMNS remnants pollute the funnel until they
-# collapse, so the jet launches only after the HMNS lifetime.  The
-# (t_d/t_e)^2 term in Pais Eq. (4) then suppresses HMNS-class breakout.
-_HMNS_CLASS_LABELS = frozenset({"sbGRB + blue KN", "lbGRB + red KN (HMNS)"})
-
-
-def breakout_fraction_bns(
-    class_masks,
-    M_disk,
-    M_ej,
-    weights,
-    theta_j_by_class=None,
-    n_draws=512,
-    rng=None,
-):
-    """Remnant-conditioned BNS jet-breakout fraction with a band, per class.
-
-    For each of ``n_draws`` Monte-Carlo realisations, draws the uncertain
-    jet/ejecta parameters (engine time ``t_e``, jet efficiency
-    ``eps_jet``, ejecta velocity ``v_ej``) log-uniformly from their cited
-    ranges and the launch delay ``t_d`` from the class-appropriate window
-    (prompt-collapse vs HMNS), evaluates the Pais et al. (2025) Eq. (4)
-    breakout test (with the Eq. 3 collimation gate) per system, and
-    reduces to a STROOPWAFEL-weighted breakout fraction for each Gottlieb
-    (2024) class.  The returned band is the 16/50/84 percentile over the
-    draw distribution.
-
-    Parameters
-    ----------
-    class_masks : dict[str, 1-D bool array]
-        Gottlieb (2024) class membership, e.g. from
-        ``grb_classify.classify_bns_2024``.  Non-mask entries are ignored.
-    M_disk : 1-D array
-        Per-system BNS accretion-disk mass [Msun]
-        (``grb_physics.bns_disk_mass``).
-    M_ej : 1-D array
-        Per-system ejecta mass obstructing the jet [Msun]
-        (``grb_physics.bns_dynamical_ejecta``, optionally plus disk wind).
-    weights : 1-D array
-        STROOPWAFEL weights, aligned with ``M_disk`` / ``M_ej``.
-    theta_j_by_class : dict[str, float], optional
-        Per-class jet half-opening angle [deg].  When None, the sbGRB
-        class uses ``CLASS_THETA_J['sbGRB']['fid']`` and the three lbGRB
-        classes use ``CLASS_THETA_J['lbGRB']['fid']``.
-    n_draws : int, optional
-        Number of Monte-Carlo draws over the uncertain inputs.
-    rng : np.random.Generator, optional
-        Defaults to ``np.random.default_rng(0)`` for reproducibility.
-
-    Returns
-    -------
-    dict[str, dict]
-        ``{class_label: {'med': float, 'lo': float, 'hi': float}}``.  A
-        class with zero weighted population yields NaN entries.
-
-    Notes
-    -----
-    The Pais prefactors are calibrated to a single GW170817-like Kiuchi
-    et al. (2023) run; ``M_ej`` scales per system but the absolute
-    fractions are accurate to a factor of a few.  ``bns_disk_mass`` is
-    knife-edge sensitive near R_1.4 ~ 12 km (see its docstring), so
-    average over an EOS prior or pass explicit radii when computing
-    ``M_disk`` for a science result.
-    """
-    if rng is None:
-        rng = np.random.default_rng(0)
-
-    M_disk = np.asarray(M_disk, dtype=float)
-    M_ej = np.asarray(M_ej, dtype=float)
-    weights = np.asarray(weights, dtype=float)
-
-    if theta_j_by_class is None:
-        theta_j_by_class = {
-            "sbGRB + blue KN": CLASS_THETA_J["sbGRB"]["fid"],
-            "lbGRB + red KN (HMNS)": CLASS_THETA_J["lbGRB"]["fid"],
-            "lbGRB + red KN (disk)": CLASS_THETA_J["lbGRB"]["fid"],
-            "Faint lbGRB": CLASS_THETA_J["lbGRB"]["fid"],
-        }
-
-    class_keys = [
-        k for k, v in class_masks.items() if isinstance(v, np.ndarray) and v.dtype == bool
-    ]
-
-    def _loguniform(lo, hi, size):
-        return np.exp(rng.uniform(np.log(lo), np.log(hi), size=size))
-
-    # Per-draw scalars shared across systems within a draw.
-    t_e = _loguniform(T_E_RANGE[0], T_E_RANGE[1], n_draws)
-    eps = _loguniform(EPS_JET * 0.5, EPS_JET * 2.0, n_draws)
-    v_ej = rng.uniform(V_EJ_BNS * 0.8, V_EJ_BNS * 1.2, size=n_draws)
-    t_d_prompt = _loguniform(T_D_PROMPT_RANGE[0], T_D_PROMPT_RANGE[1], n_draws)
-    t_d_hmns = _loguniform(GOTTLIEB25_T_HMNS_RANGE[0], GOTTLIEB25_T_HMNS_RANGE[1], n_draws)
-
-    out = {}
-    for label in class_keys:
-        mask = np.asarray(class_masks[label], dtype=bool)
-        w = weights[mask]
-        w_tot = float(w.sum())
-        if w_tot <= 0.0:
-            out[label] = {"med": float("nan"), "lo": float("nan"), "hi": float("nan")}
-            continue
-
-        md = M_disk[mask]
-        mej = M_ej[mask]
-        theta = np.radians(theta_j_by_class.get(label, CLASS_THETA_J["lbGRB"]["fid"]))
-        t_d_draws = t_d_hmns if label in _HMNS_CLASS_LABELS else t_d_prompt
-
-        fracs = np.empty(n_draws, dtype=float)
-        for d in range(n_draws):
-            E_j = jet_energy_from_disk(md, eps_jet=eps[d])
-            E_ej_cone = ejecta_energy_in_cone(mej, theta, v_ej=v_ej[d])
-            broke = jet_breaks_out_pais(
-                E_j, E_ej_cone, theta, t_d_draws[d], t_e[d], require_collimation=True
-            )
-            fracs[d] = float(w[broke].sum() / w_tot)
-
-        lo, med, hi = np.percentile(fracs, [16, 50, 84])
-        out[label] = {"med": float(med), "lo": float(lo), "hi": float(hi)}
-    return out
-
-
-def apply_bns_jet_breakout(rate, f_breakout):
-    """BNS GRB rate * jet-breakout efficiency ``f_breakout``.
-
-    Population-level multiplier; the intended chain is
-    ``R_intrinsic -> apply_bns_jet_breakout -> beamed_rate``.  Breakout is
-    independent of beaming and of the BHNS spin-orbit misalignment factor,
-    so do not fold those into ``f_breakout`` or the suppression
-    double-counts.
-    """
-    return np.asarray(rate) * np.asarray(f_breakout)
-
-
-def breakout_fraction_bns_eos(
-    class_masks,
-    m1,
-    m2,
-    weights,
-    eos_models=None,
-    hmns_wind_frac=GOTTLIEB25_WIND_FRAC,
-    hmns_labels=_HMNS_CLASS_LABELS,
-    theta_j_by_class=None,
-    n_draws=512,
-    rng=None,
-):
-    """EOS-marginalized, remnant-conditioned BNS jet-breakout fraction per class.
-
-    Wraps :func:`breakout_fraction_bns` to remove its dependence on a single
-    NS radius.  ``bns_disk_mass`` is knife-edge sensitive near R_1.4 ~ 12 km
-    (its docstring warns of ~100x swings for a 1 km radius change), so a
-    science-grade breakout fraction must average over an EOS prior rather
-    than fix one radius.  For each EOS in ``eos_models`` this routine derives
-    self-consistent component radii from ``ns_radius_from_eos`` and rebuilds
-    the per-system disk mass (``bns_disk_mass``) and obstructing ejecta
-    (``bns_dynamical_ejecta``), then runs the full Pais et al. (2025) Monte
-    Carlo breakout test.
-
-    Ejecta composition follows the launch geometry.  Prompt-collapse classes
-    launch their jet at ``t_d ~ 0.01-0.1 s`` (``T_D_PROMPT_RANGE``), before
-    the secular disk wind is blown, so their obstruction is the dynamical
-    ejecta alone.  The two HMNS classes launch only after the remnant
-    collapses, by which point a wind of ``hmns_wind_frac * M_disk`` has
-    polluted the funnel; that wind is added to their obstructing ejecta.
-
-    The returned band brackets two independent sources of spread: the Pais
-    MC over the uncertain jet/ejecta parameters (inside each
-    ``breakout_fraction_bns`` call) and the EOS systematic across
-    ``eos_models``.  Per class the envelope is the min ``lo`` and max ``hi``
-    over the EOS set, with ``med`` the median of the per-EOS medians.
-
-    Parameters
-    ----------
-    class_masks : dict[str, 1-D bool array]
-        Gottlieb (2024) class membership keyed by the canonical labels
-        (so the HMNS conditioning in ``hmns_labels`` matches).
-    m1, m2 : 1-D array
-        Component gravitational masses [Msun], aligned with ``weights``.
-    weights : 1-D array
-        STROOPWAFEL weights.
-    eos_models : dict, optional
-        Mapping of EOS name to a dict carrying ``R_1p4`` / ``M_TOV``
-        (as in ``grb_physics.EOS_MODELS``, the default).
-    hmns_wind_frac : float, optional
-        Disk-wind ejected fraction added to the HMNS-class obstruction.
-        Defaults to ``GOTTLIEB25_WIND_FRAC``.  Set to 0.0 to disable the
-        wind contribution (used in tests).
-    hmns_labels : container of str, optional
-        Class labels treated as HMNS remnants for both the launch-delay
-        window and the disk-wind addition.
-    theta_j_by_class, n_draws, rng :
-        Forwarded to ``breakout_fraction_bns``.
-
-    Returns
-    -------
-    dict[str, dict]
-        ``{class_label: {'med': float, 'lo': float, 'hi': float}}``; a class
-        with zero weighted population yields NaN entries.
-    """
-    if rng is None:
-        rng = np.random.default_rng(0)
-    if eos_models is None:
-        eos_models = EOS_MODELS
-
-    m1 = np.asarray(m1, dtype=float)
-    m2 = np.asarray(m2, dtype=float)
-    weights = np.asarray(weights, dtype=float)
-
-    prompt_masks = {k: v for k, v in class_masks.items() if k not in hmns_labels}
-    hmns_masks = {k: v for k, v in class_masks.items() if k in hmns_labels}
-
-    # Per-EOS percentile triples, collected per class then enveloped.
-    per_eos = {label: {"med": [], "lo": [], "hi": []} for label in class_masks}
-
-    for eos_name in eos_models:
-        R1 = ns_radius_from_eos(m1, eos_name)
-        R2 = ns_radius_from_eos(m2, eos_name)
-        M_disk = bns_disk_mass(m1, m2, R1_km=R1, R2_km=R2)
-        M_dyn = bns_dynamical_ejecta(m1, m2, R1_km=R1, R2_km=R2)
-        M_ej_hmns = M_dyn + hmns_wind_frac * M_disk
-
-        results = {}
-        if prompt_masks:
-            results.update(
-                breakout_fraction_bns(
-                    prompt_masks,
-                    M_disk,
-                    M_dyn,
-                    weights,
-                    theta_j_by_class=theta_j_by_class,
-                    n_draws=n_draws,
-                    rng=rng,
-                )
-            )
-        if hmns_masks:
-            results.update(
-                breakout_fraction_bns(
-                    hmns_masks,
-                    M_disk,
-                    M_ej_hmns,
-                    weights,
-                    theta_j_by_class=theta_j_by_class,
-                    n_draws=n_draws,
-                    rng=rng,
-                )
-            )
-
-        for label, band in results.items():
-            per_eos[label]["med"].append(band["med"])
-            per_eos[label]["lo"].append(band["lo"])
-            per_eos[label]["hi"].append(band["hi"])
-
-    out = {}
-    for label, triples in per_eos.items():
-        meds = np.asarray(triples["med"], dtype=float)
-        los = np.asarray(triples["lo"], dtype=float)
-        his = np.asarray(triples["hi"], dtype=float)
-        if meds.size == 0 or np.all(np.isnan(meds)):
-            out[label] = {"med": float("nan"), "lo": float("nan"), "hi": float("nan")}
-            continue
-        out[label] = {
-            "med": float(np.nanmedian(meds)),
-            "lo": float(np.nanmin(los)),
-            "hi": float(np.nanmax(his)),
-        }
-    return out
-
-
-# ═══════════════════════════════════════════════════════════════════════════
 # Fraction helpers
 # ═══════════════════════════════════════════════════════════════════════════
-def frac4(r_s, r_l, r_bs, r_bl):
-    """Four-component percentage fractions, NaN where total is zero."""
-    tot = np.where((r_s + r_l + r_bs + r_bl) > 0, r_s + r_l + r_bs + r_bl, np.nan)
-    return r_s / tot * 100, r_l / tot * 100, r_bs / tot * 100, r_bl / tot * 100
-
-
 def rate_label(val):
     """Format a rate value: integer for >= 1, two decimals otherwise."""
     return f"{val:,.0f}" if val >= 1 else f"{val:.2f}"
-
-
-def weighted_frac_err(w, mask, w_total=None):
-    """Class fraction and its weighted-Poisson 1-sigma error.
-
-    For a class fraction estimated from a STROOPWAFEL-weighted sample,
-    ``f = sum(w[mask]) / w_total``, the weighted-Poisson uncertainty on
-    the numerator is the weighted analogue of sqrt(N),
-    ``sigma_count = sqrt(sum w[mask]^2)`` (the per-bin rule in the project
-    figure standard).  Holding the denominator fixed at the full-population
-    weight sum,
-
-        sigma_f = sqrt(sum w[mask]^2) / w_total.
-
-    Parameters
-    ----------
-    w : 1-D array
-        STROOPWAFEL weights of the full population.
-    mask : 1-D bool array
-        Class membership over the same population.
-    w_total : float, optional
-        Denominator weight sum.  Defaults to ``sum(w)``, appropriate when
-        ``mask`` selects a subclass of the population carried in ``w``.
-
-    Returns
-    -------
-    (f, sigma_f) : tuple of float
-        Class fraction and its 1-sigma weighted-Poisson error.  Both NaN
-        when ``w_total`` is zero or non-positive.
-    """
-    w_arr = np.asarray(w, dtype=float)
-    m = np.asarray(mask, dtype=bool)
-    denom = float(w_arr.sum()) if w_total is None else float(w_total)
-    if denom <= 0.0:
-        return float("nan"), float("nan")
-    wc = w_arr[m]
-    f = float(wc.sum() / denom)
-    sigma = float(np.sqrt(np.sum(wc * wc)) / denom)
-    return f, sigma
 
 
 def bootstrap_class_fractions(
@@ -1730,14 +1499,12 @@ def bootstrap_class_fractions(
     The class fraction ``f_c = sum_{i in c} w_i / sum_i w_i`` is a ratio of
     weighted sums; its sampling uncertainty under the finite STROOPWAFEL
     draw is obtained here by a nonparametric bootstrap rather than the
-    closed-form weighted-Poisson 1-sigma of ``weighted_frac_err``.  Each of
+    closed-form weighted-Poisson sqrt(sum w^2) / sum w.  Each of
     ``n_boot`` replicates resamples the ``N`` systems with replacement and
     recomputes every class fraction on the resampled weights; the requested
     percentiles of the replicate distribution give the interval.  To leading
-    order the bootstrap SE matches ``weighted_frac_err`` (verified in
-    ``tests/unit/test_rates.py``); the bootstrap is the version a referee
-    asks for because it does not assume the Poisson/large-N limit and
-    captures the (1 - f) ratio structure exactly.
+    order the two agree; the bootstrap does not assume the Poisson/large-N
+    limit and captures the (1 - f) ratio structure exactly.
 
     Replicates are looped (not stacked into one ``(n_boot, N)`` array) so
     peak memory stays at ``O(N)`` even for the BHNS sample (``N ~ 1.5e6``).
@@ -1895,7 +1662,7 @@ def simulation_star_forming_mass(n_binaries_per_Z=None, n_metallicities=None, **
 def verify_mean_mass_evolved(
     m_lo_full=0.01, m_hi_full=200.0, m_lo_prim=5.0, m_hi_prim=150.0, mean_mass_evolved=None
 ):
-    """Analytically verify a MEAN_MASS_EVOLVED value via Kroupa IMF.
+    """Analytically verify a star-forming mass via the Kroupa IMF.
 
     ``N_sim_implied`` divides by ``star_forming_mass_per_binary`` (79.11 Msun
     for the Broekgaarden+ 2021 sampling), so a calibrated mass that matches
@@ -1934,163 +1701,6 @@ def verify_mean_mass_evolved(
         "star_forming_mass_per_binary": mass_per_binary,
         "N_sim_implied": mean_mass_evolved / mass_per_binary,
     }
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-# EOS sensitivity sweep
-# ═══════════════════════════════════════════════════════════════════════════
-def compute_eos_sensitivity(
-    m1,
-    m2,
-    weights,
-    eos_models=None,
-    k_thresh=None,
-    q_thresh=None,
-    hmns_factor=None,
-    require_cold_stable=True,
-):
-    """Per-EOS Gottlieb (2024) class fractions for a single BNS sample.
-
-    Sweeps each EOS in ``eos_models`` by passing its ``M_TOV`` to
-    ``classify_bns_2024`` together with the coupling rule
-    ``M_thresh = k_thresh * M_TOV`` (the EOS sweep coherence invariant).
-    Returns the STROOPWAFEL-weighted fraction of systems in each of the
-    four Gottlieb (2024) classes.
-
-    Parameters
-    ----------
-    m1, m2 : 1-D array
-        Component masses [Msun] (any ordering).
-    weights : 1-D array
-        STROOPWAFEL weights aligned with ``m1`` / ``m2``.
-    eos_models : dict, optional
-        Sub-dict of ``grb_physics.EOS_MODELS`` (defaults to all four:
-        APR4, SFHo, LS220, DD2).  Each value must carry ``M_TOV`` and
-        optionally ``R_1p4``.
-    k_thresh : float, optional
-        Ratio ``M_thresh / M_TOV`` to apply to every EOS.  Defaults to
-        ``grb_physics.K_THRESH_DEFAULT`` (1.27).
-    q_thresh : float, optional
-        Mass-ratio threshold; defaults to ``grb_physics.Q_THRESH_BNS``.
-    hmns_factor : float, optional
-        Long-/short-lived HMNS split multiplier; defaults to
-        ``grb_physics.HMNS_FACTOR_DEFAULT``.
-    require_cold_stable : bool, optional
-        When True (default), each EOS row first drops systems with a
-        component above that EOS's ``M_TOV`` via
-        ``grb_physics.cold_stable_ns_mask`` (COMPAS types NSs up to its
-        own ``M_NS_max``, which exceeds ``M_TOV``), then normalises the
-        class fractions over the retained weight.  The cut is
-        EOS-specific, so it lives inside the sweep rather than before the
-        call.  Set False to classify every system regardless of
-        cold-stability (the legacy behaviour).
-
-    Returns
-    -------
-    pandas.DataFrame
-        Indexed by EOS name with columns
-        ``[M_TOV, R_1p4, M_thresh, hmns_split, total_weight,
-        dropped_weight_frac]`` plus one column per Gottlieb class
-        carrying the weighted fraction (in [0, 1]).  The class fractions
-        in each row sum to 1 (normalised over the cold-stable systems
-        when ``require_cold_stable``).
-    """
-    import pandas as pd
-
-    from grb_classify import classify_bns_2024
-    from grb_physics import (
-        EOS_MODELS as _EOS,
-    )
-    from grb_physics import (
-        HMNS_FACTOR_DEFAULT,
-        K_THRESH_DEFAULT,
-        Q_THRESH_BNS,
-        cold_stable_ns_mask,
-    )
-
-    if eos_models is None:
-        eos_models = _EOS
-    if k_thresh is None:
-        k_thresh = K_THRESH_DEFAULT
-    if q_thresh is None:
-        q_thresh = Q_THRESH_BNS
-    if hmns_factor is None:
-        hmns_factor = HMNS_FACTOR_DEFAULT
-
-    m1 = np.asarray(m1, dtype=float)
-    m2 = np.asarray(m2, dtype=float)
-    w = np.asarray(weights, dtype=float)
-    w_total = float(w.sum())
-    if w_total <= 0:
-        raise ValueError("weights sum to zero; cannot compute fractions.")
-
-    rows = []
-    for name, eos in eos_models.items():
-        m_tov = float(eos["M_TOV"])
-        if require_cold_stable:
-            keep = cold_stable_ns_mask(m1, m2, m_tov=m_tov)
-        else:
-            keep = np.ones(m1.shape, dtype=bool)
-        w_keep = float(w[keep].sum())
-        if w_keep <= 0:
-            raise ValueError(
-                f"EOS {name}: no cold-stable weight retained at M_TOV={m_tov}; "
-                f"cannot normalise class fractions."
-            )
-        cls = classify_bns_2024(
-            m1,
-            m2,
-            m_tov=m_tov,
-            m_thresh=None,
-            k_thresh=k_thresh,
-            q_thresh=q_thresh,
-            hmns_factor=hmns_factor,
-        )
-        row = {
-            "EOS": name,
-            "M_TOV": m_tov,
-            "R_1p4": float(eos.get("R_1p4", np.nan)),
-            "M_thresh": k_thresh * m_tov,
-            "hmns_split": hmns_factor * m_tov,
-            "total_weight": w_total,
-            "dropped_weight_frac": 1.0 - w_keep / w_total,
-        }
-        for label, mask in cls.items():
-            row[label] = float(w[mask & keep].sum() / w_keep)
-        rows.append(row)
-    return pd.DataFrame(rows).set_index("EOS")
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-# M_crit sensitivity sweep
-# ═══════════════════════════════════════════════════════════════════════════
-def mcrit_sweep(M_tot, q, w_all, M_crit_range=None, q_thresh=1.2):
-    """Weighted fractions of Short-I, Short-II, Long vs M_crit.
-
-    Returns arrays (frac_short_I, frac_short_II, frac_long) each of
-    shape (len(M_crit_range),).
-    """
-    if M_crit_range is None:
-        # Bauswein+ 2013 (PRD 88, 043009, Eq. 6) gives EOS-dependent
-        # M_thresh in the range ~2.6-3.0 Msun for soft-to-stiff EOSs
-        # (APR4 -> DD2).  We extend the lower edge to 2.3 to bracket the
-        # Raaijmakers+ 2021 (arXiv:2105.06981) M_TOV posterior tail and
-        # the upper edge to 3.5 to cover stiff Read+ 2009 EOSs.  50 points
-        # is dense enough to resolve the steep frac transitions near the
-        # fiducial M_thresh ~ 2.8 Msun.
-        M_crit_range = np.linspace(2.3, 3.5, 50)
-
-    w_tot = np.sum(w_all)
-    frac_I, frac_II, frac_L = [], [], []
-    for Mc in M_crit_range:
-        s_I = M_tot < Mc
-        s_II = (M_tot >= Mc) & (q < q_thresh)
-        lon = (M_tot >= Mc) & (q >= q_thresh)
-        frac_I.append(np.sum(w_all[s_I]) / w_tot)
-        frac_II.append(np.sum(w_all[s_II]) / w_tot)
-        frac_L.append(np.sum(w_all[lon]) / w_tot)
-
-    return (np.array(frac_I), np.array(frac_II), np.array(frac_L), M_crit_range)
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -2170,210 +1780,11 @@ def check_dPdlogZ_normalization(dPdlogZ, metallicities, rtol=0.05):
     return norm
 
 
-def observed_frame_rate(rate_intrinsic_z, redshifts):
-    """Detector-frame rate density: R_det(z) = R_int(z) / (1 + z).
-
-    ``compute_merger_rate`` returns intrinsic source-frame rate density
-    [Gpc^-3 yr^-1].  The (1 + z)^-1 factor is cosmological time
-    dilation of the source-frame year to the detector frame; the
-    comoving Gpc^-3 volume element is unchanged.
-    """
-    z = np.asarray(redshifts, dtype=float)
-    R = np.asarray(rate_intrinsic_z, dtype=float)
-    return R / (1.0 + z)
-
-
-def beamed_class_comparison(
-    rate_intrinsic_by_class, theta_j_deg_by_class=None, observed_by_class=None
-):
-    """Per-class table of intrinsic, beamed, and observed sGRB rates.
-
-    Wraps ``beamed_rate`` and joins against ``OBSERVED_RATES_BY_CLASS``
-    so each Gottlieb (2024) class is shown alongside the closest
-    observational handle in a single DataFrame.
-
-    Parameters
-    ----------
-    rate_intrinsic_by_class : dict[str, float]
-        Intrinsic per-class local merger rate density at z = 0
-        [Gpc^-3 yr^-1].  Keys are Gottlieb (2024) class labels
-        ('sbGRB + blue KN', etc.).
-    theta_j_deg_by_class : dict[str, float], optional
-        Per-class jet half-opening angle [deg].  When None, derive from
-        ``CLASS_THETA_J``: 'sbGRB' fid for the sbGRB class, 'lbGRB' fid
-        for the three lbGRB classes.
-    observed_by_class : dict, optional
-        Per-class observed rate references.  Defaults to
-        ``OBSERVED_RATES_BY_CLASS``.
-
-    Returns
-    -------
-    pandas.DataFrame
-        Indexed by Gottlieb class label with columns
-        ``[R_intrinsic, theta_j_deg, f_beam, R_beamed, R_obs,
-           R_obs_lo, R_obs_hi, reference]``.
-    """
-    import pandas as pd
-
-    if observed_by_class is None:
-        observed_by_class = OBSERVED_RATES_BY_CLASS
-
-    if theta_j_deg_by_class is None:
-        theta_j_deg_by_class = {
-            "sbGRB + blue KN": CLASS_THETA_J["sbGRB"]["fid"],
-            "lbGRB + red KN (HMNS)": CLASS_THETA_J["lbGRB"]["fid"],
-            "lbGRB + red KN (disk)": CLASS_THETA_J["lbGRB"]["fid"],
-            "Faint lbGRB": CLASS_THETA_J["lbGRB"]["fid"],
-        }
-
-    rows = []
-    for label, R_int in rate_intrinsic_by_class.items():
-        theta = theta_j_deg_by_class.get(label, np.nan)
-        f_beam = 1.0 - np.cos(np.radians(theta)) if np.isfinite(theta) else np.nan
-        R_beamed = R_int * f_beam if np.isfinite(f_beam) else np.nan
-        obs = observed_by_class.get(label, {})
-        rows.append(
-            {
-                "class": label,
-                "R_intrinsic": float(R_int),
-                "theta_j_deg": float(theta),
-                "f_beam": float(f_beam) if np.isfinite(f_beam) else np.nan,
-                "R_beamed": float(R_beamed) if np.isfinite(R_beamed) else np.nan,
-                "R_obs": float(obs.get("R_obs", np.nan)),
-                "R_obs_lo": float(obs.get("R_obs_lo", np.nan)),
-                "R_obs_hi": float(obs.get("R_obs_hi", np.nan)),
-                "reference": obs.get("reference", ""),
-            }
-        )
-    return pd.DataFrame(rows).set_index("class")
-
-
 def beamed_rate(rate_intrinsic, theta_j_deg):
     """``R_obs = R_intrinsic * (1 - cos(theta_j))``, a top-hat jet."""
     theta_j = np.radians(theta_j_deg)
     f_beam = 1.0 - np.cos(theta_j)
     return rate_intrinsic * f_beam
-
-
-def beamed_rate_mixed(rates_by_class, theta_j_deg_by_class):
-    """Class-weighted observed-frame rate for a mixed-class population.
-
-    Each class has its own ``theta_j``, so ``beamed_rate(R_total,
-    <theta_j>)`` is the wrong scalar approximation.  This helper sums
-    ``R_c * (1 - cos(theta_j_c))`` across classes.  Both dict keys must
-    match exactly; missing entries raise ``KeyError``.
-    """
-    missing = set(rates_by_class) - set(theta_j_deg_by_class)
-    if missing:
-        raise KeyError(
-            f"theta_j_deg_by_class is missing entries for {sorted(missing)}; "
-            f"every rate class must have a corresponding jet angle."
-        )
-    total = 0.0
-    for name, R in rates_by_class.items():
-        total = total + beamed_rate(R, theta_j_deg_by_class[name])
-    return total
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-# Observed sGRB rate reference data
-# ═══════════════════════════════════════════════════════════════════════════
-# All rates are *observed* (beaming-limited) local values [Gpc^-3 yr^-1].
-OBSERVED_SGRB_RATES = {
-    "Wanderman & Piran 2015": {
-        "R_obs": 4.1,
-        "R_obs_lo": 2.2,
-        "R_obs_hi": 6.4,
-        "note": "MNRAS 448, 3026; intrinsic ~270 at theta_j ~10 deg",
-    },
-    "Ghirlanda+ 2016 (model a)": {
-        "R_obs": 0.20,
-        "R_obs_lo": 0.13,
-        "R_obs_hi": 0.24,
-        "note": (
-            "A&A 594, A84 Sec. 7: rho_0,a = 0.20 +0.04/-0.07 Gpc^-3 yr^-1 for "
-            "their model (a).  Their alternative model (c) gives "
-            "rho_0,c = 0.8 +0.3/-0.15, so the two together span 0.13 to 1.1; "
-            "model (a) is recorded here and (c) is the spread to quote with it."
-        ),
-    },
-    "Ghirlanda+ 2016 (model c)": {
-        "R_obs": 0.8,
-        "R_obs_lo": 0.65,
-        "R_obs_hi": 1.1,
-        "note": "A&A 594, A84 Sec. 7: rho_0,c = 0.8 +0.3/-0.15 Gpc^-3 yr^-1.",
-    },
-}
-
-# Colombo et al. (2022) ApJ 937, 79 is deliberately NOT in the dict above.
-# It was previously entered as an observed sGRB rate of 3.6 [1.8, 6.5]
-# Gpc^-3 yr^-1.  Those numbers are from their Table 1, "Assumed Detection
-# Limits and Predicted Detection Rates in Our Observing Scenarios", whose
-# "Rate" row is predicted *detections per year* for a given instrument and
-# observing scenario, not a local rate density: wrong quantity and wrong
-# units.  The local rate density Colombo et al. actually normalise to is
-# R_0 = 347 +536/-256 Gpc^-3 yr^-1 (their Appendix A.3), and that is an
-# *intrinsic NSNS merger* rate, so it does not belong in a dict of
-# beaming-limited observed sGRB rates either.  It is kept here as a
-# reference constant instead.
-COLOMBO22_NSNS_LOCAL_RATE = {
-    "R": 347.0,
-    "R_lo": 91.0,
-    "R_hi": 883.0,
-    "note": (
-        "ApJ 937, 79 Appendix A.3: intrinsic NSNS local merger-rate density "
-        "R_0 = 347 +536/-256 Gpc^-3 yr^-1, normalised to reproduce the "
-        "observed number of significant NSNS detections.  Intrinsic, not "
-        "beaming-limited: compare against compute_merger_rate directly, the "
-        "same convention as LVK_GWTC5_LOCAL_RATES."
-    ),
-}
-
-
-# Per-class observed-rate references for the beaming comparator.  No
-# paper publishes a class-by-class rate; each entry is the closest
-# observed (beaming-limited, local) handle for that class, and the
-# 'caveat' field documents the mapping choice.
-OBSERVED_RATES_BY_CLASS = {
-    "sbGRB + blue KN": {
-        "R_obs": OBSERVED_SGRB_RATES["Wanderman & Piran 2015"]["R_obs"],
-        "R_obs_lo": OBSERVED_SGRB_RATES["Wanderman & Piran 2015"]["R_obs_lo"],
-        "R_obs_hi": OBSERVED_SGRB_RATES["Wanderman & Piran 2015"]["R_obs_hi"],
-        "reference": "Wanderman and Piran 2015, MNRAS 448, 3026",
-        "caveat": "Observed, beaming-limited sGRB rate; sbGRBs dominate the "
-        "local-volume short-GRB population.  Previously mapped to Colombo+ "
-        "2022, whose entry was a predicted detection count rather than a "
-        "rate density.",
-    },
-    "lbGRB + red KN (HMNS)": {
-        "R_obs": OBSERVED_SGRB_RATES["Ghirlanda+ 2016 (model a)"]["R_obs"],
-        "R_obs_lo": OBSERVED_SGRB_RATES["Ghirlanda+ 2016 (model a)"]["R_obs_lo"],
-        "R_obs_hi": OBSERVED_SGRB_RATES["Ghirlanda+ 2016 (model a)"]["R_obs_hi"],
-        "reference": "Ghirlanda+ 2016, A&A 594, A84",
-        "caveat": "No dedicated observed lbGRB+HMNS rate in the literature; "
-        "mapped to the lower-luminosity end of the observed sGRB "
-        "distribution (Ghirlanda+ 2016 GBM sample).",
-    },
-    "lbGRB + red KN (disk)": {
-        "R_obs": np.nan,
-        "R_obs_lo": np.nan,
-        "R_obs_hi": np.nan,
-        "reference": "No published observed rate",
-        "caveat": "No measured local rate for disk-driven long mergers; "
-        "observational identification is still emerging "
-        "(Rastinejad+ 2022, GRB 211211A class).",
-    },
-    "Faint lbGRB": {
-        "R_obs": np.nan,
-        "R_obs_lo": np.nan,
-        "R_obs_hi": np.nan,
-        "reference": "No published observed rate",
-        "caveat": "Faint lbGRBs (small disk, prompt collapse, q < q_thresh) "
-        "are below current GBM sensitivity for almost all "
-        "plausible viewing angles. Treat as upper limit < 1 "
-        "Gpc^-3 yr^-1.",
-    },
-}
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -2419,55 +1830,6 @@ LVK_GWTC5_LOCAL_RATES = {
 }
 
 
-# Previous-catalog (GWTC-4.0) intrinsic local merger-rate bands, kept as a
-# conservative fallback so the LVK comparison degrades gracefully if the
-# GWTC-5.0 population analysis (a 2026 preprint) shifts.  GWTC-4.0 added the NS
-# detections that GWTC-5.0 did not extend, so its NS-side 90 percent CRs are
-# looser than GWTC-5.0's; BNS and NSBH at z = 0 in Gpc^-3 yr^-1 (Abac+ 2025,
-# GWTC-4.0 Population Properties, arXiv:2508.18083).  Compare against
-# ``compute_merger_rate(...)[iz0]`` directly, as for the GWTC-5.0 bands.
-LVK_GWTC4_LOCAL_RATES = {
-    "BNS": {
-        "R_lo": 7.6,
-        "R_hi": 250.0,
-        "reference": "LVK 2025, GWTC-4.0 (arXiv:2508.18083)",
-        "note": "90% CR at z=0; looser than GWTC-5.0 on the NS side",
-    },
-    "NSBH": {
-        "R_lo": 9.1,
-        "R_hi": 84.0,
-        "reference": "LVK 2025, GWTC-4.0 (arXiv:2508.18083)",
-        "note": "90% CR at z=0; called NSBH (= BHNS in this project); looser "
-        "than the tightened GWTC-5.0 band",
-    },
-}
-
-
-# Per-model decomposition of the GWTC-5.0 local intrinsic merger rate density
-# (LVK 2026 Table 2 rows 1-2): the PixelPop weakly-modelled posterior and the
-# FullPop strongly-modelled posterior, each with a median and asymmetric 90
-# percent credible interval.  The "Joint" row of Table 2 (encoded above in
-# ``LVK_GWTC5_LOCAL_RATES``) is the union of these two intervals; showing them
-# individually exposes which side of the modelling-systematic split a model
-# rate is in tension with, rather than just the wider union.  BNS and NSBH are
-# quoted at z = 0, BBH at z = 0.2, all in Gpc^-3 yr^-1.
-LVK_GWTC5_PER_MODEL_RATES = {
-    "BNS": {
-        "PixelPop": {"R_med": 23.4, "R_lo_err": 18.2, "R_hi_err": 54.7},
-        "FullPop": {"R_med": 59.3, "R_lo_err": 43.9, "R_hi_err": 95.4},
-    },
-    "NSBH": {
-        "PixelPop": {"R_med": 15.9, "R_lo_err": 8.9, "R_hi_err": 16.9},
-        "FullPop": {"R_med": 14.2, "R_lo_err": 7.5, "R_hi_err": 12.0},
-    },
-    "BBH": {
-        "PixelPop": {"R_med": 37.5, "R_lo_err": 9.1, "R_hi_err": 11.9},
-        "FullPop": {"R_med": 36.0, "R_lo_err": 8.5, "R_hi_err": 11.1},
-    },
-    "reference": "LVK 2026, GWTC-5.0 (arXiv:2605.27226), Table 2 rows 1-2",
-}
-
-
 # Inferred minimum BH mass in NSBH systems.  GWTC-5.0 added no new NS-bearing
 # candidates and defers its NS-population analysis to GWTC-4 (Abac+ 2025
 # Section 4.3) and to Abac+ 2024 (arXiv:2404.04248, GW230529 follow-up using
@@ -2485,109 +1847,14 @@ LVK_GWTC5_NSBH_MIN_BH_MASS = {
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-# Observed sGRB rate vs redshift: Wanderman & Piran (2015)
-# ═══════════════════════════════════════════════════════════════════════════
-def wanderman_piran_2015_Rz(
-    z,
-    R0=45.0,
-    z_peak=0.9,
-    sigma_lo=0.39,
-    sigma_hi=0.26,
-    rho_0=4.1,
-    rho_0_minus=1.4,
-    rho_0_plus=1.8,
-    sfr2_sigma_broadening=1.5,
-):
-    """Observed sGRB comoving rate density vs redshift from
-    Wanderman & Piran (2015), MNRAS 448, 3026.
-
-    Implements Eq. (9), the piecewise-exponential fit to the SFR1
-    log-normal-delay maximum-likelihood R(z):
-
-        R(z) = R0 * exp(+(z - z_peak) / sigma_lo)   for z <= z_peak
-        R(z) = R0 * exp(-(z - z_peak) / sigma_hi)   for z >  z_peak
-
-    with the paper's coefficients R0 = 45 Gpc^-3 yr^-1, z_peak = 0.9,
-    sigma_lo = 0.39, sigma_hi = 0.26.  Evaluated at z = 0 this returns
-    R(0) = 45 * exp(-0.9/0.39) ~ 4.47 Gpc^-3 yr^-1, which sits inside
-    the paper's Eq. (10) canonical local rate
-
-        rho_0 = 4.1 (+1.8 / -1.4) +/- 0.5 Gpc^-3 yr^-1
-
-    (internal 1sigma +/- SFR1<->SFR2 systematic; at L_min = 5e49 erg/s).
-
-    Output is the comoving rate density of *detectable* (beaming- and
-    luminosity-function-folded) sGRBs, not the intrinsic merger rate,
-    so it is the direct target for ``beamed_rate(...)`` model curves.
-
-    Returns two paper-anchored uncertainty bands separately, so a plot
-    can render them distinctly and the reader can tell rate-anchor
-    from shape systematics apart:
-
-      R_rate_lo, R_rate_hi:
-        Rate normalization 1sigma from WP15 Eq. (10) *internal* only
-        (rho_0 = 4.1 +1.8/-1.4).  Same shape as R_best, scaled by
-        (rho_0 +/- delta_rho_0) / rho_0.  Does NOT fold in SFR1<->SFR2:
-        the paper's abstract quote rho_0 = 4.1 +2.3/-1.9 adds the
-        SFR-model spread linearly, which would double-count with the
-        SFR-shape band below.  L_min is fixed at 5e49 erg/s (Eq. 10);
-        allowing L_min to vary would move the anchor by ~1 dex
-        (Table 4), which is a separate systematic no plotted band
-        should cover.
-
-      R_shape_sfr2:
-        SFR-shape systematic.  The fiducial shape (sigma_lo, sigma_hi)
-        is the SFR1 log-normal-delay peak (FWHM Delta_z ~ 0.4, WP15
-        Sec. 5).  SFR2 (Planck 2013 halo model) broadens the peak to
-        FWHM ~ 0.6; the ratio 0.6/0.4 = 1.5 sets the default
-        ``sfr2_sigma_broadening``.  Both slopes are broadened by the
-        same factor.  R0 is held at 45 so the SFR2 systematic isolates
-        the shape change, not the normalization change.  This is a
-        one-sided band: WP15 report no fit narrower than SFR1.
-
-    R_best keeps the exact WP15 Eq. (9) form (R0 = 45, fiducial shape).
-
-    Not folded into any plotted band, but relevant to citations:
-      - t_d = 2.9 +/- 0.4 Gyr (SFR1) and 3.9 +0.4/-0.5 Gyr (SFR2) from
-        WP15 Table 2 shift z_peak by ~+/-0.1 to 0.15; z_peak is left
-        fixed here because Eq. 9 does not resolve t_d separately.
-      - The z > 1.2 sample truncation (WP15 Sec. 4) can only broaden
-        the peak, not sharpen it; captured qualitatively by the
-        SFR2-broadened band.
-
-    Returns dict with 'R_best', 'R_rate_lo', 'R_rate_hi',
-    'R_shape_sfr2' arrays (same shape as z).
-    """
-    z = np.asarray(z, dtype=float)
-    dz = z - z_peak
-
-    def _shape(sl, sh):
-        return np.where(dz <= 0.0, np.exp(+dz / sl), np.exp(-dz / sh))
-
-    shape_fid = _shape(sigma_lo, sigma_hi)
-    shape_sfr2 = _shape(sigma_lo * sfr2_sigma_broadening, sigma_hi * sfr2_sigma_broadening)
-
-    R_best = R0 * shape_fid
-    R_rate_lo = R_best * (rho_0 - rho_0_minus) / rho_0
-    R_rate_hi = R_best * (rho_0 + rho_0_plus) / rho_0
-
-    return {
-        "R_best": R_best,
-        "R_rate_lo": R_rate_lo,
-        "R_rate_hi": R_rate_hi,
-        "R_shape_sfr2": R0 * shape_sfr2,
-    }
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-# Modern short-GRB rate literature (replaces WP15 as the Section 6c overlay).
+# Short-GRB rate literature (the Section 6c overlays).
 #
 # Three papers, three roles:
 #   - Pracchia and Salafia (2026), A&A 710, A267, arXiv:2601.03861: intrinsic rho_dot(z)
 #     as a numerical convolution of Madau and Fragos (2017) SFR with a DTD
 #     kernel; four Table 2 posteriors (ELF/QUSJ x power-law/log-normal DTD).
-#     Their preferred short delays (⟨tau_d⟩ = 77-116 Myr) invert the WP15
-#     ~Gyr scale.  Provided here as a computable curve.
+#     Their preferred short delays (<tau_d> = 77 to 116 Myr) invert the
+#     Wanderman and Piran (2015) ~Gyr scale.  Provided as a computable curve.
 #   - Du et al. (2025), ApJL 987, L13: observer-frame Swift/BAT R_SGRB(z)
 #     fit (their Eq. 16 power-law + Gaussian in 1+z), but the numerical
 #     coefficients A1, A2, B, C, D are only rendered as curves in Figure 4
@@ -2808,23 +2075,7 @@ DU25_LOCAL_RATES_SWIFT_BAT = {
     "PowerLaw_Yuksel": (0.97, 0.26),
     "Madau2014_undelayed": (0.73, 0.18),
 }
-DU25_LOCAL_RATES_FERMI_GBM = {
-    "Yuksel2008_undelayed": (4.35e-3, 0.74e-3),
-    "Gauss_Yuksel": (7.56e-3, 0.90e-3),
-    "Lognormal_Yuksel": (1.31e-2, 0.14e-2),
-    "PowerLaw_Yuksel": (1.43e-2, 0.19e-2),
-    "Madau2014_undelayed": (6.18e-3, 0.98e-3),
-}
-DU25_LOCAL_RATES_KONUS_WIND = {
-    "Yuksel2008_undelayed": (2.41e-2, 1.04e-2),
-    "Gauss_Yuksel": (2.30e-2, 0.94e-2),
-    "Lognormal_Yuksel": (2.45e-2, 0.88e-2),
-    "PowerLaw_Yuksel": (4.02e-2, 1.51e-2),
-    "Madau2014_undelayed": (2.92e-2, 0.78e-2),
-}
 DU25_L_MIN_SWIFT_BAT_ERG_S = 2.57e48
-DU25_L_MIN_FERMI_GBM_ERG_S = 1.97e50
-DU25_L_MIN_KONUS_WIND_ERG_S = 2.91e50
 DU25_THETA_J_DEG = 9.8
 
 # Chong-Yu Gao (2025), MNRAS 542, 1841, Table 2 Gaussian-DTD row (their
@@ -2855,60 +2106,9 @@ def madau_fragos_2017_sfr(z, params=MADAU_FRAGOS_2017_SFR):
     return x**a / (1.0 + (x / (1.0 + zp)) ** b)
 
 
-def _hubble_time_Gyr(H0):
-    """Hubble time 1/H0 in Gyr for arbitrary H0 in km/s/Mpc.
-
-    1 km/s/Mpc = 1.0227e-3 / Gyr, so tH_Gyr = 1 / (H0 * 1.0227e-3).
-    """
-    return 1.0 / (H0 * 1.0227121650e-3)
-
-
-# Cosmology presets available to callers who want to reproduce a paper's
-# convention exactly.  Planck 2015 is the project pin and the default for
-# every cosmology-integration path.
-COSMO_PLANCK15 = {"H0": H0_PLANCK15, "Omega_m": OMEGA_M_PLANCK15, "Omega_L": OMEGA_L_PLANCK15}
-COSMO_PLANCK14 = {"H0": 67.30, "Omega_m": 0.315, "Omega_L": 0.685}  # Planck 2014, A&A 571, A16
-COSMO_MADAU14 = {
-    "H0": 70.00,
-    "Omega_m": 0.3,
-    "Omega_L": 0.7,
-}  # Madau & Dickinson (2014) "cosmic concordance"
-
-
-def _lookback_time_Gyr(z, cosmology=None, n_sub=2000):
-    """Look-back time in Gyr for flat LCDM, arbitrary cosmology.
-
-    t_LB(z) = (1/H0) integral_0^z dz' / [(1+z') E(z')]
-    with E(z) = sqrt(Omega_m (1+z)^3 + Omega_L).  Default cosmology is
-    the module Planck 2015 pin (matches COMPAS FastCosmicIntegration).
-    Pass a dict with keys 'H0' (km/s/Mpc), 'Omega_m', 'Omega_L' to
-    override, or one of the COSMO_PLANCK14 / COSMO_MADAU14 presets.
-    """
-    if cosmology is None:
-        cosmology = COSMO_PLANCK15
-    H0 = cosmology["H0"]
-    Om = cosmology["Omega_m"]
-    OL = cosmology["Omega_L"]
-    z = np.atleast_1d(np.asarray(z, dtype=float))
-    zmax = float(z.max())
-    if zmax <= 0.0:
-        return np.zeros_like(z)
-    z_fine = np.linspace(0.0, zmax, n_sub)
-    E = np.sqrt(Om * (1.0 + z_fine) ** 3 + OL)
-    integrand = 1.0 / ((1.0 + z_fine) * E)
-    t_of_z_fine = _hubble_time_Gyr(H0) * np.concatenate(
-        [[0.0], np.cumsum(0.5 * (integrand[1:] + integrand[:-1]) * np.diff(z_fine))]
-    )
-    return np.interp(z, z_fine, t_of_z_fine)
-
-
-# Backwards-compatible aliases (Planck 2015 defaults).
-def _hubble_time_Gyr_planck15():
-    """Hubble time in Gyr on the module Planck 2015 pin."""
-    return _hubble_time_Gyr(H0_PLANCK15)
-
-
-_lookback_time_Gyr_planck15 = _lookback_time_Gyr
+def _lookback_time_Gyr(z):
+    """Look-back time [Gyr] in the project cosmology."""
+    return COSMOLOGY.lookback_time(np.asarray(z, dtype=float)).to_value("Gyr")
 
 
 def _dtd_pracchia_salafia_2026(tau_Gyr, row_params):
@@ -2942,7 +2142,6 @@ def _dtd_pracchia_salafia_2026(tau_Gyr, row_params):
 def pracchia_salafia_2026_Rz(
     z,
     row="ELF_powerlaw",
-    cosmology=None,
     integration_z_max=15.0,
     n_zprime=4000,
     n_tau=400,
@@ -2973,15 +2172,11 @@ def pracchia_salafia_2026_Rz(
     QUSJ (structured-jet inclination is folded into the luminosity function
     rather than a single opening angle).
 
-    ``cosmology`` is optional; default is the module Planck 2015 pin
-    (``COSMO_PLANCK15``), matching the rest of the project.  Pracchia and
-    Salafia do not explicitly quote a cosmology and inherit it from Madau
-    and Fragos (2017), who use the Madau and Dickinson (2014) "concordance"
-    (``COSMO_MADAU14``: H0=70, Om=0.3).  The R(z=0) normalisation cancels
-    the H0 dependence, and the short DTDs (< 120 Myr mean) make the drift
-    from Planck 2015 to Madau 2014 numerically < 0.15 percent across
-    z <= 3 with the peak invariant at z = 2.007 (verified by direct
-    computation; see the anchor tests).
+    Look-back times use the project cosmology.  Pracchia and Salafia quote
+    none and inherit Madau and Fragos (2017), who use H0 = 70, Omega_m = 0.3.
+    The R(z = 0) normalisation cancels the H0 dependence, and with mean delays
+    under 120 Myr the choice moves the curve by less than 0.15 percent across
+    z <= 3.
 
     Returns a dict with:
       - ``R_best``: central curve at log10_R0 (intrinsic Gpc^-3 yr^-1).
@@ -2996,7 +2191,7 @@ def pracchia_salafia_2026_Rz(
     # Precompute look-back time on a dense z' grid; interpolate for the
     # tau -> z' inversion inside the convolution.
     z_p_grid = np.linspace(0.0, integration_z_max, n_zprime)
-    t_LB_grid = _lookback_time_Gyr(z_p_grid, cosmology=cosmology)
+    t_LB_grid = _lookback_time_Gyr(z_p_grid)
 
     # DTD support: log-spaced tau grid from the DTD's characteristic
     # short-time cutoff to ~ age of universe.

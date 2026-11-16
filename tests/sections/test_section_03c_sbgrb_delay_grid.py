@@ -52,6 +52,7 @@ def test_section_3c_cell_fits_from_the_dpdt_maximum():
     assert "mathrm{Gyr}^{-1}" in src.replace("\\", ""), "ordinate is dp/dt in Gyr^-1"
     assert "SGRB_DTD_POWERLAW_LITERATURE" in src, "literature comes from grb_rates"
     assert "cosmic_sf_mass_fraction_per_grid_point" in src
+    assert "peak to 14.1 Gyr" in src, "the index panel names its window"
 
 
 @pytest.mark.unit
@@ -118,23 +119,25 @@ def test_section_3c_fitted_indices_match_caption():
     assert all(np.isfinite(a) for _, a in r.values()), "every model is fitted"
     a = {s: x[1] for s, x in r.items() if s not in NOT_SUMMARISED}
     assert len(a) == 19
-    assert r["A"][0] == pytest.approx(42.6, abs=0.1)
-    assert a["A"] == pytest.approx(-1.3215, abs=0.002)
+    assert r["A"][0] == pytest.approx(42.3, abs=0.1)
+    assert a["A"] == pytest.approx(-1.311, abs=0.002)
     peaks = np.array([r[s][0] for s in a])
     assert peaks.min() == pytest.approx(22.2, abs=0.1)  # paper-II J
-    assert peaks.max() == pytest.approx(49.6, abs=0.1)  # D
+    assert peaks.max() == pytest.approx(49.0, abs=0.1)  # D
     v = np.array(list(a.values()))
     # paper-II F is the one index past t^-2: its dp/dt falls four decades
     # within 0.15 Gyr of its peak.
     assert [k for k, x in a.items() if x < -2.0] == ["EH"]
-    assert a["EH"] == pytest.approx(-7.35, abs=0.01)
+    assert a["EH"] == pytest.approx(-7.545, abs=0.01)
     no_f = {k: x for k, x in a.items() if k != "EH"}
-    assert min(no_f, key=no_f.get) == "B" and no_f["B"] == pytest.approx(-1.40, abs=0.005)
+    assert min(no_f, key=no_f.get) == "G" and no_f["G"] == pytest.approx(
+        -1.407, abs=0.005
+    )  # paper-II I
     assert max(no_f, key=no_f.get) == "alpha10" and no_f["alpha10"] == pytest.approx(
         -0.72, abs=0.005
     )
     assert sorted(k for k, x in a.items() if x > -1.0) == ["F", "alpha10"]  # paper-II H, J
-    assert np.median(v) == pytest.approx(-1.33, abs=0.005)
+    assert np.median(v) == pytest.approx(-1.311, abs=0.005)
 
 
 def _alpha_scipy(t, w, t_lo, t_hi=T_FIT_HI_MYR):
@@ -165,9 +168,9 @@ def test_section_3c_indices_reproduced_by_an_independent_likelihood():
     from grb_physics import M_TOV, cold_stable_ns_mask
 
     expected = {
-        "A": (42.6, 0.895, -1.322),
+        "A": (42.3, 0.878, -1.311),
         "B": (39.3, 0.858, -1.405),
-        "F": (46.3, 0.944, -0.903),
+        "F": (45.9, 0.948, -0.849),
         "alpha10": (22.2, 0.990, -0.722),
     }
     for s, (pk, wf, alpha) in expected.items():
@@ -195,8 +198,8 @@ def test_section_3c_model_a_tail_curves():
     t_pk, a = _fit(t, w)
     first = powerlaw_index_mle(t, w, t_pk, 100.0)[0]
     tail = powerlaw_index_mle(t, w, 100.0, T_FIT_HI_MYR)[0]
-    assert first == pytest.approx(-1.95, abs=0.01)
-    assert tail == pytest.approx(-1.24, abs=0.01)
+    assert first == pytest.approx(-2.41, abs=0.01)
+    assert tail == pytest.approx(-1.163, abs=0.01)
     assert first < a < tail
 
 
@@ -206,8 +209,8 @@ def test_section_3c_model_a_tail_curves():
 def test_section_3c_every_model_shallower_than_ps26_and_zevin():
     """The caption's comparison: every summarised index apart from F's, under
     either metallicity weighting, is shallower than the PS26 90 percent
-    intervals and the Zevin range, and Model A's cosmic-Z index is -1.16 on
-    the TNG100-1 table (-1.14 and -1.16 on TNG50-1 and TNG300-1)."""
+    intervals and the Zevin range, and Model A's cosmic-Z index is -1.13 on
+    the TNG100-1 table (-1.12 and -1.13 on TNG50-1 and TNG300-1)."""
     from grb_io import METALLICITY_GRID
     from grb_rates import (
         SGRB_DTD_POWERLAW_LITERATURE as lit,
@@ -234,13 +237,13 @@ def test_section_3c_every_model_shallower_than_ps26_and_zevin():
         t_pk, c = _fit(t, w * F[np.searchsorted(grid, Z)] * grid.size)
         cosmic_a.append(c)
         if s == "A":
-            assert t_pk == pytest.approx(44.7, abs=0.1)
-            assert c == pytest.approx(-1.156, abs=0.002)
+            assert t_pk == pytest.approx(42.9, abs=0.1)
+            assert c == pytest.approx(-1.130, abs=0.002)
             k = np.searchsorted(grid, Z)
             a50 = _fit(t, w * F_box["TNG50-1"][k] * grid.size)[1]
             a300 = _fit(t, w * F_box["TNG300-1"][k] * grid.size)[1]
-            assert a50 == pytest.approx(-1.138, abs=0.002)
-            assert a300 == pytest.approx(-1.163, abs=0.002)
+            assert a50 == pytest.approx(-1.117, abs=0.002)
+            assert a300 == pytest.approx(-1.134, abs=0.002)
         if s == "EH":  # paper-II F, steeper than everything (caption)
             assert c < steepest_allowed
             continue
@@ -248,7 +251,7 @@ def test_section_3c_every_model_shallower_than_ps26_and_zevin():
         grid_a.append(c)
     v = np.array(grid_a)
     assert np.all(v > steepest_allowed), (v.min(), steepest_allowed)
-    assert np.median(cosmic_a) == pytest.approx(-1.16, abs=0.005)
+    assert np.median(cosmic_a) == pytest.approx(-1.130, abs=0.005)
 
 
 def _load_Z(s):
@@ -298,8 +301,8 @@ def test_section_3c_ps26_framework_returns_model_tail_index_for_model_a():
         T,
         sfr=mf_sfr,
     )
-    assert mf["alpha_tau"] == pytest.approx(1.25)
-    assert mf["tau_min_Gyr"] == pytest.approx(0.023, abs=0.003)
+    assert mf["alpha_tau"] == pytest.approx(1.15)
+    assert mf["tau_min_Gyr"] == pytest.approx(0.010, abs=0.003)
     assert lv["alpha_tau"] == pytest.approx(1.00)
     assert lv["at_tau_min_floor"]
-    assert np.average(t, weights=w) / 1e3 == pytest.approx(1.19, abs=0.01)
+    assert np.average(t, weights=w) / 1e3 == pytest.approx(1.286, abs=0.01)

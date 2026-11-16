@@ -24,6 +24,10 @@ dependencies:
   - h5py>=3.7
   - pandas>=2.0
   - astropy>=5.0
+  # Hernquist and NFW host potentials in grb_offsets (Bovy 2015).
+  - galpy>=1.10
+  # Paul Tol colour-blind-safe colour schemes; the whole project palette.
+  - tol-colors>=2.2
   - jupyterlab>=4.0
   - ipykernel>=6.20
   - ipython>=8.10

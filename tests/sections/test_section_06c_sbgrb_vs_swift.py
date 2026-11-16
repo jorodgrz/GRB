@@ -92,58 +92,6 @@ def test_panel_b_omits_model_e_and_keeps_the_pracchia_curve_unsmoothed():
     assert "smooth_rate_curve(_R_A_beam_fid_6c, edge='linear')" in src
 
 
-# ---------------------------------------------------------------------------
-# Plotted values recomputed from the published constants
-# ---------------------------------------------------------------------------
-@pytest.mark.unit
-def test_bright_points_recompute_from_fong22_redshifts():
-    """69 measured-z classical bursts, 4 equal-count bins, 17.1 yr, 1.40 sr."""
-    from astropy.cosmology import FlatLambdaCDM
-    from scipy.integrate import quad
-
-    from grb_offsets import (
-        FONG22_SGRB_ASSUMED_Z1,
-        FONG22_SGRB_NAMES,
-        FONG22_SGRB_REDSHIFTS,
-        SGRB_RECLASSIFIED_AS_LGRB_KN,
-    )
-    from grb_physics import H0_PLANCK15, OMEGA_M_PLANCK15
-    from grb_rates import F_SKY_BAT, T_SWIFT_BRIGHT_YR
-
-    keep = [
-        z
-        for n, z in zip(FONG22_SGRB_NAMES, FONG22_SGRB_REDSHIFTS)
-        if n not in FONG22_SGRB_ASSUMED_Z1 and n not in SGRB_RECLASSIFIED_AS_LGRB_KN
-    ]
-    z = np.sort(np.asarray(keep))
-    assert z.size == 69
-
-    cosmo = FlatLambdaCDM(H0=H0_PLANCK15, Om0=OMEGA_M_PLANCK15)
-
-    def dv_over_1pz(x):
-        return 4 * np.pi * cosmo.differential_comoving_volume(x).value / 1e9 / (1 + x)
-
-    parts = np.array_split(z, 4)
-    edges = [z[0]] + [0.5 * (parts[i][-1] + parts[i + 1][0]) for i in range(3)] + [z[-1]]
-    rates = [
-        len(p) / (quad(dv_over_1pz, lo, hi)[0] * T_SWIFT_BRIGHT_YR * F_SKY_BAT)
-        for p, lo, hi in zip(parts, edges[:-1], edges[1:])
-    ]
-    np.testing.assert_allclose(rates, [0.5400, 0.3962, 0.1409, 0.0321], rtol=2e-3)
-
-
-@pytest.mark.unit
-def test_du25_marker_values():
-    from grb_physics import H0_PLANCK15
-    from grb_rates import DU25_LOCAL_RATES_SWIFT_BAT
-
-    vals = np.array([v[0] for v in DU25_LOCAL_RATES_SWIFT_BAT.values()])
-    errs = np.array([v[1] for v in DU25_LOCAL_RATES_SWIFT_BAT.values()])
-    scale = (H0_PLANCK15 / 70.0) ** 3
-    got = np.array([np.median(vals), (vals - errs).min(), (vals + errs).max()]) * scale
-    np.testing.assert_allclose(got, [0.5437, 0.3625, 1.1146], rtol=1e-3)
-
-
 @pytest.mark.unit
 def test_pracchia_salafia_values_at_z0_in_both_panels():
     from grb_rates import CLASS_THETA_J, pracchia_salafia_2026_Rz
@@ -200,3 +148,54 @@ def test_panel_b_model_e_is_the_outlier_it_is_omitted_for():
     others = np.delete(r_sb, i_e)
     assert r_sb[i_e] == pytest.approx(0.072, abs=5e-4)
     assert others.min() / r_sb[i_e] > 100
+
+
+# ---------------------------------------------------------------------------
+# Plotted values recomputed from the published constants
+# ---------------------------------------------------------------------------
+@pytest.mark.unit
+def test_bright_points_recompute_from_fong22_redshifts():
+    """69 measured-z classical bursts, 4 equal-count bins, 17.1 yr, 1.40 sr."""
+    from scipy.integrate import quad
+
+    from grb_offsets import (
+        FONG22_SGRB_ASSUMED_Z1,
+        FONG22_SGRB_NAMES,
+        FONG22_SGRB_REDSHIFTS,
+        SGRB_RECLASSIFIED_AS_LGRB_KN,
+    )
+    from grb_physics import COSMOLOGY
+    from grb_rates import F_SKY_BAT, T_SWIFT_BRIGHT_YR
+
+    keep = [
+        z
+        for n, z in zip(FONG22_SGRB_NAMES, FONG22_SGRB_REDSHIFTS)
+        if n not in FONG22_SGRB_ASSUMED_Z1 and n not in SGRB_RECLASSIFIED_AS_LGRB_KN
+    ]
+    z = np.sort(np.asarray(keep))
+    assert z.size == 69
+
+    cosmo = COSMOLOGY
+
+    def dv_over_1pz(x):
+        return 4 * np.pi * cosmo.differential_comoving_volume(x).value / 1e9 / (1 + x)
+
+    parts = np.array_split(z, 4)
+    edges = [z[0]] + [0.5 * (parts[i][-1] + parts[i + 1][0]) for i in range(3)] + [z[-1]]
+    rates = [
+        len(p) / (quad(dv_over_1pz, lo, hi)[0] * T_SWIFT_BRIGHT_YR * F_SKY_BAT)
+        for p, lo, hi in zip(parts, edges[:-1], edges[1:])
+    ]
+    np.testing.assert_allclose(rates, [0.5400, 0.3962, 0.1409, 0.0321], rtol=2e-3)
+
+
+@pytest.mark.unit
+def test_du25_marker_values():
+    from grb_physics import COSMOLOGY
+    from grb_rates import DU25_LOCAL_RATES_SWIFT_BAT
+
+    vals = np.array([v[0] for v in DU25_LOCAL_RATES_SWIFT_BAT.values()])
+    errs = np.array([v[1] for v in DU25_LOCAL_RATES_SWIFT_BAT.values()])
+    scale = (COSMOLOGY.H0.value / 70.0) ** 3
+    got = np.array([np.median(vals), (vals - errs).min(), (vals + errs).max()]) * scale
+    np.testing.assert_allclose(got, [0.5437, 0.3625, 1.1146], rtol=1e-3)

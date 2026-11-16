@@ -29,10 +29,8 @@ from grb_classify import (
     bns_boundary_lines,
     channel_class_crosstab,
     classify_bhns,
-    classify_bhns_spins,
     classify_bns_2024,
     classify_formation_channels,
-    classify_grid,
 )
 from grb_physics import (
     HMNS_FACTOR_DEFAULT,
@@ -229,6 +227,34 @@ def test_bns_boundary_lines_m_tot_and_hmns_empty_when_m2_above_threshold():
     assert bdy["q"][0].size == m2.size
 
 
+def test_bns_boundary_lines_q_stops_where_it_stops_separating_classes():
+    """The q line is drawn only under prompt collapse.
+
+    Below ``M_thresh`` both sides of ``q = q_thresh`` are the same HMNS class,
+    so the classifier must not change across the part of the line that was
+    removed, and must change across the part that remains.
+    """
+    m2 = np.linspace(1.25, 2.2, 500)
+    m2_q, m1_q = bns_boundary_lines(m2)["q"]
+    assert m1_q.size > 0
+    assert (m1_q + m2_q >= M_THRESH).all()
+    assert m2_q.min() == pytest.approx(M_THRESH / (1.0 + Q_THRESH_BNS), abs=0.01)
+
+    def _class_across(m2_at):
+        below = classify_bns_2024(np.array([Q_THRESH_BNS * m2_at - 0.002]), np.array([m2_at]))
+        above = classify_bns_2024(np.array([Q_THRESH_BNS * m2_at + 0.002]), np.array([m2_at]))
+        return (
+            [k for k, v in below.items() if v[0]],
+            [k for k, v in above.items() if v[0]],
+        )
+
+    removed_below, removed_above = _class_across(1.255)
+    assert removed_below == removed_above == ["lbGRB + red KN (HMNS)"]
+    kept_below, kept_above = _class_across(1.40)
+    assert kept_below == ["Faint lbGRB"]
+    assert kept_above == ["lbGRB + red KN (disk)"]
+
+
 def test_bns_boundary_lines_k_thresh_override():
     """``k_thresh`` with ``m_tov`` shifts the ``M_tot`` curve to ``k_thresh * m_tov``."""
     m2 = np.linspace(0.5, 1.5, 50)
@@ -349,115 +375,6 @@ def test_classify_bhns_foucart_kw_clip_Q_forwarding():
     assert no_clip["M_disk"][1] > 0.0
     assert with_clip["M_disk"][1] == 0.0
     assert bool(with_clip["No GRB"][1])
-
-
-# ---------------------------------------------------------------------------
-# classify_bhns_spins: dict-of-results
-# ---------------------------------------------------------------------------
-def test_classify_bhns_spins_returns_one_entry_per_spin():
-    """``classify_bhns_spins`` keys match the requested ``spins`` tuple."""
-    spins = (0.0, 0.3, 0.5, 0.7, 0.9)
-    M_BH = np.array([6.0])
-    M_NS = np.array([1.35])
-    out = classify_bhns_spins(M_BH, M_NS, spins=spins, R_NS_km=12.0)
-    assert set(out.keys()) == set(spins)
-
-
-def test_classify_bhns_spins_shapes_match_input():
-    """Every per-spin output array shares the input shape."""
-    spins = (0.0, 0.5, 0.9)
-    M_BH = np.linspace(3.0, 12.0, 6)
-    M_NS = np.full_like(M_BH, 1.35)
-    out = classify_bhns_spins(M_BH, M_NS, spins=spins, R_NS_km=12.0)
-    for a, res in out.items():
-        for key in ("No GRB", "Faint lbGRB (BHNS)", "lbGRB + red KN (BHNS disk)", "M_disk"):
-            assert res[key].shape == M_BH.shape, (a, key, res[key].shape)
-
-
-# ---------------------------------------------------------------------------
-# classify_grid: BBH region, ns_min exclusion, default ns_max warning,
-# R_1p4_km / a_bh effects
-# ---------------------------------------------------------------------------
-def test_classify_grid_bbh_region_labelled_zero():
-    """Cells with both components > ``ns_max`` are labelled 0 (BBH)."""
-    g_high = np.linspace(3.0, 8.0, 10)
-    m1g, m2g = np.meshgrid(g_high, g_high)
-    cls = classify_grid(m1g, m2g, ns_max=2.5, R_1p4_km=12.0)
-    assert (cls == 0).all(), f"{int((cls != 0).sum())} BBH cells were not 0"
-
-
-def test_classify_grid_excludes_m_light_below_ns_min_with_warning():
-    """``0 < m_light < ns_min`` cells stay at 0 and a warning fires."""
-    m1g = np.array([[6.0, 6.0]])  # BH
-    m2g = np.array([[0.5, 1.0]])  # both below ns_min=1.1
-    with warnings.catch_warnings(record=True) as w:
-        warnings.simplefilter("always")
-        cls = classify_grid(m1g, m2g, ns_max=2.5, ns_min=1.1, R_1p4_km=12.0)
-    msgs = [str(item.message) for item in w]
-    assert any("m_light <" in m for m in msgs), msgs
-    assert (cls == 0).all()
-
-
-def test_classify_grid_default_ns_max_emits_documented_warning():
-    """Omitting ``ns_max`` falls back to ``m_tov + 0.15`` with a warning.
-
-    The docstring promises this fallback and the warning text.  A
-    refactor that removes the fallback (e.g. raising instead) would
-    silently change every notebook that omits the kwarg.
-    """
-    g = np.linspace(1.0, 4.0, 8)
-    m1g, m2g = np.meshgrid(g, g)
-    with warnings.catch_warnings(record=True) as w:
-        warnings.simplefilter("always")
-        classify_grid(m1g, m2g, R_1p4_km=12.0)
-    msgs = [str(item.message) for item in w]
-    assert any("ns_max not specified" in m for m in msgs), msgs
-
-
-def test_classify_grid_R_1p4_override_shifts_bhns_partition():
-    """Stiffer EOS (larger ``R_1.4``) puts more BHNS cells in class 6.
-
-    Foucart 2018 disk mass scales with NS compactness via the
-    ``(1 - 2 C_NS)`` factor: a stiffer EOS gives a larger NS, lower
-    compactness, more tidal disruption, and a larger post-merger
-    disk.  Compare the EOS_MODELS['APR4'] anchor (R_1.4 = 11.1 km)
-    against EOS_MODELS['DD2'] (R_1.4 = 13.2 km) on the same grid.
-    """
-    M_BH_axis = np.linspace(3.0, 15.0, 40)
-    M_NS_axis = np.linspace(1.2, 2.2, 30)
-    BHg, NSg = np.meshgrid(M_BH_axis, M_NS_axis)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        cls_soft = classify_grid(BHg, NSg, ns_max=2.5, R_1p4_km=11.1, a_bh=0.5)
-        cls_stiff = classify_grid(BHg, NSg, ns_max=2.5, R_1p4_km=13.2, a_bh=0.5)
-    n6_soft = int((cls_soft == 6).sum())
-    n6_stiff = int((cls_stiff == 6).sum())
-    assert n6_stiff > n6_soft, (
-        f"Stiff EOS (R_1.4 = 13.2) put {n6_stiff} cells in class 6 vs "
-        f"{n6_soft} for soft EOS (R_1.4 = 11.1); expected the opposite "
-        f"compactness ordering."
-    )
-
-
-def test_classify_grid_a_bh_shifts_bhns_partition():
-    """Higher BH spin produces more massive-disk BHNS class 6 cells.
-
-    Foucart 2018: smaller ISCO at higher spin -> less material falls
-    in -> larger post-merger disk.
-    """
-    M_BH_axis = np.linspace(3.0, 15.0, 40)
-    M_NS_axis = np.linspace(1.2, 2.2, 30)
-    BHg, NSg = np.meshgrid(M_BH_axis, M_NS_axis)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        cls_low = classify_grid(BHg, NSg, ns_max=2.5, R_1p4_km=12.0, a_bh=0.0)
-        cls_hi = classify_grid(BHg, NSg, ns_max=2.5, R_1p4_km=12.0, a_bh=0.9)
-    n6_low = int((cls_low == 6).sum())
-    n6_hi = int((cls_hi == 6).sum())
-    assert n6_hi > n6_low, (
-        f"High-spin grid landed {n6_hi} cells in class 6 vs {n6_low} "
-        f"for a_bh = 0; Foucart 2018 monotonic spin dependence broken."
-    )
 
 
 # ---------------------------------------------------------------------------

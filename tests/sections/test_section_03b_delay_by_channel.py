@@ -26,7 +26,6 @@ from grb_classify import (
     classify_formation_channels,
 )
 from grb_io import load_bhns_with_channels, load_bns_with_channels
-from grb_plot_style import weighted_hist_pdf
 
 # Same bin grid as the Section 3 / 3b cells.
 _BINS_DELAY = np.logspace(np.log10(3.0), np.log10(14000), 30)
@@ -34,67 +33,6 @@ _BINS_DELAY = np.logspace(np.log10(3.0), np.log10(14000), 30)
 
 def _channels(d: dict) -> dict:
     return classify_formation_channels(**{k: d[k] for k in FORMATION_CHANNEL_INPUTS})
-
-
-def _assert_within_class_additivity(data, w, class_masks, channel_masks):
-    in_range = (data >= _BINS_DELAY[0]) & (data <= _BINS_DELAY[-1])
-    for cl_label, cl_mask in class_masks.items():
-        w_total = w[cl_mask & in_range].sum()
-        if w_total <= 0:
-            continue
-
-        # Mask partition: channel weights within the class sum to the class.
-        ch_weight_sum = sum(w[cl_mask & cm].sum() for cm in channel_masks.values())
-        np.testing.assert_allclose(
-            ch_weight_sum,
-            w[cl_mask].sum(),
-            rtol=1e-12,
-            atol=0,
-            err_msg=f"channel masks do not partition class {cl_label!r}",
-        )
-
-        # Per-channel PDFs (shared w_total) sum to the per-class PDF bin by bin.
-        channel_sum = np.zeros(len(_BINS_DELAY) - 1)
-        for cm in channel_masks.values():
-            h = weighted_hist_pdf(data, cl_mask & cm, w, _BINS_DELAY, w_total)
-            if h is not None:
-                channel_sum += h[1]
-        h_tot = weighted_hist_pdf(data, cl_mask, w, _BINS_DELAY, w_total)
-        assert h_tot is not None, f"class {cl_label!r} is empty"
-        np.testing.assert_allclose(
-            channel_sum,
-            h_tot[1],
-            rtol=1e-12,
-            atol=0,
-            err_msg=f"channel PDFs do not sum to per-class PDF for {cl_label!r}",
-        )
-
-
-@pytest.mark.requires_data
-def test_section_03b_bns_within_class_additivity(bns_a_path):
-    bns = load_bns_with_channels(bns_a_path, expected_model="A", expected_ns_max=2.5)
-    cls = classify_bns_2024(bns["m1"], bns["m2"])
-    class_masks = {
-        "sbGRB + blue KN": cls["sbGRB + blue KN"],
-        "lbGRB (HMNS)": cls["lbGRB + red KN (HMNS)"],
-        "lbGRB (disk)": cls["lbGRB + red KN (disk)"],
-        "Faint lbGRB": cls["Faint lbGRB"],
-    }
-    _assert_within_class_additivity(bns["delay_time"], bns["weights"], class_masks, _channels(bns))
-
-
-@pytest.mark.requires_data
-def test_section_03b_bhns_within_class_additivity(bhns_a_path):
-    bhns = load_bhns_with_channels(bhns_a_path, expected_model="A", expected_ns_max=2.5)
-    cbhns = classify_bhns(bhns["M_BH"], bhns["M_NS"], a_BH=0.5)
-    class_masks = {
-        "No GRB": cbhns["No GRB"],
-        "Faint lbGRB (BHNS)": cbhns["Faint lbGRB (BHNS)"],
-        "lbGRB + red KN (BHNS disk)": cbhns["lbGRB + red KN (BHNS disk)"],
-    }
-    _assert_within_class_additivity(
-        bhns["delay_time"], bhns["weights"], class_masks, _channels(bhns)
-    )
 
 
 @pytest.mark.requires_data
@@ -116,3 +54,73 @@ def test_section_03b_channel_iv_is_the_compas_double_core_flag(population, bns_a
     w = d["weights"]
     assert w[iv & ~flag].sum() == 0.0
     assert w[iv & flag].sum() / w[flag].sum() > 0.999
+
+
+_BNS_CLASSES = (
+    "sbGRB + blue KN",
+    "lbGRB + red KN (HMNS)",
+    "lbGRB + red KN (disk)",
+    "Faint lbGRB",
+)
+_BHNS_CLASSES = ("No GRB", "Faint lbGRB (BHNS)", "lbGRB + red KN (BHNS disk)")
+
+
+def _kde_additivity(data, w, class_masks, channel_masks):
+    from grb_plot_style import weighted_kde_per_dex
+
+    for cl_label, cl_mask in class_masks.items():
+        x, total = weighted_kde_per_dex(data[cl_mask], w[cl_mask], 3.0, 14100.0, 0.04)
+        channel_sum = np.zeros_like(total)
+        for cm in channel_masks.values():
+            s = cl_mask & cm
+            if s.any():
+                d = weighted_kde_per_dex(data[s], w[s], 3.0, 14100.0, 0.04)[1]
+                channel_sum += d * w[s].sum() / w[cl_mask].sum()
+        assert np.abs(channel_sum - total).max() < 1e-12 * total.max(), cl_label
+
+
+@pytest.mark.requires_data
+def test_section_03b_kde_channels_sum_to_the_class_total(bns_a_path, bhns_a_path):
+    from grb_io import filter_systems
+    from grb_physics import M_TOV, cold_stable_bhns_mask, cold_stable_ns_mask
+
+    bns = load_bns_with_channels(bns_a_path, expected_model="A", expected_ns_max=2.5)
+    bns = filter_systems(bns, cold_stable_ns_mask(bns["m1"], bns["m2"], m_tov=M_TOV))
+    cls = classify_bns_2024(bns["m1"], bns["m2"])
+    cls = {k: cls[k] for k in _BNS_CLASSES}
+    _kde_additivity(bns["delay_time"], bns["weights"], cls, _channels(bns))
+
+    bhns = load_bhns_with_channels(bhns_a_path, expected_model="A", expected_ns_max=2.5)
+    bhns = filter_systems(bhns, cold_stable_bhns_mask(bhns["M_BH"], bhns["M_NS"], m_tov=M_TOV))
+    cb = classify_bhns(bhns["M_BH"], bhns["M_NS"], a_BH=0.5)
+    cb = {k: cb[k] for k in _BHNS_CLASSES}
+    _kde_additivity(bhns["delay_time"], bhns["weights"], cb, _channels(bhns))
+
+
+@pytest.mark.requires_data
+def test_section_03b_sparse_channels_left_out_match_the_caption(bns_a_path, bhns_a_path):
+    """Ten curves fall under the ESS gate; the largest share is V of the HMNS lbGRB."""
+    from grb_io import filter_systems
+    from grb_physics import M_TOV, cold_stable_bhns_mask, cold_stable_ns_mask
+    from grb_rates import kish_effective_sample_size
+
+    bns = load_bns_with_channels(bns_a_path, expected_model="A", expected_ns_max=2.5)
+    bns = filter_systems(bns, cold_stable_ns_mask(bns["m1"], bns["m2"], m_tov=M_TOV))
+    bhns = load_bhns_with_channels(bhns_a_path, expected_model="A", expected_ns_max=2.5)
+    bhns = filter_systems(bhns, cold_stable_bhns_mask(bhns["M_BH"], bhns["M_NS"], m_tov=M_TOV))
+    out = {}
+    for d, cls, names in (
+        (bns, classify_bns_2024(bns["m1"], bns["m2"]), _BNS_CLASSES),
+        (bhns, classify_bhns(bhns["M_BH"], bhns["M_NS"], a_BH=0.5), _BHNS_CLASSES),
+    ):
+        w = d["weights"]
+        for cl in names:
+            cm = cls[cl]
+            for ch, chm in _channels(d).items():
+                s = cm & chm
+                if s.any() and kish_effective_sample_size(w[s]) < 100:
+                    out[(cl, ch)] = w[s].sum() / w[cm].sum()
+    assert len(out) == 10
+    top = max(out, key=out.get)
+    assert top[0] == "lbGRB + red KN (HMNS)" and top[1].startswith("V")
+    assert out[top] == pytest.approx(0.0407, abs=0.0002)

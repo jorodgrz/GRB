@@ -45,7 +45,7 @@ GRID_SCAN_KEYS = {
     "frac_bns", "frac_bhns", "fracerr_bns", "fracerr_bhns",
     "bootlo_bns", "boothi_bns", "bootlo_bhns", "boothi_bhns",
     "dropped_bns", "dropped_bhns", "chfrac_bns", "chfrac_bhns",
-    "crosstab_bns", "eos_frac_bns", "eos_frac_bns_kcons", "eos_names",
+    "crosstab_bns",
     "mbh_hist", "mtot_hist", "mbh_bins", "mtot_bins",
     "bns_class_keys", "bhns_class_keys", "norm", "ch_keys",
 }  # fmt: skip
@@ -116,13 +116,12 @@ def test_grid_scan_npz_schema_roundtrip(tmp_path):
 
     Builds an NPZ with the schema the 11.0b scan actually writes and asserts
     the keys and shapes are internally consistent (20 models, 4 BNS classes,
-    3 BHNS classes, 5 channels, 4 EOS).  This is the contract between the scan
+    3 BHNS classes, 5 channels).  This is the contract between the scan
     cell and the figure cells; a dropped or renamed array fails here rather
     than in the notebook.
     """
     n_models = 20
     n_bins = 45
-    n_eos = 4
     path = tmp_path / "grid_scan_results.npz"
     np.savez(
         path,
@@ -143,13 +142,10 @@ def test_grid_scan_npz_schema_roundtrip(tmp_path):
         chfrac_bns=np.zeros((n_models, len(CH_KEYS))),
         chfrac_bhns=np.zeros((n_models, len(CH_KEYS))),
         crosstab_bns=np.zeros((n_models, len(CH_KEYS), len(BNS_CLASS_KEYS))),
-        eos_frac_bns=np.zeros((n_models, n_eos, len(BNS_CLASS_KEYS))),
-        eos_frac_bns_kcons=np.zeros((n_models, n_eos, len(BNS_CLASS_KEYS))),
         mbh_hist=np.zeros((n_models, n_bins)),
         mtot_hist=np.zeros((n_models, n_bins)),
         mbh_bins=np.linspace(2.0, 25.0, n_bins + 1),
         mtot_bins=np.linspace(2.0, 6.0, n_bins + 1),
-        eos_names=np.array(["APR4", "SFHo", "LS220", "DD2"]),
         bns_class_keys=np.array(BNS_CLASS_KEYS),
         bhns_class_keys=np.array(BHNS_CLASS_KEYS),
         norm=np.array(f"M_SF_SIM|TNG100-1 S(Z,z) data|{LOADER_SELECTION}"),
@@ -160,10 +156,6 @@ def test_grid_scan_npz_schema_roundtrip(tmp_path):
     assert d["frac_bns"].shape == (n_models, 4)
     assert d["frac_bhns"].shape == (n_models, 3)
     assert d["crosstab_bns"].shape == (n_models, 5, 4)
-    # The EOS sweep is cached per class, not as a pre-summed HMNS fraction.
-    assert d["eos_frac_bns"].shape == (n_models, n_eos, 4)
-    assert d["eos_frac_bns_kcons"].shape == (n_models, n_eos, 4)
-    assert d["eos_names"].shape[0] == n_eos
     assert d["mbh_bins"].shape[0] == d["mbh_hist"].shape[1] + 1
     assert d["mtot_bins"].shape[0] == d["mtot_hist"].shape[1] + 1
 
@@ -184,8 +176,6 @@ def test_cached_grid_scan_on_disk_matches_the_schema():
     n = d["suffixes"].shape[0]
     assert d["frac_bns"].shape == (n, len(BNS_CLASS_KEYS))
     assert d["crosstab_bns"].shape == (n, len(CH_KEYS), len(BNS_CLASS_KEYS))
-    assert d["eos_frac_bns"].shape == (n, d["eos_names"].shape[0], len(BNS_CLASS_KEYS))
-    assert d["eos_frac_bns_kcons"].shape == d["eos_frac_bns"].shape
     # Section 11.1 and 11.0b reject a cache written under the retired per-model
     # w_000 normalisation or integrated over the Levina fit instead of the
     # TNG100-1 S(Z, z) table.

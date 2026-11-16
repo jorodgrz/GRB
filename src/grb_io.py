@@ -18,7 +18,6 @@ _DATA_DIR = os.path.join(os.path.dirname(__file__), "..", "data")
 
 DEFAULT_BNS_PATH = os.path.join(_DATA_DIR, "COMPASCompactOutput_BNS_A.h5")
 DEFAULT_BHNS_PATH = os.path.join(_DATA_DIR, "COMPASCompactOutput_BHNS_A.h5")
-DEFAULT_BNS_K_PATH = os.path.join(_DATA_DIR, "COMPASCompactOutput_BNS_K.h5")
 
 # IllustrisTNG star formation binned by gas metallicity, the S(Z, z) tables
 # Levina+ 2026 (arXiv:2601.20202) fit; distributed with their Fit_SFRD_TNG
@@ -57,9 +56,8 @@ def _validate_hdf5_metadata(path, expected_kind=None, expected_model=None, expec
     (actual_model, actual_ns_max) : tuple
         The values read from the HDF5 root attributes, or ``(None, None)``
         if the file carries no metadata.  Loaders attach these to their
-        output dict so downstream code (``classify_grid(ns_max=...)``)
-        does not need to re-open the HDF5 or maintain a per-letter literal
-        table.
+        output dict so downstream code does not need to re-open the HDF5 or
+        maintain a per-letter literal table.
     """
     with h5.File(path, "r") as f:
         attrs = dict(f.attrs)
@@ -274,8 +272,8 @@ def read_expected_local_rate(path):
 
     Returns the sum of the ``weights_intrinsic/w_000`` column, which
     represents the fiducial-model merger rate density at z = 0 in
-    Gpc^-3 yr^-1.  This value is used to calibrate the per-population
-    ``MEAN_MASS_EVOLVED`` normalization constant.
+    Gpc^-3 yr^-1.  ``grb_rates.calibrate_mean_mass_evolved`` audits the
+    star-forming mass against it.
     """
     with h5.File(path, "r") as f:
         return float(f["weights_intrinsic"]["w_000"][...].sum())
@@ -301,7 +299,7 @@ def load_tng_sfrd(box="TNG100-1", path=None):
     (n_z, n_Z_bins), the star formation per metallicity bin in
     Msun/yr/Gpc^3 (an amount per bin, not a density per d ln Z).
     """
-    from grb_physics import H0_PLANCK15
+    from grb_physics import COSMOLOGY
 
     if box not in TNG_BOX_SIZE_MPC_H:
         raise ValueError(f"box must be one of {sorted(TNG_BOX_SIZE_MPC_H)}, got {box!r}")
@@ -313,7 +311,7 @@ def load_tng_sfrd(box="TNG100-1", path=None):
     if sfr_box.shape != (z.size, Z_edges.size - 1):
         raise ValueError(f"{path}: Sfr shape {sfr_box.shape} does not match the bin axes")
     order = np.argsort(z)
-    volume_Gpc3 = (TNG_BOX_SIZE_MPC_H[box] / (H0_PLANCK15 / 100.0) / 1e3) ** 3
+    volume_Gpc3 = (TNG_BOX_SIZE_MPC_H[box] / COSMOLOGY.h / 1e3) ** 3
     return {
         "z": z[order],
         "Z_edges": Z_edges,
@@ -370,8 +368,6 @@ def load_bns(
                              if the file carries no embedded metadata)
         'ns_max'           : maximum NS gravitational mass for this run
                              (Models J / A / K = 2.0 / 2.5 / 3.0 Msun).
-                             Pass directly into ``classify_grid(ns_max=...)``
-                             rather than maintaining a per-letter literal.
     """
     if path is None:
         path = DEFAULT_BNS_PATH
@@ -800,11 +796,13 @@ METALLICITY_GRID = np.array(
 # Component-mass anchors under the *low-spin* (|chi| < 0.05) prior, for
 # figure annotations and quick sanity checks against classification
 # thresholds; use the full posteriors (GWOSC) for any quantitative
-# population work.  Each entry carries a central (M1, M2) point and the
-# 90% credible interval on each marginal (``M[12]_lo`` / ``M[12]_hi``),
-# which Section 1 draws as error bars.  The marginals are projections of
-# a thin banana along Mc = const, so the cross drawn from them covers far
-# more of the (M2, M1) plane than the joint posterior does.
+# population work.  Each entry carries a central (M1, M2) point and a 90%
+# range on each marginal (``M[12]_lo`` / ``M[12]_hi``).  These ranges are
+# one-sided, 0 to 90 percent for m1 and 10 to 100 percent for m2, so the outer
+# ends are the sample extremes near equal mass; the public LVK samples
+# reproduce both events' values this way.  Their rectangle is not a joint 90%
+# region: it holds 87.8 percent of the GW170817 and 87.2 percent of the
+# GW190425 samples (IMRPhenomPv2NRT and PhenomPNRT, low spin).
 OBSERVED_GW_EVENTS = {
     "GW170817": {
         # GWTC-1 (Abbott et al. 2019, PRX 9, 031040), Table III: medians
@@ -831,14 +829,13 @@ OBSERVED_GW_EVENTS = {
         ),
     },
     "GW190425": {
-        # Low-spin 90% CR midpoint on each component; Table 1 reports
-        # intervals rather than tabulated single-value component-mass
-        # estimates, so this is not a "median" in any strict sense.  Sits
-        # ~0.02 Msun from the GWOSC low-spin 1D posterior medians.
-        "M1": 1.73,
-        "M2": 1.58,
-        # Low-spin (|chi| < 0.05) 90% credible ranges on the individual
-        # component masses (Abbott et al. 2020, ApJL 892, L3, Table 1).
+        # Low-spin 1D posterior medians of the public PhenomPNRT-LS samples
+        # (LIGO-P2000026), since Table 1 reports only one-sided intervals.
+        "M1": 1.742,
+        "M2": 1.565,
+        # Low-spin (|chi| < 0.05) one-sided 90% ranges on the individual
+        # component masses (Abbott et al. 2020, ApJL 892, L3, Table 1 note:
+        # 0%-90% for m1, 10%-100% for m2).
         "M1_lo": 1.60,
         "M1_hi": 1.87,
         "M2_lo": 1.46,
@@ -849,10 +846,8 @@ OBSERVED_GW_EVENTS = {
         "Mc_err_90": 0.02,
         "reference": (
             "Low-spin (|chi| < 0.05) 90% CR from Abbott et al. 2020, "
-            "ApJL 892, L3, Table 1; the plotted (M1, M2) is the CR "
-            "midpoint since Table 1 reports intervals rather than "
-            "tabulated component-mass medians (~0.02 Msun from the "
-            "GWOSC low-spin 1D posterior medians)."
+            "ApJL 892, L3, Table 1; the plotted (M1, M2) are the 1D medians "
+            "of the public PhenomPNRT-LS samples (LIGO-P2000026)."
         ),
     },
 }
@@ -895,6 +890,96 @@ OBSERVED_NSBH_EVENTS = {
             "Median with 90% CR, secondary-spin prior chi2 < 0.99, from "
             "Abbott et al. 2021, ApJL 915, L5, Table 2 (GW200115_042309)."
         ),
+    },
+}
+
+
+# Galactic field BNS that merge within a Hubble time and have both masses
+# measured, with the newest published timing masses (compilation checked at
+# https://www3.mpifr-bonn.mpg.de/staff/pfreire/NS_masses.html, 2026 Nov. 1).  M1
+# is the heavier star, which is not always the recycled pulsar.  T_c is the
+# value quoted in the cited paper for J1856-0039, J1946+2052, J1757-1854,
+# J0653+0443 and J1913+1102; for J1756-2251, J0737-3039, B1534+12, J0509+3801
+# and B1913+16 the papers quote none, and T_c is Peters (1964) at the listed
+# masses with each paper's orbital period and eccentricity.
+#
+# Left out: J1906+0746, whose companion may be a massive white dwarf
+# (Vleeschower et al. 2026, arXiv:2602.05947); B2127+11C, in a globular cluster,
+# so formed dynamically, which COMPAS does not model; J1208-5936 and J1846-0513,
+# which merge in time but have only a precise total mass.
+GALACTIC_MERGING_BNS = {
+    "J1856-0039": {
+        "M1": 1.304,
+        "M2": 1.185,
+        "M_tot": 2.48841,
+        "T_c_Gyr": 0.082,
+        "reference": "Yang et al. 2026, PRL 137, 121401",
+    },
+    "J1946+2052": {
+        "M1": 1.2838,
+        "M2": 1.2480,
+        "M_tot": 2.531858,
+        "T_c_Gyr": 0.046,
+        "reference": "Meng et al. 2025, A&A 704, A153",
+    },
+    "J1756-2251": {
+        "M1": 1.341,
+        "M2": 1.230,
+        "M_tot": 2.56999,
+        "T_c_Gyr": 1.65,
+        "reference": "Ferdman et al. 2014, MNRAS 443, 2183",
+    },
+    "J0737-3039": {
+        "M1": 1.338185,
+        "M2": 1.248868,
+        "M_tot": 2.587052,
+        "T_c_Gyr": 0.086,
+        "reference": "Kramer et al. 2021, PRX 11, 041050",
+    },
+    "B1534+12": {
+        "M1": 1.3455,
+        "M2": 1.3330,
+        "M_tot": 2.678463,
+        "T_c_Gyr": 2.73,
+        "reference": "Fonseca et al. 2014, ApJ 787, 82",
+    },
+    "J1757-1854": {
+        "M1": 1.3945,
+        "M2": 1.3384,
+        "M_tot": 2.7328884,
+        "T_c_Gyr": 0.076,
+        "reference": "Singha et al. 2026, arXiv:2606.23926, accepted by MNRAS",
+    },
+    "J0509+3801": {
+        "M1": 1.412,
+        "M2": 1.399,
+        "M_tot": 2.81071,
+        "T_c_Gyr": 0.57,
+        "reference": "McEwen et al. 2024, ApJ 962, 167",
+    },
+    "J0653+0443": {
+        "M1": 1.44,
+        "M2": 1.38,
+        "M_tot": 2.814,
+        "T_c_Gyr": 2.54,
+        "reference": "Yang et al. 2026, arXiv:2610.29838, accepted by Nature Physics",
+    },
+    "B1913+16": {
+        "M1": 1.438,
+        "M2": 1.390,
+        "M_tot": 2.828378,
+        "T_c_Gyr": 0.301,
+        "reference": (
+            "Weisberg and Huang 2016, ApJ 829, 55 (M1, M2); M_tot from Weisberg, "
+            "Nice and Taylor 2010, ApJ 722, 1030"
+        ),
+    },
+    "J1913+1102": {
+        "M1": 1.599,
+        "M2": 1.290,
+        "M_tot": 2.88948,
+        "T_c_Gyr": 0.47,
+        "reference": "Miao et al. 2026, arXiv:2606.19276",
     },
 }
 
@@ -1120,9 +1205,7 @@ BROEKGAARDEN21_MODELS: dict[str, dict] = {
     },
 }
 
-# Grid-scan order follows the registry (BROEKGAARDEN21_MODELS insertion order);
-# the per-model Alsing-remap RNG seeds (42 + i for BNS, 43 + i for BHNS) are
-# keyed off this index.
+# Grid-scan order follows the registry (BROEKGAARDEN21_MODELS insertion order).
 ALL_MODEL_SUFFIXES: list[str] = list(BROEKGAARDEN21_MODELS)
 
 # Paper I suffix -> Broekgaarden+ 2022 paper II letter. The Zenodo records
@@ -1156,45 +1239,11 @@ BROEKGAARDEN22_PAPER_II_LETTERS: dict[str, str] = {
 # ═══════════════════════════════════════════════════════════════════════════
 # Export helpers
 # ═══════════════════════════════════════════════════════════════════════════
-def save_efficiencies(filepath, arrays, labels=None):
-    """Save efficiency arrays as a single .npy stack."""
-    stack = np.array(arrays)
-    np.save(filepath, stack)
-    if labels:
-        print(f"Saved {filepath}: rows = {labels}")
-
-
-def save_rates(filepath, redshifts, rate_dict):
-    """Save merger rate arrays (redshifts + named rates) as .npy stack."""
-    rows = [redshifts] + [rate_dict[k] for k in rate_dict]
-    labels = ["redshifts"] + list(rate_dict.keys())
-    np.save(filepath, np.array(rows))
-    print(f"Saved {filepath}: rows = {labels}")
 
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Plotting utilities
 # ═══════════════════════════════════════════════════════════════════════════
-def weighted_sample(mask, weight, n_target=12000, rng=None):
-    """Subsample indices weighted by STROOPWAFEL weight for scatter plots."""
-    if rng is None:
-        rng = np.random.default_rng(42)
-    idx = np.where(mask)[0]
-    if len(idx) == 0:
-        return idx
-    w = weight[idx]
-    if w.sum() == 0:
-        return idx[: min(n_target, len(idx))]
-    w = w / w.sum()
-    n = min(n_target, len(idx))
-    return rng.choice(idx, size=n, replace=False, p=w)
-
-
-def log_jitter(Z, scale=0.04, rng=None):
-    """Add small log-uniform jitter to metallicity values for scatter plots."""
-    if rng is None:
-        rng = np.random.default_rng(42)
-    return Z * 10 ** rng.uniform(-scale, scale, size=len(Z))
 
 
 def _fc_to_dco_index(fc_seed, dco_seed, path):
@@ -1222,6 +1271,35 @@ _RLOF_COLUMNS = {
     "K1": "type1Prev",
     "K2": "type2Prev",
 }
+
+
+def first_rlof_stability(path):
+    """First mass transfer of each DCO row, with the exponents that decide its stability.
+
+    Returns arrays aligned with ``doubleCompactObjects``: whether star 1 was the donor
+    (``star1``), whether the episode became a CE (``ce``), the Hurley types before it
+    (``K1``, ``K2``), the Roche-lobe exponent (``zeta_rl``, COMPAS
+    ``zetaRLOFanalytical``), and star 1's exponent (``zeta_star1``, ``zetaSoberman1``).
+    The public files hold only merging systems, so this describes those alone.
+    """
+    with h5.File(path, "r") as f:
+        seed = f["doubleCompactObjects"]["seed"][...].squeeze()
+        g = f["RLOF"]
+        rlof_seed = g["randomSeed"][...].squeeze()
+        rows = np.flatnonzero(g["eventCounter"][...].squeeze() == 0)
+        u_seed, first = np.unique(rlof_seed[rows], return_index=True)
+        pos = np.clip(np.searchsorted(u_seed, seed), 0, u_seed.size - 1)
+        if not np.array_equal(u_seed[pos], seed):
+            raise ValueError(f"{os.path.basename(path)}: a DCO seed has no first RLOF row.")
+        row = rows[first[pos]]
+        return {
+            "star1": g["flagRLOF1"][...].squeeze().astype(bool)[row],
+            "ce": g["flagCEE"][...].squeeze().astype(bool)[row],
+            "K1": g["type1Prev"][...].squeeze()[row],
+            "K2": g["type2Prev"][...].squeeze()[row],
+            "zeta_rl": g["zetaRLOFanalytical"][...].squeeze()[row],
+            "zeta_star1": g["zetaSoberman1"][...].squeeze()[row],
+        }
 
 
 def _first_two_rlof(f, dco_seed, path):

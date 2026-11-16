@@ -24,11 +24,8 @@ import numpy as np
 import pytest
 
 from grb_classify import (
-    NS_MAX_FIDUCIAL,
-    NS_MAX_MASS_TOL,
     classify_bhns,
     classify_bns_2024,
-    classify_grid,
 )
 from grb_physics import M_THRESH, M_TOV, MDISK_LONG, MDISK_SHORT, foucart_disk_mass
 
@@ -37,92 +34,6 @@ def _synthetic_meshgrid(n=80, m_lo=1.0, m_hi=4.0):
     m_axis = np.linspace(m_lo, m_hi, n)
     m1g, m2g = np.meshgrid(m_axis, m_axis)
     return m1g, m2g
-
-
-@pytest.mark.parametrize("ns_max", sorted(NS_MAX_FIDUCIAL))
-def test_classify_grid_labels_in_expected_range(ns_max):
-    """All grid cells produce labels in {0, 1, ..., 6} and at least
-    one cell in every BNS or BHNS labelled class is reachable for the
-    fiducial Broekgaarden+ 2021 ns_max values."""
-    m1g, m2g = _synthetic_meshgrid()
-    cls = classify_grid(m1g, m2g, ns_max=ns_max, R_1p4_km=12.0)
-
-    assert cls.dtype.kind in ("i", "u")
-    assert cls.min() >= 0 and cls.max() <= 6, (cls.min(), cls.max())
-
-    populated = set(np.unique(cls).tolist())
-    assert 0 in populated, "background class 0 unreachable"
-    bns_labels = {1, 2, 3, 4} & populated
-    bhns_labels = {5, 6} & populated
-    assert bns_labels, f"no BNS labels populated (ns_max={ns_max})"
-    assert bhns_labels, f"no BHNS labels populated (ns_max={ns_max})"
-
-
-def test_classify_grid_ns_max_truncates_bns_region():
-    """Cells with both components above ``ns_max`` cannot be class 1-4
-    (BNS region); they should fall into BHNS (5, 6) or background (0)."""
-    m1g, m2g = _synthetic_meshgrid()
-    ns_max = 2.0
-    cls = classify_grid(m1g, m2g, ns_max=ns_max, R_1p4_km=12.0)
-    above = (m1g > ns_max) & (m2g > ns_max)
-    bns_labels_above = np.isin(cls[above], [1, 2, 3, 4])
-    assert not bns_labels_above.any(), (
-        f"{bns_labels_above.sum()} cells with both m1, m2 > ns_max "
-        f"= {ns_max} were classified as BNS"
-    )
-
-
-def test_classify_grid_tolerates_the_compas_rounding_step_above_ns_max():
-    """A component a rounding step above ``M_NS_max`` stays in the BNS region.
-
-    COMPAS enforces ``M_NS_max`` during evolution and writes the gravitational
-    mass afterwards, so 42 components across the 20-model grid land above
-    their own file's cap, by at most 3.1e-4 Msun.  Compared exactly, each is a
-    COMPAS-typed NS that the BHNS branch would pick up and hand a Foucart disk
-    mass, inverting a classification the simulation already made.
-    """
-    # Just above a 2.5 Msun cap by less than the tolerance, and a companion
-    # well inside it: the pair is a BNS in the run that produced it.
-    m1 = np.array([2.5 + 3.1e-4, 2.5 + 1e-5])
-    m2 = np.array([1.3, 1.4])
-    cls = classify_grid(m1, m2, ns_max=2.5, R_1p4_km=12.0)
-    assert np.all(np.isin(cls, (1, 2, 3, 4))), (
-        f"a component {NS_MAX_MASS_TOL} Msun above the cap left the BNS "
-        f"region and was classified {cls.tolist()}"
-    )
-
-
-def test_classify_grid_ns_max_tolerance_does_not_mask_a_model_mismatch():
-    """The slack is far narrower than the gap between fiducial caps.
-
-    ``strict_ns_max`` exists to catch a population classified at the wrong
-    model's ``M_NS_max``; the adjacent fiducial values differ by 0.5 Msun,
-    500x the tolerance, so a real mismatch still reassigns systems.
-    """
-    assert NS_MAX_MASS_TOL < 0.01
-    gaps = np.diff(np.array(NS_MAX_FIDUCIAL))
-    assert NS_MAX_MASS_TOL < gaps.min() / 100.0
-
-    # A component squarely between two fiducial caps must still move.
-    m1 = np.array([2.7])
-    m2 = np.array([1.3])
-    assert classify_grid(m1, m2, ns_max=3.0, R_1p4_km=12.0)[0] in (1, 2, 3, 4)
-    assert classify_grid(m1, m2, ns_max=2.5, R_1p4_km=12.0)[0] in (0, 5, 6)
-
-
-def test_classify_grid_bns_and_bhns_regions_stay_complementary():
-    """The tolerance is applied to the same cap on both branches.
-
-    Widening only the BNS side would leave a sliver of mass plane that is
-    neither BNS nor a BHNS candidate, which would silently fall to class 0.
-    """
-    edge = 2.5 + NS_MAX_MASS_TOL / 2.0
-    m_heavy = np.array([edge, edge, 2.5 + 2 * NS_MAX_MASS_TOL])
-    m_light = np.array([1.3, edge, 1.3])
-    cls = classify_grid(m_heavy, m_light, ns_max=2.5, R_1p4_km=12.0)
-    # Inside the cap+tol the pair is BNS; beyond it the heavy component is a BH.
-    assert cls[0] in (1, 2, 3, 4) and cls[1] in (1, 2, 3, 4)
-    assert cls[2] in (0, 5, 6)
 
 
 def test_classify_grid_weighted_class_fractions_sum_to_one():
@@ -185,71 +96,6 @@ _GRID_LABEL_FROM_BHNS_KEY = {
 }
 
 
-def test_classify_grid_agrees_with_per_system_bns_classifier():
-    """`classify_grid` BNS labels (1, 2, 3, 4) must match `classify_bns_2024` cell-by-cell.
-
-    Section 1's BNS panel uses ``classify_grid`` for the colored
-    underlay and ``classify_bns_2024`` for the printed class fractions.
-    If the two routines disagree on a (m1, m2) point, the legend lies
-    about the underlay.  Sweep a dense synthetic grid in the BNS
-    region, evaluate both classifiers, and assert that every cell
-    receives the expected label.
-    """
-    m_axis = np.linspace(1.25, 2.4, 80)
-    m1g, m2g = np.meshgrid(m_axis, m_axis)
-
-    cls = classify_grid(m1g, m2g, ns_max=2.5, R_1p4_km=12.0)
-    cls_bns_dict = classify_bns_2024(m1g, m2g)
-
-    bns_label_per_cell = np.zeros_like(cls)
-    for key, lbl in _GRID_LABEL_FROM_BNS_KEY.items():
-        bns_label_per_cell[cls_bns_dict[key]] = lbl
-
-    # Compare only on cells where classify_grid actually labels a BNS
-    # cell (1-4); cells outside the BNS region (BHNS or background)
-    # are excluded because classify_bns_2024 has no notion of the
-    # ns_max truncation.
-    bns_mask = np.isin(cls, [1, 2, 3, 4])
-    mismatch = bns_mask & (cls != bns_label_per_cell)
-    assert not mismatch.any(), (
-        f"classify_grid and classify_bns_2024 disagree on "
-        f"{int(mismatch.sum())} of {int(bns_mask.sum())} BNS-region "
-        f"cells.  The figure's colored underlay does not match what "
-        f"the printed class fractions describe."
-    )
-
-
-def test_classify_grid_agrees_with_per_system_bhns_classifier():
-    """`classify_grid` BHNS labels (5, 6) must match `classify_bhns` cell-by-cell.
-
-    Same honesty constraint as the BNS test but on the BHNS branch:
-    Section 1's BHNS panel uses ``classify_grid`` for the colored
-    underlay and the printed class fractions come from
-    ``classify_bhns``.  Sweep a synthetic grid in the BHNS region at
-    ``a_BH = 0.5`` and assert that every cell receives the expected
-    grid label.
-    """
-    M_NS_axis = np.linspace(1.25, 2.2, 60)
-    M_BH_axis = np.linspace(3.0, 15.0, 80)
-    NSg, BHg = np.meshgrid(M_NS_axis, M_BH_axis)
-
-    cls = classify_grid(BHg, NSg, ns_max=2.5, a_bh=0.5, R_1p4_km=12.0)
-    cls_bhns_dict = classify_bhns(BHg, NSg, a_BH=0.5)
-
-    bhns_label_per_cell = np.zeros_like(cls)
-    for key, lbl in _GRID_LABEL_FROM_BHNS_KEY.items():
-        bhns_label_per_cell[cls_bhns_dict[key]] = lbl
-
-    bhns_mask = np.isin(cls, [5, 6])
-    mismatch = bhns_mask & (cls != bhns_label_per_cell)
-    assert not mismatch.any(), (
-        f"classify_grid and classify_bhns disagree on "
-        f"{int(mismatch.sum())} of {int(bhns_mask.sum())} BHNS-region "
-        f"cells at a_BH = 0.5.  The figure's BHNS underlay does not "
-        f"match what the printed disk-mass fractions describe."
-    )
-
-
 def test_foucart_disk_mass_iso_contours_at_mdisk_thresholds():
     """`foucart_disk_mass` evaluated at the BHNS panel's plotted iso-contours.
 
@@ -294,7 +140,7 @@ def test_foucart_disk_mass_iso_contours_at_mdisk_thresholds():
         )
 
 
-def _bns_mass_histogram(m2, m1, w, m_lo=1.25, m_tov=M_TOV, bw=0.01):
+def _bns_mass_histogram(m2, m1, w, m_lo=1.15, m_tov=M_TOV, bw=0.02):
     """Replicate the Section 1 BNS panel's weighted 2D mass histogram.
 
     Square ``bw`` bins with the top edge pinned on ``m_tov`` and the
@@ -306,7 +152,7 @@ def _bns_mass_histogram(m2, m1, w, m_lo=1.25, m_tov=M_TOV, bw=0.01):
     half-area correction applied.
     """
     nb = int(np.ceil((m_tov - m_lo) / bw))
-    edges = m_tov - bw * np.arange(nb, -1, -1)
+    edges = np.round(m_tov - bw * np.arange(nb, -1, -1), 10)
     Hw, _, _ = np.histogram2d(m2, m1, bins=[edges, edges], weights=w)
     i, j = np.indices(Hw.shape)
     area = bw**2 * np.where(i == j, 0.5, 1.0)
@@ -390,6 +236,173 @@ def test_bns_mass_histogram_diagonal_half_area_gives_flat_density():
     )
 
 
+def test_bhns_density_on_log_rows_recovers_weight_and_a_flat_density():
+    """Dividing by the cell area makes the log-row BHNS map a true density.
+
+    The panels share one colorbar only because the colour is weight per
+    Msun^2.  A sample uniform in (M_NS, M_BH) must therefore read the same in a
+    narrow low-mass row and a wide high-mass row, and density times area must
+    return the summed weight; dividing by a fixed cell area fails both.
+    """
+    rng = np.random.default_rng(11)
+    n = 2_000_000
+    m_ns = rng.uniform(1.25, 2.2, n)
+    m_bh = rng.uniform(2.5, 40.0, n)
+    w = rng.uniform(0.5, 1.5, n)
+
+    nb = int(np.ceil((M_TOV - 1.25) / 0.02))
+    ns_edges = np.round(M_TOV - 0.02 * np.arange(nb, -1, -1), 10)
+    bh_edges = np.geomspace(2.5, 40.0, 61)
+    hw, _, _ = np.histogram2d(m_ns, m_bh, bins=[ns_edges, bh_edges], weights=w)
+    area = np.outer(np.diff(ns_edges), np.diff(bh_edges))
+    dens = hw / area
+
+    assert (dens * area).sum() == pytest.approx(w.sum())
+    by_row = dens[1:].mean(axis=0)
+    assert by_row[-1] / by_row[10] == pytest.approx(1.0, abs=0.05)
+
+
+def test_bin_edges_keep_the_ecsn_mass_inside_its_own_cell():
+    """Systems at exactly 1.26 Msun must not fall into the cell below 1.26.
+
+    Unrounded, ``M_TOV - k * bw`` can land on 1.2600000000000002, which sends the ECSN pile
+    one cell low and draws a column under Model A's lightest NS.
+    """
+    edges = _bns_mass_histogram(np.array([1.3]), np.array([1.4]), np.array([1.0]))[0]
+    cell = np.searchsorted(edges, 1.26, side="right") - 1
+    assert edges[cell] == 1.26
+
+
+@pytest.mark.requires_data
+@pytest.mark.requires_compas
+def test_fiducial_rate_inputs_reproduce_the_section_4_recipe():
+    """Section 1 draws its map before Section 4 runs, so both recipes must agree."""
+    from astropy.cosmology import Planck15
+    from compas_python_utils.cosmic_integration.FastCosmicIntegration import (
+        calculate_redshift_related_params,
+    )
+
+    from grb_io import DEFAULT_BHNS_PATH, DEFAULT_BNS_PATH, METALLICITY_GRID
+    from grb_rates import (
+        dPdlogZ_binned_to_grid,
+        fiducial_rate_inputs,
+        fine_metallicity_grid,
+        simulation_star_forming_mass,
+        tng_sfr_and_dPdlogZ,
+    )
+
+    got = fiducial_rate_inputs(DEFAULT_BNS_PATH, DEFAULT_BHNS_PATH)
+    redshifts, _, times, _, _, _ = calculate_redshift_related_params(
+        max_redshift=10.0, redshift_step=0.01, cosmology=Planck15
+    )
+    grid = METALLICITY_GRID[np.concatenate(([True], np.diff(METALLICITY_GRID) != 0))]
+    mets, p_draw = fine_metallicity_grid(float(METALLICITY_GRID[0]), float(METALLICITY_GRID[-1]))
+    sfr, dpdz = tng_sfr_and_dPdlogZ(redshifts, mets, box="TNG100-1")
+
+    assert np.array_equal(got["redshifts"], redshifts)
+    assert np.array_equal(got["times"], times)
+    assert got["p_draw"] == p_draw
+    assert np.array_equal(got["Z_grid"], grid)
+    assert np.array_equal(got["dPdlogZ"], dPdlogZ_binned_to_grid(dpdz, mets, grid, p_draw))
+    assert np.array_equal(
+        got["n_formed"], sfr / simulation_star_forming_mass(n_metallicities=grid.size)
+    )
+
+
+@pytest.mark.requires_data
+@pytest.mark.requires_compas
+def test_section_1_rate_weights_sum_to_the_local_rate():
+    """The map's per-system weights must integrate to the unsmoothed R(z = 0)."""
+    from grb_io import DEFAULT_BHNS_PATH, DEFAULT_BNS_PATH, load_bns
+    from grb_rates import compute_merger_rate, fiducial_rate_inputs, per_system_rate_weights
+
+    fid = fiducial_rate_inputs(DEFAULT_BNS_PATH, DEFAULT_BHNS_PATH)
+    bns = load_bns()
+    args = tuple(
+        fid[k]
+        for k in (
+            "redshifts",
+            "times",
+            "time_first_SF",
+            "n_formed",
+            "p_draw",
+            "dPdlogZ",
+            "metallicities",
+        )
+    )
+    triple = (bns["metallicity"], bns["delay_time"], bns["weights"])
+    r = per_system_rate_weights(0.0, *args, *triple)
+    assert r.min() >= 0.0
+    R0 = compute_merger_rate(*args, *triple, smooth_sigma=0)[0]
+    assert r.sum() == pytest.approx(R0, rel=1e-10)
+
+
+def _lvk_event_stats(repo_root):
+    import json
+    import os
+
+    with open(os.path.join(repo_root, "plots", "lvk_bns_event_stats.json")) as fh:
+        return json.load(fh)["events"]
+
+
+@pytest.mark.parametrize(
+    "event, prior, shares",
+    [
+        ("GW170817", "low_spin", {"lbGRB + red KN (HMNS)": 99.0, "lbGRB + red KN (disk)": 1.0}),
+        ("GW170817", "high_spin", {"lbGRB + red KN (HMNS)": 68.6, "lbGRB + red KN (disk)": 31.4}),
+        ("GW190425", "low_spin", {"Faint lbGRB": 76.0, "lbGRB + red KN (disk)": 24.0}),
+        ("GW190425", "high_spin", {"Faint lbGRB": 21.8, "lbGRB + red KN (disk)": 78.2}),
+    ],
+)
+def test_lvk_class_shares_match_the_figure_1_caption(repo_root, event, prior, shares):
+    got = _lvk_event_stats(repo_root)[event][prior]["class_share_percent"]
+    assert sum(got.values()) == pytest.approx(100.0)
+    for key, value in shares.items():
+        assert got[key] == pytest.approx(value, abs=0.05)
+    caption = _figure_1_caption(repo_root)
+    # The caption quotes the low-spin headline shares and the GW190425 high-spin flip.
+    quoted = {
+        ("GW170817", "low_spin"): (99.0,),
+        ("GW190425", "low_spin"): (76.0, 24.0),
+        ("GW190425", "high_spin"): (78.2,),
+    }
+    assert all(f"{value} percent" in caption for value in quoted.get((event, prior), ()))
+
+
+def test_lvk_masses_agree_with_the_plotted_stars_and_the_published_tables(repo_root):
+    """The stars are the sample medians; the samples reproduce Table III and Table 1."""
+    from grb_io import OBSERVED_GW_EVENTS
+
+    stats = _lvk_event_stats(repo_root)
+    a, b = stats["GW170817"]["low_spin"], stats["GW190425"]["low_spin"]
+    assert a["m1_median"] == pytest.approx(OBSERVED_GW_EVENTS["GW170817"]["M1"], abs=0.005)
+    assert a["m2_median"] == pytest.approx(OBSERVED_GW_EVENTS["GW170817"]["M2"], abs=0.005)
+    assert b["m1_median"] == pytest.approx(OBSERVED_GW_EVENTS["GW190425"]["M1"], abs=0.0005)
+    assert b["m2_median"] == pytest.approx(OBSERVED_GW_EVENTS["GW190425"]["M2"], abs=0.0005)
+    # GWTC-1 Table III: m1 1.36 to 1.58, m2 1.18 to 1.36, Mc 1.186 +/- 0.001.
+    assert a["m1_hdi90"] == pytest.approx([1.36, 1.58], abs=0.006)
+    assert a["m2_hdi90"] == pytest.approx([1.18, 1.36], abs=0.006)
+    assert a["chirp_mass_median"] == pytest.approx(1.186, abs=0.001)
+    # Abbott+ 2020 Table 1: one-sided m1 upper 1.87 and m2 lower 1.46, Mc 1.44 +/- 0.02.
+    assert b["m1_p90"] == pytest.approx(1.87, abs=0.005)
+    assert b["m2_p10"] == pytest.approx(1.46, abs=0.005)
+    assert b["chirp_mass_median"] == pytest.approx(1.44, abs=0.02)
+    assert a["share_m2_below_model_floor_percent"] == pytest.approx(45.5, abs=0.05)
+
+
+def _figure_1_caption(repo_root):
+    import json
+    import os
+
+    with open(os.path.join(repo_root, "grb_main.ipynb")) as fh:
+        cells = json.load(fh)["cells"]
+    return next(
+        "".join(c["source"])
+        for c in cells
+        if c["cell_type"] == "markdown" and "".join(c["source"]).startswith("**Figure 1.")
+    )
+
+
 # ---------------------------------------------------------------------------
 # Region labels on the Section 1 panels
 # ---------------------------------------------------------------------------
@@ -460,9 +473,9 @@ def test_bns_region_labels_land_in_the_class_they_name(repo_root):
 def test_bhns_region_labels_land_in_the_class_they_name(repo_root):
     """Every BHNS panel label sits in the region it names, at ``A_BH_FID``.
 
-    The halo is wider on the BH axis (+/- 0.05 Msun) because the panel bins
-    M_BH at 0.25 Msun, so a 0.01 Msun tolerance there would be far below the
-    resolution a reader can judge the placement at.
+    The halo is wider on the BH axis (+/- 0.05 Msun) because that axis spans
+    37.5 Msun on a half-width panel, so a 0.01 Msun tolerance there would be
+    far below the resolution a reader can judge the placement at.
     """
     from grb_physics import A_BH_FID
 

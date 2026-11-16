@@ -22,8 +22,11 @@ markers = [
     "section_3: Delay Time Distributions by GRB Class",
     "section_3b: Delay Time per GRB Class split by Broekgaarden Channel",
     "section_3c: sbGRB Delay Times Across the 20-Model Grid",
+    "section_3d: sbGRB Cosmic-Z Delay Times Across the TNG Tables",
+    "section_3e: sbGRB Formation Channels Under Cosmic Metallicity",
+    "section_3f: sbGRB Channels I and IV Along the alpha_CE Sequence",
+    "section_3g: sbGRB Channels Across the Mass-Transfer Models",
     "section_4: Cosmic Integration / MSSFR Grid Setup",
-    "section_4b: TNG-Resolution Sweep (TNG50/100/300)",
     "section_4c: Absolute-Rate Cross-Check (predicted LVK detection counts)",
     "section_4d: TNG S(Z,z) Simulation Tables Against the Levina+ 2026 Fit",
     "section_4e: The Fiducial TNG100-1 S(Z,z) and Its Analytic Fit (Levina+ 2026 Fig. 3)",
@@ -41,7 +44,6 @@ markers = [
     "section_8a: Free-Drift Check (natal kick and drift time, no potential)",
     "section_8b: Delay-Time Host Assignment (static mixture vs routed hosts)",
     "section_8c: Free-Drift Check Across the 20-Model Grid",
-    "section_9: Population-Synthesis Variations (Models A, F, G, J, K)",
     "section_11: Full 20-Model Broekgaarden+ 2021 Grid Scan",
     "section_12: GRB Engine Classification Scheme",
 ]
@@ -49,19 +51,11 @@ filterwarnings = [
     # The COMPAS Foucart calibration warnings are intentional bulk-call
     # signals for analysts, not test failures; downgrade them here.
     "ignore:Foucart \\(2018\\) formula applied:UserWarning",
-    # The MEAN_MASS_EVOLVED deprecation warning fires whenever someone
-    # imports the legacy constant; tests that exercise the deprecation
-    # explicitly catch it themselves.
-    "ignore::DeprecationWarning:grb_physics",
     # The HDF5 metadata validation prints a one-time "no embedded model
     # identifier" warning on un-annotated catalogues.  Tests that load
     # archives without first running tools/embed_model_metadata.py are
     # expected; suppress the noise.
     "ignore:COMPAS HDF5.*has no embedded model identifier:UserWarning",
-    # classify_grid emits a one-time UserWarning when synthetic mass
-    # grids include cells with m_light < ns_min (1.1 Msun); the section
-    # tests use uniform mass grids by design.
-    "ignore:classify_grid. excluded.*cells with m_light:UserWarning",
 ]
 
 [tool.ruff]

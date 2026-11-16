@@ -24,18 +24,15 @@ Pure module-level invariants over `grb_*.py`. No `data/`, no
 | File | Covers |
 |---|---|
 | `test_grb_{classify,io,offsets,physics,rates}_rigor.py` | Behaviour and edge cases of each module |
-| `test_physics.py` | Foucart 2018, Kruger and Foucart 2020, NS-mass remap support |
+| `test_physics.py` | Foucart 2018, Kruger and Foucart 2020 |
 | `test_isco.py` | `r_isco` against Bardeen et al. (1972) |
-| `test_ns_remap_and_hist_pdf.py` | Alsing et al. (2018) remap mechanics; `weighted_hist_pdf` normalisation |
-| `test_classify_asserts.py` | Runtime asserts in `grb_classify` (`m_thresh`, `ns_max`) |
+| `test_classify_asserts.py` | Runtime asserts in `grb_classify` (`m_thresh`, `k_thresh`) |
 | `test_class_channel_split.py` | Per-class per-channel split invariants (Sections 6b, 7b) |
 | `test_grb_io.py` | Loaders against synthetic HDF5 |
 | `test_tng_sfrd.py` | TNG S(Z,z) tables as cosmic-integration input |
 | `test_rates.py` | `dPdlogZ`, `compute_merger_rate`, `calibrate_mean_mass_evolved`, smoothing, bootstrap |
-| `test_phase4_helpers.py` | `marginalize_bh_spin`, `channel_class_crosstab`, remap marginals |
-| `test_beaming.py` | `beamed_rate`, `beamed_rate_mixed`, `CLASS_THETA_J` |
-| `test_bns_jet_breakout.py` | `breakout_fraction_bns_eos` and the intrinsic-to-observable chain |
-| `test_eos_sensitivity.py`, `test_eos_sensitivity_grid.py` | `compute_eos_sensitivity` on one population and over EOS x mass treatment |
+| `test_phase4_helpers.py` | `marginalize_bh_spin`, `channel_class_crosstab`, offset integrator limits |
+| `test_beaming.py` | `beamed_rate`, `CLASS_THETA_J` |
 | `test_palette_and_rcparams.py` | Palette and ApJ rcParams |
 | `test_ballistic_offset.py` | Free-drift offsets |
 | `test_birth_radius_truncation.py` | Truncated birth radii renormalise rather than clip |

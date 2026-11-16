@@ -112,13 +112,6 @@ def test_foucart_disk_mass_subtracts_dynamical_ejecta(foucart_canonical_inputs):
     assert M_disk >= 0.0
 
 
-def test_foucart_disk_mass_legacy_f_disk_path(foucart_canonical_inputs):
-    """Legacy f_disk path returns f_disk * M_rem unchanged."""
-    M_rem = float(foucart_remnant_mass(**foucart_canonical_inputs))
-    M_disk = float(foucart_disk_mass(f_disk=0.4, **foucart_canonical_inputs))
-    assert M_disk == pytest.approx(0.4 * M_rem, rel=1e-12)
-
-
 def test_foucart_warns_outside_calibration():
     """|chi| > 0.9 must emit the Foucart (2018) calibration warning."""
     with warnings.catch_warnings(record=True) as w:
@@ -220,85 +213,6 @@ def test_stroopwafel_local_rate_vs_broekgaarden_table3(bns_a_path):
     )
 
 
-@pytest.mark.requires_data
-@pytest.mark.slow
-def test_stroopwafel_per_class_local_rates_within_band(bns_a_path):
-    """Per-class round-trip vs Broekgaarden+ (2021) Table 3.
-
-    Splits the ``weights_intrinsic/w_000`` column by Gottlieb (2024)
-    four-class mask and asserts that
-
-      (a) each class rate is finite and lies in a literature-consistent
-          band wide enough to absorb prior shifts but narrow enough to
-          catch order-of-magnitude regressions;
-      (b) the sum of the four class rates equals
-          ``read_expected_local_rate(...)`` exactly (sum-of-parts identity).
-
-    ``w_000`` counts the failed common-envelope ejections the loaders drop
-    by default, so the sample is loaded with ``drop_failed_ce=False`` to stay
-    row-aligned with it.  The Alsing-Silva-Berti (2018) remap is applied as a
-    labelled systematic; it is rank-preserving and weight-conserving, so the
-    total rate is invariant under it (the per-class split is not).
-    """
-    import h5py as h5
-
-    from grb_classify import classify_bns_2024
-    from grb_io import load_bns, read_expected_local_rate
-    from grb_physics import remap_ns_masses_double_gaussian
-
-    bns = load_bns(path=bns_a_path, drop_failed_ce=False)
-    m1_remap, m2_remap = remap_ns_masses_double_gaussian(
-        bns["m1"],
-        bns["m2"],
-        weights=bns["weights"],
-        rng=np.random.default_rng(42),
-    )
-
-    cls = classify_bns_2024(m1_remap, m2_remap)
-    class_keys = [
-        "sbGRB + blue KN",
-        "lbGRB + red KN (HMNS)",
-        "lbGRB + red KN (disk)",
-        "Faint lbGRB",
-    ]
-    masks = {k: np.asarray(cls[k], dtype=bool) for k in class_keys}
-
-    with h5.File(bns_a_path, "r") as f:
-        w_000 = f["weights_intrinsic"]["w_000"][...].squeeze()
-
-    assert w_000.shape[0] == m1_remap.shape[0], (
-        f"weights_intrinsic/w_000 length {w_000.shape[0]} does not "
-        f"match merging-system count {m1_remap.shape[0]}; HDF5 layout "
-        f"changed and the alignment assumption is broken."
-    )
-
-    R_total = float(w_000.sum())
-    R_per_class = {k: float(w_000[m].sum()) for k, m in masks.items()}
-
-    bands = {
-        "sbGRB + blue KN": (0.0, 100.0),
-        "lbGRB + red KN (HMNS)": (1.0, 300.0),
-        "lbGRB + red KN (disk)": (0.0, 100.0),
-        "Faint lbGRB": (0.0, 100.0),
-    }
-    for k, R in R_per_class.items():
-        lo, hi = bands[k]
-        assert np.isfinite(R), f"{k!r} rate is not finite: {R}"
-        assert lo <= R < hi, (
-            f"{k!r} per-class rate {R:.2f} Gpc^-3 yr^-1 outside the "
-            f"literature-consistent band [{lo}, {hi})"
-        )
-
-    R_sum = sum(R_per_class.values())
-    R_ref = read_expected_local_rate(bns_a_path)
-    assert R_sum == pytest.approx(R_ref, rel=1e-9), (
-        f"Sum-of-parts {R_sum:.6f} != total {R_ref:.6f} from "
-        f"read_expected_local_rate; the four Gottlieb 2024 class "
-        f"masks do not partition the BNS sample."
-    )
-    assert R_total == pytest.approx(R_ref, rel=1e-9)
-
-
 # ─────────────────────────────────────────────────────────────────────
 # Chirp mass: Peters (1964) PRD 136, B1224 -- definition
 # ─────────────────────────────────────────────────────────────────────
@@ -348,68 +262,6 @@ def test_chirp_mass_scalar_array_parity():
     assert s == pytest.approx(float(a[0]), rel=1e-15)
     expected = (m1 * m2) ** 0.6 / (m1 + m2) ** 0.2
     assert s == pytest.approx(expected, rel=1e-15)
-
-
-# ─────────────────────────────────────────────────────────────────────
-# NS-mass remap as a sensitivity tool (not the fiducial path)
-# ─────────────────────────────────────────────────────────────────────
-def test_remap_fabricates_support_in_1p65_to_1p80_msun_gap():
-    """`remap_ns_masses_double_gaussian` must populate the [1.65, 1.80] Msun gap.
-
-    The Fryer et al. (2012) delayed engine under-populates the 1.65 to
-    1.80 Msun interval, inherited from the baryonic-to-gravitational
-    conversion (Fryer 2012 Eq. 12-13; Broekgaarden+ 2021 footnote 3).
-    In the real Model A catalogue that interval still holds a few
-    percent of the weight, with a narrow genuinely-empty void at
-    [1.70, 1.76) Msun; the rapid engine (Model I) populates the same
-    interval, so the void is delayed-specific.
-    The Alsing, Silva and Berti (2018) double-Gaussian is non-zero across
-    the whole interval, so remapping onto it inflates the weight there
-    beyond what the simulation assigned.
-
-    This is why the remap is a sensitivity tool rather than the fiducial:
-    it fabricates support beyond the simulation's.  To make the effect
-    unambiguous the test constructs a synthetic worst case with a true
-    zero-density gap in [1.65, 1.80] and asserts the post-remap density in
-    the gap is well above the raw (zero) density.
-    """
-    from grb_physics import remap_ns_masses_double_gaussian
-
-    rng = np.random.default_rng(2026)
-    n_low = 5000
-    n_high = 1500
-    m_low = rng.uniform(1.10, 1.65, size=n_low)
-    m_high = rng.uniform(1.80, 2.20, size=n_high)
-    m_raw = np.concatenate([m_low, m_high])
-    m1_raw = m_raw[: len(m_raw) // 2]
-    m2_raw = m_raw[len(m_raw) // 2 :]
-
-    n_pair = min(m1_raw.size, m2_raw.size)
-    m1_raw = m1_raw[:n_pair]
-    m2_raw = m2_raw[:n_pair]
-    m1_raw, m2_raw = np.maximum(m1_raw, m2_raw), np.minimum(m1_raw, m2_raw)
-
-    m1, m2 = remap_ns_masses_double_gaussian(
-        m1_raw.copy(),
-        m2_raw.copy(),
-        weights=np.ones(n_pair),
-        rng=rng,
-    )
-
-    raw_in_gap = ((m1_raw >= 1.65) & (m1_raw <= 1.80)).sum() + (
-        (m2_raw >= 1.65) & (m2_raw <= 1.80)
-    ).sum()
-    new_in_gap = ((m1 >= 1.65) & (m1 <= 1.80)).sum() + ((m2 >= 1.65) & (m2 <= 1.80)).sum()
-
-    assert raw_in_gap == 0, (
-        f"Synthetic Fryer-gap input has {raw_in_gap} NSs in the "
-        f"[1.65, 1.80] gap; test setup is broken."
-    )
-    assert new_in_gap >= 0.05 * 2 * n_pair, (
-        f"Alsing remap left only {new_in_gap}/{2 * n_pair} NSs in the "
-        f"[1.65, 1.80] gap; expected at least 5 percent of total to "
-        f"populate the previously empty interval."
-    )
 
 
 # ─────────────────────────────────────────────────────────────────────

@@ -7,8 +7,7 @@ The full integration-plus-marginalisation suite lives in
 ``tests/unit/test_phase4_helpers.py::test_marginalize_bh_spin_*``;
 this section file is the thin synthetic wrapper for the figure.
 
-Reference: Fragos et al. (2010), ApJL 719, L79; Kawaguchi et al.
-(2015), ApJ 807, 95; Foucart et al. (2018), arXiv:1807.00011
+Reference: Kawaguchi et al. (2015), PRD 92, 024014; Foucart et al. (2018), arXiv:1807.00011
 (calibrated for chi in [-0.5, 0.9]).
 """
 

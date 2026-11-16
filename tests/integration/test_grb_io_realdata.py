@@ -300,7 +300,9 @@ def test_channel_seed_join_is_noop_on_aligned_file(compas_file):
         mh = f["doubleCompactObjects"]["mergesInHubbleTimeFlag"][...].squeeze()
         positional = f["formationChannels"]["mt_primary_ep1"][...].squeeze()[mh == 1]
 
-    out = load_bns_with_channels(path=compas_file, expected_model="A")
+    # drop_failed_ce=False because the positional read above keeps every merging
+    # row; the default drop would compare two different populations.
+    out = load_bns_with_channels(path=compas_file, expected_model="A", drop_failed_ce=False)
     assert np.array_equal(out["fc_mt_p1"], positional)
 
 

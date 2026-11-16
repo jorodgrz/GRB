@@ -42,44 +42,6 @@ def test_beaming_round_trip_lbgrb():
     assert 0.64 < got < 0.65, got
 
 
-def test_beamed_rate_mixed_matches_per_class_sum():
-    """Mixed-population beaming must equal the per-class sum.
-
-    Calling ``beamed_rate(R_total, <theta_j>)`` instead would silently
-    overestimate observed rates because ``1 - cos`` is non-linear in
-    theta_j.
-    """
-    from grb_rates import CLASS_THETA_J, beamed_rate, beamed_rate_mixed
-
-    rates = {"sbGRB": 50.0, "lbGRB": 50.0}
-    angles = {k: CLASS_THETA_J[k]["fid"] for k in rates}
-
-    expected = beamed_rate(50.0, CLASS_THETA_J["sbGRB"]["fid"]) + beamed_rate(
-        50.0, CLASS_THETA_J["lbGRB"]["fid"]
-    )
-    got = beamed_rate_mixed(rates, angles)
-    assert np.isclose(got, expected, rtol=1e-12)
-
-    # Sanity: this is NOT what scalar averaging would give
-    naive = beamed_rate(
-        100.0, 0.5 * (CLASS_THETA_J["sbGRB"]["fid"] + CLASS_THETA_J["lbGRB"]["fid"])
-    )
-    assert not np.isclose(got, naive, rtol=1e-3), (
-        "beamed_rate_mixed agrees with the naive scalar average; the "
-        "non-linearity of (1 - cos) should make these differ."
-    )
-
-
-def test_beamed_rate_mixed_missing_class_raises():
-    """A rate class without a corresponding theta_j is a programmer
-    error and must raise loudly rather than silently dropping the
-    class from the sum."""
-    from grb_rates import beamed_rate_mixed
-
-    with pytest.raises(KeyError):
-        beamed_rate_mixed({"sbGRB": 1.0, "lbGRB": 1.0}, {"sbGRB": 13.0})
-
-
 # ─────────────────────────────────────────────────────────────────────
 # Cosmology pin: Planck 2015 (Ade et al. 2016, A&A 594, A13).
 # ─────────────────────────────────────────────────────────────────────
@@ -277,24 +239,6 @@ def test_calibrate_mean_mass_evolved_redshift_step_invariant():
     m_fine = _calibrate(0.005)
     rel = abs(m_fine / m_coarse - 1.0)
     assert rel < 1e-2, (m_coarse, m_fine, rel)
-
-
-# ─────────────────────────────────────────────────────────────────────
-# Wanderman and Piran (2015) sGRB R(z), MNRAS 448, 3026 -- Eq. (9)
-# ─────────────────────────────────────────────────────────────────────
-def test_wanderman_piran_2015_peak_at_z_peak():
-    """``wanderman_piran_2015_Rz`` returns R0 = 45 at z = z_peak = 0.9
-    (WP15 Eq. 9 peak; the piecewise-exponential is C^0 there, so both
-    sides give the same value).  The rate 1sigma band scales
-    proportionally to WP15 Eq. 10's internal-only rho_0 = 4.1 +1.8/-1.4;
-    the SFR2 shape systematic coincides with R_best at the peak."""
-    from grb_rates import wanderman_piran_2015_Rz
-
-    out = wanderman_piran_2015_Rz(np.array([0.9]))
-    assert np.isclose(out["R_best"][0], 45.0)
-    assert np.isclose(out["R_rate_lo"][0], 45.0 * 2.7 / 4.1)
-    assert np.isclose(out["R_rate_hi"][0], 45.0 * 5.9 / 4.1)
-    assert np.isclose(out["R_shape_sfr2"][0], 45.0)
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -947,42 +891,6 @@ def test_kish_effective_sample_size_rejects_negative_weights():
         kish_effective_sample_size([1.0, -0.1, 0.5])
 
 
-def test_weighted_frac_err_uniform_weights_reduces_to_binomial_count():
-    """With unit weights, f = N_class/N and sigma = sqrt(N_class)/N."""
-    from grb_rates import weighted_frac_err
-
-    w = np.ones(100)
-    mask = np.zeros(100, dtype=bool)
-    mask[:25] = True
-    f, sigma = weighted_frac_err(w, mask)
-    assert f == pytest.approx(0.25)
-    assert sigma == pytest.approx(np.sqrt(25.0) / 100.0)
-
-
-def test_weighted_frac_err_matches_sqrt_sum_w2_over_total():
-    from grb_rates import weighted_frac_err
-
-    rng = np.random.default_rng(7)
-    w = rng.uniform(0.1, 10.0, 500)
-    mask = rng.random(500) < 0.3
-    f, sigma = weighted_frac_err(w, mask)
-    assert f == pytest.approx(w[mask].sum() / w.sum())
-    assert sigma == pytest.approx(np.sqrt(np.sum(w[mask] ** 2)) / w.sum())
-
-
-def test_weighted_frac_err_explicit_total_and_empty_population():
-    from grb_rates import weighted_frac_err
-
-    w = np.array([1.0, 2.0, 3.0])
-    mask = np.array([True, False, True])
-    f, sigma = weighted_frac_err(w, mask, w_total=10.0)
-    assert f == pytest.approx(4.0 / 10.0)
-    assert sigma == pytest.approx(np.sqrt(1.0 + 9.0) / 10.0)
-
-    f0, s0 = weighted_frac_err(np.zeros(5), np.ones(5, dtype=bool))
-    assert np.isnan(f0) and np.isnan(s0)
-
-
 # ─────────────────────────────────────────────────────────────────────
 # Bootstrap class-fraction intervals
 # ─────────────────────────────────────────────────────────────────────
@@ -1027,151 +935,6 @@ def test_bootstrap_class_fractions_empty_population_returns_nan():
     assert np.all(np.isnan(out))
 
 
-def test_bootstrap_class_fractions_se_matches_weighted_poisson():
-    """Bootstrap SE agrees with the analytic ratio-estimator SE.
-
-    The closed-form weighted-Poisson sigma_f = sqrt(sum w^2)/sum w holds
-    the denominator fixed; the ratio-estimator (bootstrap) SE carries the
-    (1 - f) factor, so the two agree most tightly for small fractions and
-    the bootstrap is modestly smaller for large ones.  We check the small-
-    fraction class to a few-percent relative tolerance.
-    """
-    from grb_rates import bootstrap_class_fractions, weighted_frac_err
-
-    rng = np.random.default_rng(11)
-    n = 20000
-    masks = np.zeros((2, n), dtype=bool)
-    masks[0, :1000] = True  # f ~ 0.05
-    masks[1, 1000:] = True
-    w = rng.uniform(0.2, 3.0, n)
-    lo, med, hi = bootstrap_class_fractions(
-        masks, w, n_boot=600, rng=rng, percentiles=(16.0, 50.0, 84.0)
-    )[0]
-    boot_se = 0.5 * (hi - lo)
-    _, analytic_se = weighted_frac_err(w, masks[0])
-    assert boot_se == pytest.approx(analytic_se, rel=0.15)
-
-
-# ─────────────────────────────────────────────────────────────────────
-# BNS jet breakout efficiency (Pais et al. 2025)
-# ─────────────────────────────────────────────────────────────────────
-def test_apply_bns_jet_breakout_multiplier():
-    """apply_bns_jet_breakout scales the rate by f_breakout."""
-    from grb_rates import apply_bns_jet_breakout
-
-    assert apply_bns_jet_breakout(100.0, 0.6) == pytest.approx(60.0)
-    np.testing.assert_allclose(
-        apply_bns_jet_breakout(np.array([10.0, 20.0]), 0.5), np.array([5.0, 10.0])
-    )
-
-
-def test_breakout_fraction_bns_band_ordering_and_bounds():
-    """Each class returns lo <= med <= hi within [0, 1]."""
-    from grb_rates import breakout_fraction_bns
-
-    rng = np.random.default_rng(1)
-    n = 400
-    class_masks = {
-        "sbGRB + blue KN": np.zeros(n, dtype=bool),
-        "lbGRB + red KN (disk)": np.zeros(n, dtype=bool),
-    }
-    class_masks["sbGRB + blue KN"][: n // 2] = True
-    class_masks["lbGRB + red KN (disk)"][n // 2 :] = True
-    M_disk = rng.uniform(1e-3, 0.1, n)
-    M_ej = rng.uniform(1e-4, 5e-3, n)
-    weights = rng.uniform(0.1, 1.0, n)
-
-    out = breakout_fraction_bns(class_masks, M_disk, M_ej, weights, n_draws=64)
-    for label, band in out.items():
-        assert band["lo"] <= band["med"] <= band["hi"], label
-        assert 0.0 <= band["lo"] <= 1.0 and 0.0 <= band["hi"] <= 1.0, label
-
-
-def test_breakout_fraction_bns_empty_class_is_nan():
-    """A class with zero weighted population yields NaN band entries."""
-    from grb_rates import breakout_fraction_bns
-
-    n = 50
-    class_masks = {
-        "Faint lbGRB": np.zeros(n, dtype=bool),  # empty
-        "lbGRB + red KN (disk)": np.ones(n, dtype=bool),
-    }
-    M_disk = np.full(n, 1e-2)
-    M_ej = np.full(n, 1e-3)
-    weights = np.ones(n)
-
-    out = breakout_fraction_bns(class_masks, M_disk, M_ej, weights, n_draws=32)
-    assert np.isnan(out["Faint lbGRB"]["med"])
-    assert np.isnan(out["Faint lbGRB"]["lo"])
-    assert np.isnan(out["Faint lbGRB"]["hi"])
-
-
-def test_breakout_fraction_bns_remnant_conditioning_suppresses_hmns():
-    """HMNS-class breakout is suppressed relative to a prompt-collapse class.
-
-    The long HMNS launch delay enters the (t_d/t_e)^2 term of Pais Eq. (4)
-    and lowers the breakout fraction relative to a prompt-collapse class
-    with identical per-system disk and ejecta masses.
-    """
-    from grb_rates import breakout_fraction_bns
-
-    n = 600
-    class_masks = {
-        "sbGRB + blue KN": np.zeros(n, dtype=bool),
-        "lbGRB + red KN (disk)": np.zeros(n, dtype=bool),
-    }
-    class_masks["sbGRB + blue KN"][: n // 2] = True
-    class_masks["lbGRB + red KN (disk)"][n // 2 :] = True
-    # Identical physical inputs across the two classes.
-    M_disk = np.full(n, 1e-2)
-    M_ej = np.full(n, 1e-3)
-    weights = np.ones(n)
-
-    out = breakout_fraction_bns(class_masks, M_disk, M_ej, weights, n_draws=128)
-    assert out["sbGRB + blue KN"]["med"] <= out["lbGRB + red KN (disk)"]["med"]
-
-
-def test_breakout_fraction_bns_mixed_population_in_literature_band():
-    """A realistic prompt+HMNS mix gives an aggregate f_breakout ~ 0.5-0.7.
-
-    Loose sanity check against the De Santis (2026) / Kunnumkai (2026)
-    population jet-fraction band.  Prompt-collapse remnants (clean funnel)
-    break out efficiently while long-delay HMNS remnants are strongly
-    suppressed, so a population split between the two lands near the
-    observationally favoured fraction.  The absolute value is only
-    accurate to a factor of a few given the Pais single-simulation
-    calibration, so the accepted window is deliberately wide.
-    """
-    from grb_rates import breakout_fraction_bns
-
-    rng = np.random.default_rng(3)
-    n = 2000
-    half = n // 2
-    class_masks = {
-        "lbGRB + red KN (HMNS)": np.zeros(n, dtype=bool),  # HMNS engine, suppressed
-        "lbGRB + red KN (disk)": np.zeros(n, dtype=bool),  # prompt collapse
-    }
-    class_masks["lbGRB + red KN (HMNS)"][:half] = True
-    class_masks["lbGRB + red KN (disk)"][half:] = True
-    # Disk masses bracketing the GW170817-like ~1.5e-3 Msun anchor and
-    # total ejecta up to the AT2017gfo ~0.05 Msun obstruction.
-    M_disk = rng.uniform(5e-4, 8e-3, n)
-    M_ej = rng.uniform(1e-3, 5e-2, n)
-    weights = rng.uniform(0.1, 1.0, n)
-
-    out = breakout_fraction_bns(class_masks, M_disk, M_ej, weights, n_draws=128)
-
-    # Prompt collapse breaks out far more readily than the HMNS engine.
-    assert out["lbGRB + red KN (disk)"]["med"] > out["lbGRB + red KN (HMNS)"]["med"]
-
-    # Population-weighted aggregate over the two classes.
-    agg = 0.0
-    for label, mask in class_masks.items():
-        w_frac = float(weights[mask].sum()) / float(weights.sum())
-        agg += w_frac * out[label]["med"]
-    assert 0.3 < agg < 0.8
-
-
 # ─────────────────────────────────────────────────────────────────────
 # EOS-marginalized BNS jet breakout (breakout_fraction_bns_eos)
 # ─────────────────────────────────────────────────────────────────────
@@ -1189,124 +952,6 @@ def _bns_masses(n, seed):
     a = rng.uniform(1.15, 1.65, n)
     b = rng.uniform(1.10, 1.55, n)
     return np.maximum(a, b), np.minimum(a, b)
-
-
-def test_breakout_fraction_bns_eos_returns_all_classes_ordered():
-    """All four canonical classes return ordered bands in [0, 1]."""
-    from grb_rates import breakout_fraction_bns_eos
-
-    m1, m2 = _bns_masses(500, seed=11)
-    rng = np.random.default_rng(11)
-    w = rng.uniform(0.1, 1.0, m1.size)
-    # Partition the sample across the four classes by m1 quartile so each is
-    # populated; the membership rule is irrelevant to the band invariants.
-    q = np.quantile(m1, [0.25, 0.5, 0.75])
-    masks = {
-        "sbGRB + blue KN": m1 < q[0],
-        "lbGRB + red KN (HMNS)": (m1 >= q[0]) & (m1 < q[1]),
-        "lbGRB + red KN (disk)": (m1 >= q[1]) & (m1 < q[2]),
-        "Faint lbGRB": m1 >= q[2],
-    }
-
-    out = breakout_fraction_bns_eos(masks, m1, m2, w, n_draws=48, rng=rng)
-    assert set(out) == set(_CANON_BNS_CLASSES)
-    for label, band in out.items():
-        assert band["lo"] <= band["med"] <= band["hi"], label
-        assert 0.0 <= band["lo"] <= 1.0 and 0.0 <= band["hi"] <= 1.0, label
-
-
-def test_breakout_fraction_bns_eos_envelope_contains_single_eos():
-    """The EOS envelope brackets any single-EOS band (spread is propagated).
-
-    ``EOS_MODELS`` iterates APR4 first, so a single-EOS run keyed on APR4 with
-    the same seed reproduces the APR4 contribution inside the full run exactly;
-    the full envelope (min lo, max hi over EOS) must then contain it.
-    """
-    from grb_physics import EOS_MODELS
-    from grb_rates import breakout_fraction_bns_eos
-
-    m1, m2 = _bns_masses(400, seed=5)
-    w = np.random.default_rng(5).uniform(0.1, 1.0, m1.size)
-    masks = {
-        "sbGRB + blue KN": np.arange(m1.size) % 2 == 0,
-        "lbGRB + red KN (disk)": np.arange(m1.size) % 2 == 1,
-    }
-
-    full = breakout_fraction_bns_eos(masks, m1, m2, w, n_draws=48, rng=np.random.default_rng(99))
-    apr4 = breakout_fraction_bns_eos(
-        masks,
-        m1,
-        m2,
-        w,
-        eos_models={"APR4": EOS_MODELS["APR4"]},
-        n_draws=48,
-        rng=np.random.default_rng(99),
-    )
-    for label in masks:
-        assert full[label]["lo"] <= apr4[label]["lo"] + 1e-12, label
-        assert full[label]["hi"] >= apr4[label]["hi"] - 1e-12, label
-
-
-def test_breakout_fraction_bns_eos_disk_wind_suppresses_hmns():
-    """Adding the disk wind to the HMNS obstruction never raises its breakout.
-
-    With a fixed seed the only difference between the two runs is the extra
-    ``hmns_wind_frac * M_disk`` obstruction on the HMNS class, so its breakout
-    fraction can only drop.  Prompt classes are untouched.
-    """
-    from grb_rates import breakout_fraction_bns_eos
-
-    m1, m2 = _bns_masses(500, seed=7)
-    w = np.ones(m1.size)
-    masks = {
-        "lbGRB + red KN (HMNS)": np.arange(m1.size) % 2 == 0,
-        "lbGRB + red KN (disk)": np.arange(m1.size) % 2 == 1,
-    }
-
-    wind = breakout_fraction_bns_eos(
-        masks, m1, m2, w, hmns_wind_frac=0.3, n_draws=64, rng=np.random.default_rng(3)
-    )
-    nowind = breakout_fraction_bns_eos(
-        masks, m1, m2, w, hmns_wind_frac=0.0, n_draws=64, rng=np.random.default_rng(3)
-    )
-    hmns = "lbGRB + red KN (HMNS)"
-    assert wind[hmns]["med"] <= nowind[hmns]["med"] + 1e-12
-    # The prompt class carries no wind term, so it is bit-for-bit unchanged.
-    disk = "lbGRB + red KN (disk)"
-    assert wind[disk]["med"] == pytest.approx(nowind[disk]["med"])
-
-
-def test_breakout_fraction_bns_eos_empty_class_is_nan():
-    """A class with zero weighted population yields NaN band entries."""
-    from grb_rates import breakout_fraction_bns_eos
-
-    m1, m2 = _bns_masses(120, seed=2)
-    w = np.ones(m1.size)
-    masks = {
-        "sbGRB + blue KN": np.zeros(m1.size, dtype=bool),  # empty
-        "lbGRB + red KN (disk)": np.ones(m1.size, dtype=bool),
-    }
-    out = breakout_fraction_bns_eos(masks, m1, m2, w, n_draws=32, rng=np.random.default_rng(0))
-    assert np.isnan(out["sbGRB + blue KN"]["med"])
-    assert np.isnan(out["sbGRB + blue KN"]["lo"])
-    assert np.isnan(out["sbGRB + blue KN"]["hi"])
-
-
-def test_breakout_fraction_bns_eos_reproducible_under_fixed_seed():
-    """Identical seeds give identical per-class bands."""
-    from grb_rates import breakout_fraction_bns_eos
-
-    m1, m2 = _bns_masses(300, seed=4)
-    w = np.random.default_rng(4).uniform(0.1, 1.0, m1.size)
-    masks = {
-        "lbGRB + red KN (HMNS)": np.arange(m1.size) % 2 == 0,
-        "Faint lbGRB": np.arange(m1.size) % 2 == 1,
-    }
-    a = breakout_fraction_bns_eos(masks, m1, m2, w, n_draws=40, rng=np.random.default_rng(13))
-    b = breakout_fraction_bns_eos(masks, m1, m2, w, n_draws=40, rng=np.random.default_rng(13))
-    for label in masks:
-        for k in ("med", "lo", "hi"):
-            assert a[label][k] == pytest.approx(b[label][k]), (label, k)
 
 
 def test_smooth_rate_curve_linear_edge_does_not_lift_z0():
@@ -1541,3 +1186,378 @@ def test_merger_weighted_mean_delay_below_intrinsic_mean_for_long_tail():
     r = merger_weighted_mean_delay_Gyr(tau, w, sfr=madau_fragos_2017_sfr)
     intrinsic = np.average(tau, weights=w)
     assert r["all_mergers"] < intrinsic < r["at_z0"]
+
+
+def test_cosmic_z_weights_scales_by_n_times_the_cell_share():
+    from grb_rates import cosmic_z_weights
+
+    grid = np.array([1e-4, 1e-3, 1e-2])
+    F = np.array([0.2, 0.3, 0.5])
+    w = np.array([1.0, 2.0, 4.0, 1.0])
+    out = cosmic_z_weights(w, np.array([1e-4, 1e-3, 1e-2, 1e-2]), grid, F)
+    np.testing.assert_allclose(out, w * np.array([0.6, 0.9, 1.5, 1.5]))
+    # F = 1/N is the simulation's own weighting.
+    np.testing.assert_allclose(
+        cosmic_z_weights(w, np.array([1e-4, 1e-3, 1e-2, 1e-2]), grid, np.full(3, 1 / 3)), w
+    )
+
+
+@pytest.mark.parametrize("bad_Z", [5e-4, 0.05])
+def test_cosmic_z_weights_rejects_a_metallicity_off_the_grid(bad_Z):
+    from grb_rates import cosmic_z_weights
+
+    grid = np.array([1e-4, 1e-3, 1e-2])
+    with pytest.raises(ValueError, match="not on the grid"):
+        cosmic_z_weights(np.ones(1), np.array([bad_Z]), grid, np.full(3, 1 / 3))
+
+
+def test_cosmic_z_weights_rejects_mismatched_shares():
+    from grb_rates import cosmic_z_weights
+
+    with pytest.raises(ValueError, match="shape"):
+        cosmic_z_weights(np.ones(1), np.array([1e-4]), np.array([1e-4, 1e-3]), np.ones(3) / 3)
+
+
+def test_powerlaw_index_from_dpdt_peak_uses_dpdt_not_the_per_dex_maximum():
+    """A flat per-dex curve has no per-dex maximum, but its dp/dt peaks at the low end."""
+    from grb_rates import powerlaw_index_from_dpdt_peak
+
+    x = np.logspace(1, 4, 301)
+    t = np.logspace(1.0, 4.0, 2000)
+    r = powerlaw_index_from_dpdt_peak(t, np.ones_like(t), x, np.ones_like(x), 1e4)
+    assert r["t_peak"] == pytest.approx(10.0)
+    assert r["w_frac"] == pytest.approx(1.0)
+    # Uniform in log t is dp/dt ~ t^-1.
+    assert r["alpha"] == pytest.approx(-1.0, abs=0.01)
+
+
+def test_powerlaw_index_from_dpdt_peak_counts_the_weight_above_the_peak():
+    from grb_rates import powerlaw_index_from_dpdt_peak
+
+    x = np.logspace(1, 4, 301)
+    density = np.where(x < 100.0, 0.0, 100.0 / x)
+    density[np.argmin(np.abs(x - 100.0))] = 1.0
+    t = np.array([50.0, 150.0, 300.0, 1000.0])
+    w = np.array([1.0, 1.0, 1.0, 1.0])
+    r = powerlaw_index_from_dpdt_peak(t, w, x, density, 1e4)
+    assert r["t_peak"] == pytest.approx(100.0, rel=0.02)
+    assert r["w_frac"] == pytest.approx(0.75)
+
+
+def _powerlaw_delays(rng, alpha, t_lo, t_hi, n):
+    """Inverse-CDF draw of dp/dt ~ t^alpha on [t_lo, t_hi], including alpha = -1."""
+    u = rng.random(n)
+    if alpha == -1.0:
+        return t_lo * (t_hi / t_lo) ** u
+    q = alpha + 1.0
+    return (t_lo**q + u * (t_hi**q - t_lo**q)) ** (1.0 / q)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("alpha", [-2.0, -1.5, -1.0, -0.7])
+def test_powerlaw_index_mle_recovers_an_injected_slope_with_an_honest_error(alpha):
+    """Importance-style weights: no bias, and the sandwich error matches the scatter."""
+    from grb_rates import powerlaw_index_mle
+
+    rng = np.random.default_rng(11)
+    found, sigmas = [], []
+    for _ in range(60):
+        t = _powerlaw_delays(rng, alpha, 40.0, 14100.0, 20000)
+        a, s = powerlaw_index_mle(t, rng.lognormal(0.0, 1.0, t.size), 40.0, 14100.0)
+        found.append(a)
+        sigmas.append(s)
+    assert np.mean(found) == pytest.approx(alpha, abs=0.004)
+    assert np.mean(sigmas) == pytest.approx(np.std(found), rel=0.35)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("t0", [20.0, 40.0, 100.0, 300.0])
+def test_peak_start_fit_is_unbiased_on_a_clean_rise(t0):
+    from grb_plot_style import weighted_kde_per_dex
+    from grb_rates import powerlaw_index_from_dpdt_peak
+
+    rng = np.random.default_rng(3)
+    t = _powerlaw_delays(rng, -1.2, t0, 14100.0, 200000)
+    w = np.ones(t.size)
+    x, p = weighted_kde_per_dex(t, w, 3.0, 14100.0, 0.04)
+    fit = powerlaw_index_from_dpdt_peak(t, w, x, p, 14100.0)
+    assert fit["alpha"] == pytest.approx(-1.2, abs=0.01)
+    # The kernel puts the maximum just above the sharp rise.
+    assert t0 <= fit["t_peak"] <= 1.25 * t0
+
+
+@pytest.mark.unit
+def test_peak_start_fit_is_pulled_by_an_early_bump_and_a_fixed_start_is_not():
+    """A bump below the tail moves the start onto it, so the index stops describing the tail."""
+    from grb_plot_style import weighted_kde_per_dex
+    from grb_rates import powerlaw_index_from_dpdt_peak, powerlaw_index_mle
+
+    rng = np.random.default_rng(11)
+    n, n_bump = 200000, 120000
+    t = np.r_[
+        _powerlaw_delays(rng, -1.0, 40.0, 14100.0, n - n_bump),
+        10 ** rng.normal(np.log10(20.0), 0.12, n_bump),
+    ]
+    t = t[(t >= 3.0) & (t <= 14100.0)]
+    w = np.ones(t.size)
+    x, p = weighted_kde_per_dex(t, w, 3.0, 14100.0, 0.04)
+    fit = powerlaw_index_from_dpdt_peak(t, w, x, p, 14100.0)
+    assert fit["t_peak"] < 25.0
+    assert fit["alpha"] < -1.25
+    assert powerlaw_index_mle(t, w, 100.0, 14100.0)[0] == pytest.approx(-1.0, abs=0.02)
+
+
+def _loglog_by_hand(t, w, lo, hi, bin_dex=0.1):
+    """The same line from np.polyfit, without grb_rates."""
+    n = max(int(round(np.log10(hi / lo) / bin_dex)), 3)
+    e = np.geomspace(lo, hi, n + 1)
+    h = np.histogram(t, e, weights=w)[0]
+    k = h > 0
+    return np.polyfit(
+        np.log10(np.sqrt(e[:-1] * e[1:]))[k], np.log10(h[k] / np.diff(e)[k] / w.sum()), 1
+    )
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("alpha", [-2.0, -1.5, -1.0, -0.7])
+def test_powerlaw_index_loglog_recovers_an_injected_slope(alpha):
+    from grb_rates import powerlaw_index_loglog
+
+    rng = np.random.default_rng(5)
+    t = _powerlaw_delays(rng, alpha, 40.0, 14100.0, 200000)
+    fit = powerlaw_index_loglog(t, np.ones(t.size), 40.0, 14100.0)
+    assert fit["alpha"] == pytest.approx(alpha, abs=0.01)
+    assert fit["n_empty"] == 0
+    assert fit["rms_dex"] < 0.05
+
+
+@pytest.mark.unit
+def test_powerlaw_index_loglog_matches_polyfit_and_recovers_the_normalisation():
+    from grb_rates import powerlaw_index_loglog
+
+    rng = np.random.default_rng(6)
+    t = _powerlaw_delays(rng, -1.3, 40.0, 14100.0, 300000)
+    w = rng.lognormal(0.0, 1.0, t.size)
+    fit = powerlaw_index_loglog(t, w, 40.0, 14100.0)
+    slope, intercept = _loglog_by_hand(t, w, 40.0, 14100.0)
+    assert fit["alpha"] == pytest.approx(slope, abs=1e-10)
+    assert fit["log10_norm"] == pytest.approx(intercept, abs=1e-10)
+    # The line is the density: the truncated power law's own normalisation.
+    q = -0.3
+    assert 10 ** fit["log10_norm"] == pytest.approx(q / (14100.0**q - 40.0**q), rel=0.05)
+
+
+@pytest.mark.unit
+def test_powerlaw_index_loglog_error_matches_the_scatter_and_a_bootstrap():
+    from grb_rates import powerlaw_index_loglog
+
+    rng = np.random.default_rng(7)
+    fits = [
+        powerlaw_index_loglog(
+            _powerlaw_delays(rng, -1.2, 40.0, 14100.0, 20000),
+            rng.lognormal(0.0, 1.0, 20000),
+            40.0,
+            14100.0,
+        )
+        for _ in range(80)
+    ]
+    scatter = np.std([f["alpha"] for f in fits])
+    assert np.mean([f["sigma"] for f in fits]) == pytest.approx(scatter, rel=0.3)
+
+    t = _powerlaw_delays(rng, -1.2, 40.0, 14100.0, 20000)
+    w = rng.lognormal(0.0, 1.0, t.size)
+    boots = []
+    for _ in range(80):
+        j = rng.integers(0, t.size, t.size)
+        boots.append(powerlaw_index_loglog(t[j], w[j], 40.0, 14100.0)["alpha"])
+    assert powerlaw_index_loglog(t, w, 40.0, 14100.0)["sigma"] == pytest.approx(
+        np.std(boots), rel=0.3
+    )
+
+
+@pytest.mark.unit
+def test_powerlaw_index_loglog_does_not_depend_on_the_weight_scale_or_the_bin_width():
+    from grb_rates import powerlaw_index_loglog
+
+    rng = np.random.default_rng(8)
+    t = _powerlaw_delays(rng, -1.1, 40.0, 14100.0, 400000)
+    w = np.ones(t.size)
+    base = powerlaw_index_loglog(t, w, 40.0, 14100.0)
+    scaled = powerlaw_index_loglog(t, 7.0 * w, 40.0, 14100.0)
+    assert scaled["alpha"] == pytest.approx(base["alpha"], abs=1e-12)
+    assert scaled["log10_norm"] == pytest.approx(base["log10_norm"], abs=1e-12)
+    for dex in (0.05, 0.2):
+        assert powerlaw_index_loglog(t, w, 40.0, 14100.0, bin_dex=dex)["alpha"] == pytest.approx(
+            base["alpha"], abs=0.005
+        )
+
+
+@pytest.mark.unit
+def test_powerlaw_index_loglog_counts_a_system_on_the_upper_edge_and_ignores_those_outside():
+    from grb_rates import powerlaw_index_loglog
+
+    rng = np.random.default_rng(9)
+    t = _powerlaw_delays(rng, -1.0, 40.0, 14100.0, 50000)
+    w = np.ones(t.size)
+    base = powerlaw_index_loglog(t, w, 40.0, 14100.0)["alpha"]
+    outside = np.r_[t, 1.0, 20000.0]
+    assert powerlaw_index_loglog(outside, np.ones(outside.size), 40.0, 14100.0)[
+        "alpha"
+    ] == pytest.approx(base, abs=1e-10)
+    edge = np.r_[t, 14100.0]
+    assert powerlaw_index_loglog(edge, np.ones(edge.size), 40.0, 14100.0)["alpha"] != base
+
+
+@pytest.mark.unit
+def test_powerlaw_index_loglog_edge_cases():
+    from grb_rates import powerlaw_index_loglog
+
+    with pytest.raises(ValueError):
+        powerlaw_index_loglog([1.0], [1.0], 10.0, 5.0)
+    with pytest.raises(ValueError):
+        powerlaw_index_loglog([1.0], [1.0], 0.0, 5.0)
+    with pytest.raises(ValueError):
+        powerlaw_index_loglog([1.0], [1.0], 1.0, 5.0, bin_dex=0.0)
+    # Fewer than three bins holding weight has no line.
+    few = powerlaw_index_loglog([45.0, 46.0, 5000.0], [1.0, 1.0, 1.0], 40.0, 14100.0)
+    assert np.isnan(few["alpha"]) and np.isnan(few["sigma"]) and few["n_empty"] == few["n_bins"] - 2
+    assert np.isnan(powerlaw_index_loglog(np.array([]), np.array([]), 40.0, 14100.0)["alpha"])
+    # Empty bins are dropped and counted, and a very sparse steep tail flattens.
+    rng = np.random.default_rng(10)
+    fits = [
+        powerlaw_index_loglog(t, np.ones(t.size), 46.0, 14100.0)
+        for t in (_powerlaw_delays(rng, -2.0, 46.0, 14100.0, 500) for _ in range(300))
+    ]
+    assert np.mean([f["n_empty"] for f in fits]) > 1.0
+    assert np.mean([f["alpha"] for f in fits]) == pytest.approx(-1.93, abs=0.015)
+
+
+@pytest.mark.unit
+def test_powerlaw_loglog_from_dpdt_peak_starts_at_the_maximum_and_is_unbiased():
+    from grb_plot_style import weighted_kde_per_dex
+    from grb_rates import powerlaw_loglog_from_dpdt_peak
+
+    rng = np.random.default_rng(11)
+    t = _powerlaw_delays(rng, -1.2, 40.0, 14100.0, 200000)
+    w = np.ones(t.size)
+    x, p = weighted_kde_per_dex(t, w, 3.0, 14100.0, 0.04)
+    fit = powerlaw_loglog_from_dpdt_peak(t, w, x, p, 14100.0)
+    assert fit["t_peak"] == pytest.approx(x[np.argmax(p / x)])
+    assert 40.0 <= fit["t_peak"] <= 50.0
+    assert fit["alpha"] == pytest.approx(-1.2, abs=0.01)
+    assert fit["w_frac"] == pytest.approx(w[t >= fit["t_peak"]].sum() / w.sum())
+
+
+@pytest.mark.unit
+def test_powerlaw_indices_in_windows_recovers_each_slope_of_a_broken_law():
+    from grb_rates import DTD_INDEX_WINDOWS_MYR, powerlaw_indices_in_windows
+
+    rng = np.random.default_rng(21)
+    (lo, mid), (_, hi) = DTD_INDEX_WINDOWS_MYR
+    # Equal weight on either side of the break: each window holds its own power law.
+    t = np.r_[
+        _powerlaw_delays(rng, -0.8, lo, mid, 200000), _powerlaw_delays(rng, -1.6, mid, hi, 200000)
+    ]
+    w = rng.lognormal(0.0, 1.0, t.size)
+    fits = powerlaw_indices_in_windows(t, w)
+    assert [f["alpha"] for f in fits] == pytest.approx([-0.8, -1.6], abs=0.02)
+    assert [f["alpha_loglog"] for f in fits] == pytest.approx([-0.8, -1.6], abs=0.02)
+    assert sum(f["w_frac"] for f in fits) == pytest.approx(1.0, abs=1e-6)
+    assert sum(f["n"] for f in fits) == t.size
+    assert all(f["ess"] < f["n"] for f in fits), "lognormal weights lower the effective sample"
+
+
+@pytest.mark.unit
+def test_powerlaw_indices_in_windows_sigma_matches_a_bootstrap():
+    from grb_rates import powerlaw_indices_in_windows
+
+    rng = np.random.default_rng(22)
+    t = _powerlaw_delays(rng, -1.2, 100.0, 14100.0, 20000)
+    w = rng.lognormal(0.0, 1.0, t.size)
+    fits = powerlaw_indices_in_windows(t, w)
+    boots = []
+    for _ in range(120):
+        j = rng.integers(0, t.size, t.size)
+        boots.append([f["alpha"] for f in powerlaw_indices_in_windows(t[j], w[j])])
+    assert [f["sigma"] for f in fits] == pytest.approx(np.std(boots, axis=0), rel=0.3)
+
+
+@pytest.mark.unit
+def test_powerlaw_indices_in_windows_ignores_a_change_outside_the_windows():
+    from grb_rates import powerlaw_indices_in_windows
+
+    rng = np.random.default_rng(23)
+    t = _powerlaw_delays(rng, -1.2, 100.0, 14100.0, 5000)
+    w = np.ones(t.size)
+    base = powerlaw_indices_in_windows(t, w)
+    # A peak moved around below the window cannot move a fixed-window index.
+    more = powerlaw_indices_in_windows(np.r_[t, np.full(2000, 40.0)], np.r_[w, np.ones(2000)])
+    assert [f["alpha"] for f in more] == pytest.approx([f["alpha"] for f in base], abs=1e-12)
+    assert more[0]["w_frac"] < base[0]["w_frac"]
+
+
+@pytest.mark.unit
+def test_powerlaw_indices_in_windows_empty_and_sparse_windows_are_nan():
+    from grb_rates import powerlaw_indices_in_windows
+
+    empty = powerlaw_indices_in_windows(np.array([]), np.array([]))
+    assert all(
+        np.isnan(f["alpha"]) and f["n"] == 0 and f["ess"] == 0.0 and np.isnan(f["w_frac"])
+        for f in empty
+    )
+    sparse = powerlaw_indices_in_windows(np.array([200.0, 300.0]), np.ones(2))
+    assert np.isnan(sparse[0]["alpha"]) and sparse[0]["n"] == 2 and sparse[1]["n"] == 0
+
+
+def _capped_mixture_delays(rng, alpha, f_expl, n, lo=1e3, hi=14100.0, mu=0.6, sd=0.4):
+    """STROOPWAFEL's form: draws from the target and from a narrow target region, w = pi/Q."""
+    from scipy.stats import norm
+
+    span = np.log(hi / lo)
+    n_expl = rng.binomial(n, f_expl)
+    b = alpha + 1.0
+    y_expl = np.log(1.0 + rng.random(n_expl) * np.expm1(b * span)) / b
+    y_adapt = rng.normal(mu, sd, 4 * n)
+    y_adapt = y_adapt[(y_adapt >= 0.0) & (y_adapt <= span)][: n - n_expl]
+    y = np.r_[y_expl, y_adapt]
+    target = b * np.exp(b * y) / np.expm1(b * span)
+    norm_a = norm.cdf((span - mu) / sd) - norm.cdf(-mu / sd)
+    w = target / (f_expl * target + (1.0 - f_expl) * norm.pdf(y, mu, sd) / norm_a)
+    return lo * np.exp(y), w
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("f_expl, ess_low, ess_high", [(0.05, 100.0, 260.0), (0.1, 180.0, 360.0)])
+def test_mle_error_stays_calibrated_for_capped_mixture_weights(f_expl, ess_low, ess_high):
+    """Weights capped at 1/f, a bulk with a high-weight group, at the sparsest sizes drawn."""
+    from grb_rates import kish_effective_sample_size, powerlaw_index_mle
+
+    rng = np.random.default_rng(41)
+    alpha = -1.5
+    fits, ess = [], []
+    for _ in range(300):
+        t, w = _capped_mixture_delays(rng, alpha, f_expl, 771)
+        assert w.max() <= 1.0 / f_expl + 1e-9
+        fits.append(powerlaw_index_mle(t, w, 1e3, 14100.0))
+        ess.append(kish_effective_sample_size(w))
+    fits = np.array(fits)
+    assert ess_low < np.median(ess) < ess_high
+    assert abs(fits[:, 0].mean() - alpha) < 0.03, "unbiased"
+    assert fits[:, 1].mean() == pytest.approx(fits[:, 0].std(), rel=0.2), (
+        "sigma matches the scatter"
+    )
+    assert 0.6 < np.mean(np.abs(fits[:, 0] - alpha) < fits[:, 1]) < 0.76
+
+
+@pytest.mark.unit
+def test_powerlaw_index_from_dpdt_peak_reports_the_effective_sample_of_its_fit_range():
+    from grb_plot_style import weighted_kde_per_dex
+    from grb_rates import kish_effective_sample_size, powerlaw_index_from_dpdt_peak
+
+    rng = np.random.default_rng(42)
+    t = _powerlaw_delays(rng, -1.2, 40.0, 14100.0, 20000)
+    w = rng.lognormal(0.0, 1.0, t.size)
+    x, p = weighted_kde_per_dex(t, w, 3.0, 14100.0, 0.04)
+    fit = powerlaw_index_from_dpdt_peak(t, w, x, p, 14100.0)
+    assert fit["ess"] == pytest.approx(kish_effective_sample_size(w[t >= fit["t_peak"]]))
+    assert fit["ess"] < t.size

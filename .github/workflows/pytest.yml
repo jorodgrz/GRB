@@ -49,7 +49,7 @@ jobs:
       - name: Install minimal runtime + pytest
         run: |
           python -m pip install --upgrade pip
-          pip install "numpy>=1.23" "scipy>=1.10" "h5py>=3.7" "pandas>=2.0" "astropy>=5.0" "matplotlib>=3.7" "pytest>=7.4" "pytest-cov>=4.1"
+          pip install "numpy>=1.23" "scipy>=1.10" "h5py>=3.7" "pandas>=2.0" "astropy>=5.0" "galpy>=1.10" "matplotlib>=3.7" "tol-colors>=2.2" "pytest>=7.4" "pytest-cov>=4.1"
           pip install "git+https://github.com/TeamCOMPAS/COMPAS.git@81722d4483609446a2a40cce4028e2743544c187#egg=compas_python_utils"
 
       - name: Run unit + anchors with coverage gate
@@ -71,7 +71,7 @@ jobs:
       - name: Install minimal runtime + pytest + nbclient
         run: |
           python -m pip install --upgrade pip
-          pip install "numpy>=1.23" "scipy>=1.10" "h5py>=3.7" "pandas>=2.0" "astropy>=5.0" "matplotlib>=3.7" "pytest>=7.4" "pytest-cov>=4.1" "nbclient>=0.10" "nbformat>=5.10"
+          pip install "numpy>=1.23" "scipy>=1.10" "h5py>=3.7" "pandas>=2.0" "astropy>=5.0" "galpy>=1.10" "matplotlib>=3.7" "tol-colors>=2.2" "pytest>=7.4" "pytest-cov>=4.1" "nbclient>=0.10" "nbformat>=5.10"
           pip install "git+https://github.com/TeamCOMPAS/COMPAS.git@81722d4483609446a2a40cce4028e2743544c187#egg=compas_python_utils"
 
       - name: Note about data/
@@ -101,7 +101,7 @@ jobs:
       - name: Install minimal runtime + pytest + nbclient
         run: |
           python -m pip install --upgrade pip
-          pip install "numpy>=1.23" "scipy>=1.10" "h5py>=3.7" "pandas>=2.0" "astropy>=5.0" "matplotlib>=3.7" "pytest>=7.4" "pytest-cov>=4.1" "nbclient>=0.10" "nbformat>=5.10"
+          pip install "numpy>=1.23" "scipy>=1.10" "h5py>=3.7" "pandas>=2.0" "astropy>=5.0" "galpy>=1.10" "matplotlib>=3.7" "tol-colors>=2.2" "pytest>=7.4" "pytest-cov>=4.1" "nbclient>=0.10" "nbformat>=5.10"
           pip install "git+https://github.com/TeamCOMPAS/COMPAS.git@81722d4483609446a2a40cce4028e2743544c187#egg=compas_python_utils"
 
       - name: Note about data/

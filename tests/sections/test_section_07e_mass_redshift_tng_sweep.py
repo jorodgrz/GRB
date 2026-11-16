@@ -45,59 +45,46 @@ def test_caption_numbers_appear_in_the_stored_output():
     _, caption, out = _section_cells()
     assert out, "Section 7e has no stored output; run the cell"
     for s in (
-        "97.510",
-        "28.966",
-        "9.401",
-        "2.512",
-        "145.086",
-        "58.625",
-        "2.009",
-        "0.514",
-        "53.3",
-        "23.2",
-        "20.9",
-        "26.4",
-        "2.72 [ 3.55]",
-        "3.06 [ 3.89]",
-        "9.34 [14.20]",
-        "8.43 [14.43]",
-        "11.28 [22.07]",
-        "10.60 [16.79]",
-        "10.80 [17.18]",
-        "11.10 [20.97]",
-        "     371",
+        "63.018",
+        "19.294",
+        "5.929",
+        "1.474",
+        "144.792",
+        "58.471",
+        "1.963",
+        "0.505",
+        "52.5",
+        "29.9",
+        "27.3",
+        "33.8",
+        "2.72 [ 3.52]",
+        "2.98 [ 3.85]",
+        "9.35 [14.20]",
+        "8.45 [14.43]",
+        "11.49 [22.07]",
+        "10.73 [16.88]",
+        "10.92 [17.29]",
+        "11.21 [21.01]",
+        "     359",
     ):
         assert s in out, s
     for s in (
-        "3.37",
-        "2.47",
-        "3.74",
-        "3.91",
-        "53.3",
-        "23.2",
-        "20.9",
-        "26.4",
+        "3.27",
+        "2.48",
+        "52.5",
+        "29.9",
         "2.72",
-        "3.06",
-        "3.55",
-        "3.89",
-        "9.34",
-        "8.43",
-        "11.28",
+        "2.98",
+        "9.35",
+        "8.45",
+        "11.49",
         "14.20",
         "22.07",
-        "16.79",
-        "17.18",
-        "20.97",
-        "371",
+        "359",
         "2.5376",
         "2.5552",
         "1.2600",
         "1.2776",
-        "6.5 percent",
-        "8.3 percent",
-        "30 percent",
-        "Z = 0.0114, 0.0102, 0.0091 and 0.0082",
     ):
         assert s in caption, s
     assert not re.search("[–—]", caption), "no en or em dashes in captions"
@@ -152,7 +139,7 @@ def test_tng100_spike_share_recomputes():
     d = grb_io.filter_systems(d, cold_stable_ns_mask(d["m1"], d["m2"], m_tov=M_TOV))
     m_tot = d["m1"] + d["m2"]
     spike = ((m_tot >= 2.5375) & (m_tot <= 2.5378)) | ((m_tot >= 2.5551) & (m_tot <= 2.5554))
-    for zm, expected in ((0.2, 53.3), (8.0, 23.2)):
+    for zm, expected in ((0.2, 52.46), (8.0, 29.90)):
         w = per_system_rate_weights(
             zm, z, t, tf, nf, p_draw, dP, mets, d["metallicity"], d["delay_time"], d["weights"]
         )
@@ -346,8 +333,8 @@ def test_kde_curves_follow_weighted_histograms(_samples):
                     worst["teeth"] = max(worst["teeth"], rel[near].max(initial=0.0))
                     rel = rel[~near]
                 worst[pop] = max(worst[pop], rel.max())
-    # caption: 6.5 percent (BNS), 8.3 percent (BHNS), up to 30 percent at the teeth
-    assert worst["BNS"] < 0.066, worst
+    # 7.0 percent (BNS), 8.3 percent (BHNS), up to 30 percent at the teeth
+    assert worst["BNS"] < 0.072, worst
     assert worst["BHNS"] < 0.084, worst
     assert worst["teeth"] < 0.305, worst
 

@@ -71,9 +71,9 @@ def rates_tng100(bns_a_path):
 
 def test_tng100_local_bns_rates_match_the_caption(rates_tng100):
     _, R = rates_tng100
-    assert R["fit"][0] == pytest.approx(46.91, abs=0.02)
-    assert R["data"][0] == pytest.approx(38.34, abs=0.02)
-    assert R["data"][0] / R["fit"][0] == pytest.approx(0.817, abs=0.002)
+    assert R["fit"][0] == pytest.approx(30.34, abs=0.02)
+    assert R["data"][0] == pytest.approx(25.52, abs=0.02)
+    assert R["data"][0] / R["fit"][0] == pytest.approx(0.841, abs=0.002)
 
 
 def test_table_and_fit_agree_away_from_z0(rates_tng100):

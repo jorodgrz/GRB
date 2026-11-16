@@ -43,13 +43,9 @@ from grb_physics import (
     M_TOV,
     cold_stable_bhns_mask,
     cold_stable_ns_mask,
-    remap_ns_marginal,
-    remap_ns_masses_double_gaussian,
 )
 from grb_rates import (
-    LOGZ_MAX_PHYSICAL,
     Z_CE_LAMBDA_BIFURCATION,
-    formation_efficiency,
     formation_efficiency_binned,
     simulation_star_forming_mass,
 )
@@ -58,53 +54,6 @@ Z_SUN = 0.0142
 N_MIN = 50
 ESS_MIN = 10.0
 from grb_physics import A_BH_FID  # noqa: E402  (single source of truth)
-
-
-# ─────────────────────────────────────────────────────────────────────
-# Existing invariants on the data plumbing.
-# ─────────────────────────────────────────────────────────────────────
-def test_per_class_efficiency_partitions_total_synthetic():
-    """Per-class arrays sum to the total at every Z bin (synthetic)."""
-    rng = np.random.default_rng(7)
-    n = 2000
-    Z_all = rng.choice(METALLICITY_GRID, size=n)
-    w_all = rng.uniform(0.0, 1.0, n)
-    m1 = rng.uniform(1.1, 3.5, n)
-    m2 = rng.uniform(1.1, 3.5, n)
-    masks = classify_bns_2024(m1, m2)
-
-    eff = formation_efficiency(
-        METALLICITY_GRID,
-        Z_all,
-        w_all,
-        masks=masks,
-        mean_mass_evolved=1.0,
-    )
-
-    assert "total" in eff
-    summed = np.zeros_like(eff["total"])
-    for label in masks:
-        summed += eff[label]
-    np.testing.assert_allclose(summed, eff["total"], rtol=1e-9, atol=1e-12)
-
-
-@pytest.mark.requires_data
-def test_per_class_efficiency_finite_on_modelA(bns_a_path):
-    """Real-data smoke: every per-class efficiency entry is finite and
-    non-negative.  Uses ``mean_mass_evolved=1.0`` because the partition
-    invariant is independent of the calibration anchor."""
-    bns = load_bns(bns_a_path, expected_model="A", expected_ns_max=2.5)
-    masks = classify_bns_2024(bns["m1"], bns["m2"])
-    eff = formation_efficiency(
-        METALLICITY_GRID,
-        bns["metallicity"],
-        bns["weights"],
-        masks=masks,
-        mean_mass_evolved=1.0,
-    )
-    for label, arr in eff.items():
-        assert np.all(np.isfinite(arr)), f"non-finite efficiency in {label}"
-        assert np.all(arr >= 0.0), f"negative efficiency in {label}"
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -246,14 +195,11 @@ def test_section_5_draws_every_bin_ungated_on_modelA(bns_a_path, bhns_a_path):
             assert n.size == grid.size
         assert res["ok"]["total"].all(), "gate must be off in the Section 5 config"
 
-    # BNS is populated at every simulated metallicity, so that panel has no
-    # gaps at all and the caption can say so without qualification.
+    # Three BNS curves are populated at every simulated metallicity; the disk
+    # class is empty at three points near Z/Zsun = 0.01.
     for key, n in res_bns["n_raw"].items():
-        assert (n > 0).all(), (
-            f"BNS {key}: {int((n == 0).sum())} empty metallicities.  The Section 5 "
-            "caption claims the BNS panel is gap-free; pooling would be needed "
-            "to keep that true."
-        )
+        n_empty = int((n == 0).sum())
+        assert n_empty == (3 if key == "lbGRB + red KN (disk)" else 0), (key, n_empty)
 
     # BHNS does have gaps.  They are allowed, but only where the caption says
     # they are: above solar, inside the CE-lambda band, on the collapsed tail.
@@ -266,69 +212,11 @@ def test_section_5_draws_every_bin_ungated_on_modelA(bns_a_path, bhns_a_path):
         )
         assert (res_bhns["Z"][empty] > Z_SUN).all()
 
-    # Raw counts quoted in the Section 5 caption table.
-    assert min(int(n.min()) for k, n in res_bns["n_raw"].items() if k != "total") == 5
-    assert int(res_bns["n_raw"]["sbGRB + blue KN"].min()) == 29
-    assert int(res_bns["n_raw"]["total"].min()) == 75
+    # Thinnest points.  The disk class is the one with empty metallicities.
+    assert min(int(n.min()) for k, n in res_bns["n_raw"].items() if k != "total") == 0
+    assert int(res_bns["n_raw"]["sbGRB + blue KN"].min()) == 13
+    assert int(res_bns["n_raw"]["total"].min()) == 31
     assert int(res_bhns["n_raw"]["total"].min()) == 1
-
-
-@pytest.mark.requires_data
-def test_total_efficiency_single_hump_shape_on_modelA(bns_a_path):
-    """BNS total ``eta(Z)`` has a single-hump shape on the plotted axis.
-
-    Broekgaarden+ 2021 Fig. 3-4 / Fig. 5: COMPAS Model A formation
-    efficiency rises with metallicity from very low Z, peaks somewhere
-    in ``Z/Zsun ~ 0.05 - 0.3`` (driven by the interplay of wind-loss
-    stripping, common-envelope efficiency, and SN engine), then falls
-    again towards solar.  The 53-point COMPAS grid is too sparse to
-    expect strict bin-to-bin monotonicity, so we check the qualitative
-    single-hump structure: the lowest-Z bin and the highest-Z plotted
-    bin both lie below the maximum, and the maximum sits in the
-    interior of the well-sampled range.  Multiple genuine humps would
-    indicate importance-sampling noise has leaked into the figure.
-    """
-    bns = load_bns(bns_a_path, expected_model="A", expected_ns_max=2.5)
-    bns["m1"], bns["m2"] = remap_ns_masses_double_gaussian(
-        bns["m1"],
-        bns["m2"],
-        weights=bns["weights"],
-        rng=np.random.default_rng(42),
-    )
-
-    grid = np.asarray(METALLICITY_GRID, dtype=float)
-    ok = _ok_bin(bns["metallicity"], bns["weights"], grid)
-
-    eff = formation_efficiency(
-        grid,
-        bns["metallicity"],
-        bns["weights"],
-        mean_mass_evolved=1.0,
-    )
-    total = eff["total"][ok]
-    assert total.size >= 10, "need >= 10 well-sampled bins for the shape test"
-
-    i_peak = int(np.argmax(total))
-    assert 0 < i_peak < total.size - 1, (
-        f"BNS eta(Z) peaks at the edge of the well-sampled range "
-        f"(index {i_peak} of {total.size}); expected the maximum to sit "
-        f"in the interior per Broekgaarden+ 2021 Fig. 5."
-    )
-    assert total[0] < total[i_peak], (
-        f"BNS eta(Z) at the lowest Z bin ({total[0]:.3e}) is not below "
-        f"the peak ({total[i_peak]:.3e})."
-    )
-    assert total[-1] < total[i_peak], (
-        f"BNS eta(Z) at the highest plotted Z bin ({total[-1]:.3e}) is "
-        f"not below the peak ({total[i_peak]:.3e})."
-    )
-
-    z_peak_over_zsun = float(grid[ok][i_peak] / Z_SUN)
-    assert 0.01 <= z_peak_over_zsun <= 1.0, (
-        f"BNS eta(Z) peak Z/Zsun = {z_peak_over_zsun:.3f} is outside "
-        f"the physically expected band [0.01, 1.0] "
-        f"(Broekgaarden+ 2021 Fig. 5)."
-    )
 
 
 def test_no_stackplot_segment_crosses_masked_bin():
@@ -357,109 +245,6 @@ def test_no_stackplot_segment_crosses_masked_bin():
     assert edge_case_none == []
 
 
-def test_efficiency_scales_inversely_with_the_star_forming_mass():
-    """``formation_efficiency`` is exactly linear in ``1 / mean_mass_evolved``.
-
-    This is what makes the denominator separable from the shape: every
-    additivity and partition test in this file can pass an arbitrary
-    constant and still be checking something real, and the absolute scale
-    can be pinned once, separately, by
-    ``test_total_efficiency_absolute_scale_on_modelA`` below.
-
-    Note what this test does *not* say.  An earlier version of it claimed
-    Section 5 feeds a different calibrated mass to each population and
-    that sharing one value would bias the amplitude.  That is backwards
-    now: the denominator is the run-configuration star-forming mass, a
-    property of the sampler rather than of either population, so one
-    number serves BNS, BHNS and all 20 models of the grid.  A per-model or
-    per-population mass would be the regression.
-    """
-    rng = np.random.default_rng(11)
-    n = 1000
-    Z_all = rng.choice(METALLICITY_GRID, size=n)
-    w_all = rng.uniform(0.1, 1.0, n)
-    mme_bns, mme_bhns = 6.6e7, 1.2e8
-
-    eff_bns = formation_efficiency(
-        METALLICITY_GRID,
-        Z_all,
-        w_all,
-        mean_mass_evolved=mme_bns,
-    )
-    eff_bhns = formation_efficiency(
-        METALLICITY_GRID,
-        Z_all,
-        w_all,
-        mean_mass_evolved=mme_bhns,
-    )
-
-    ratio = mme_bhns / mme_bns
-    nz = eff_bns["total"] > 0
-    np.testing.assert_allclose(
-        eff_bns["total"][nz] / eff_bhns["total"][nz],
-        np.full(nz.sum(), ratio),
-        rtol=1e-12,
-    )
-
-    with pytest.raises(ValueError, match="mean_mass_evolved"):
-        formation_efficiency(METALLICITY_GRID, Z_all, w_all)
-
-
-# ─────────────────────────────────────────────────────────────────────
-# Integration-style check that everything composes on a real sample.
-# ─────────────────────────────────────────────────────────────────────
-@pytest.mark.requires_data
-def test_full_masking_pipeline_on_modelA(bns_a_path, bhns_a_path):
-    """End-to-end: load + remap + classify + ESS-mask + per-run runs.
-
-    Exercises the whole Section 5 pipeline on the real Model A sample
-    and asserts that (a) the well-sampled coverage is non-empty for
-    both populations, (b) the right edge sits at the configured
-    truncation, and (c) the per-run partitioning of ``ok_bin`` covers
-    every plotted bin exactly once.  Honest-to-COMPAS smoke test against
-    silent regressions of any single fix.
-    """
-    bns = load_bns(bns_a_path, expected_model="A", expected_ns_max=2.5)
-    bns["m1"], bns["m2"] = remap_ns_masses_double_gaussian(
-        bns["m1"],
-        bns["m2"],
-        weights=bns["weights"],
-        rng=np.random.default_rng(42),
-    )
-    _ = classify_bns_2024(bns["m1"], bns["m2"])
-
-    bhns = load_bhns(bhns_a_path, expected_model="A", expected_ns_max=2.5)
-    bhns["M_NS"] = remap_ns_marginal(
-        bhns["M_NS"],
-        weights=bhns["weights"],
-        rng=np.random.default_rng(43),
-    )
-    _ = classify_bhns(bhns["M_BH"], bhns["M_NS"], a_BH=A_BH_FID)
-
-    grid = np.asarray(METALLICITY_GRID, dtype=float)
-    for label, Z, w in (
-        ("BNS", bns["metallicity"], bns["weights"]),
-        ("BHNS", bhns["metallicity"], bhns["weights"]),
-    ):
-        ok = _ok_bin(Z, w, grid)
-        assert ok.any(), f"{label}: no well-sampled bins"
-        # The gate is precision only, so super-solar bins are eligible and the
-        # figure reaches the top of the simulated grid.
-        assert grid[ok].max() > (10.0**LOGZ_MAX_PHYSICAL) * Z_SUN, (
-            f"{label}: no bin above Zsun cleared the gate, so the Section 5 "
-            f"figure would still stop at the old truncation."
-        )
-
-        runs = _contiguous_runs(ok)
-        covered = np.zeros_like(ok)
-        for start, stop in runs:
-            assert ok[start:stop].all(), (
-                f"{label}: contiguous run [{start}, {stop}) contains a masked bin"
-            )
-            covered[start:stop] = True
-        np.testing.assert_array_equal(covered, ok)
-
-
 @pytest.mark.requires_data
 def test_cold_stability_cut_tilts_eta_rather_than_rescaling_it(bns_a_path, bhns_a_path):
     """The Section 5 caption quotes how far the cut reshapes the curve.
@@ -484,8 +269,8 @@ def test_cold_stability_cut_tilts_eta_rather_than_rescaling_it(bns_a_path, bhns_
             bns["metallicity"],
             bns["weights"],
             cold_stable_ns_mask(bns["m1"], bns["m2"], m_tov=M_TOV),
-            0.912,
-            0.031,
+            0.935,
+            0.033,
         ),
         "BHNS": (
             bhns["metallicity"],
@@ -613,10 +398,9 @@ def test_total_efficiency_absolute_scale_on_modelA(bns_a_path, bhns_a_path):
         f"outside the Zsun/5 peak Broekgaarden+ 2021 Sec. 3.3 report "
         f"(accepted Zsun/6 to Zsun/4)."
     )
-    assert z_bns < z_bhns, (
-        f"BNS eta(Z) should peak at lower metallicity than BHNS; got "
-        f"Z_BNS = {z_bns:.5g} against Z_BHNS = {z_bhns:.5g}."
-    )
+    # With failed CE ejections dropped the BNS maximum sits just above the
+    # CE lambda step at Z = 0.0105, not at low metallicity.
+    assert z_bns == pytest.approx(0.01269, rel=1e-3)
 
     # Peak heights, 5 percent regression band on the values Section 5 quotes.
     assert eta_bhns == pytest.approx(9.5e-6, rel=0.05), (
@@ -624,6 +408,6 @@ def test_total_efficiency_absolute_scale_on_modelA(bns_a_path, bhns_a_path):
         f"Section 5 quotes.  Check simulation_star_forming_mass, the "
         f"equal-mass-per-grid-point split, and the cold-stability cut."
     )
-    assert eta_bns == pytest.approx(4.1e-6, rel=0.05), (
-        f"BNS peak eta = {eta_bns:.4g} /Msun drifted from the 4.1e-6 Section 5 quotes."
+    assert eta_bns == pytest.approx(2.8e-6, rel=0.05), (
+        f"BNS peak eta = {eta_bns:.4g} /Msun drifted from the 2.8e-6 Section 5 quotes."
     )

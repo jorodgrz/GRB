@@ -31,21 +31,12 @@ import numpy as np
 import pytest
 
 from grb_physics import (
-    _MEAN_MASS_EVOLVED_VALUE,
-    EOS_MODELS,
     M_TOV,
-    NS_REMAP_M_MIN,
     _compactness,
-    _truncated_double_gauss_cdf,
     bhns_dynamical_ejecta,
-    bns_disk_mass,
-    bns_dynamical_ejecta,
-    effective_aligned_spin,
     foucart_disk_mass,
     foucart_remnant_mass,
-    mcrit_to_r14,
     ns_radius,
-    ns_radius_from_eos,
     r_isco,
 )
 
@@ -89,48 +80,6 @@ def test_ns_radius_above_M_TOV_returns_nan():
     assert np.isnan(R).all()
 
 
-@pytest.mark.parametrize("eos_name", list(EOS_MODELS.keys()))
-def test_ns_radius_from_eos_recovers_per_EOS_anchors(eos_name):
-    """``ns_radius_from_eos(1.4, eos) == EOS_MODELS[eos]['R_1p4']``.
-
-    The EOS-anchored helper forwards ``R_1p4`` and ``M_TOV`` from the
-    named EOS to ``ns_radius``; at the 1.4 Msun anchor it must return
-    the tabulated ``R_1p4``, and at ``M_TOV`` the value drops to
-    ``0.85 * R_1p4`` per the cubic suppression.
-    """
-    eos = EOS_MODELS[eos_name]
-    R_anchor = float(ns_radius_from_eos(1.4, eos_name))
-    R_top = float(ns_radius_from_eos(eos["M_TOV"], eos_name))
-    assert R_anchor == pytest.approx(eos["R_1p4"], rel=1e-12)
-    assert R_top == pytest.approx(0.85 * eos["R_1p4"], rel=1e-12)
-
-
-# ---------------------------------------------------------------------------
-# mcrit_to_r14: linear interpolation between APR4 and DD2
-# ---------------------------------------------------------------------------
-def test_mcrit_to_r14_at_apr4_anchor():
-    """At ``M_crit = APR4.M_crit``, return APR4 ``R_1p4`` exactly."""
-    apr4 = EOS_MODELS["APR4"]
-    assert float(mcrit_to_r14(apr4["M_crit"])) == pytest.approx(apr4["R_1p4"], rel=1e-12)
-
-
-def test_mcrit_to_r14_at_dd2_anchor():
-    """At ``M_crit = DD2.M_crit``, return DD2 ``R_1p4`` exactly."""
-    dd2 = EOS_MODELS["DD2"]
-    assert float(mcrit_to_r14(dd2["M_crit"])) == pytest.approx(dd2["R_1p4"], rel=1e-12)
-
-
-def test_mcrit_to_r14_midpoint_is_average_of_anchors():
-    """Midpoint of (APR4.M_crit, DD2.M_crit) maps to the average of
-    ``R_1p4`` (linear interpolation, no curvature)."""
-    apr4 = EOS_MODELS["APR4"]
-    dd2 = EOS_MODELS["DD2"]
-    mc_mid = 0.5 * (apr4["M_crit"] + dd2["M_crit"])
-    R_mid = float(mcrit_to_r14(mc_mid))
-    expected = 0.5 * (apr4["R_1p4"] + dd2["R_1p4"])
-    assert R_mid == pytest.approx(expected, rel=1e-12)
-
-
 # ---------------------------------------------------------------------------
 # _compactness: GW170817 canonical + vectorisation
 # ---------------------------------------------------------------------------
@@ -155,29 +104,6 @@ def test_compactness_vectorisation_parity():
     vec = _compactness(M, R)
     loop = np.array([_compactness(float(m), float(r)) for m, r in zip(M, R)])
     np.testing.assert_allclose(vec, loop, rtol=1e-15)
-
-
-# ---------------------------------------------------------------------------
-# _truncated_double_gauss_cdf: boundary conditions and monotonicity
-# ---------------------------------------------------------------------------
-def test_truncated_double_gauss_cdf_zero_at_m_min():
-    """The renormalised CDF must satisfy ``F(m_min) = 0``."""
-    F = float(_truncated_double_gauss_cdf(NS_REMAP_M_MIN, NS_REMAP_M_MIN, M_TOV))
-    assert F == pytest.approx(0.0, abs=1e-15)
-
-
-def test_truncated_double_gauss_cdf_one_at_m_max():
-    """The renormalised CDF must satisfy ``F(m_max) = 1``."""
-    F = float(_truncated_double_gauss_cdf(M_TOV, NS_REMAP_M_MIN, M_TOV))
-    assert F == pytest.approx(1.0, abs=1e-12)
-
-
-def test_truncated_double_gauss_cdf_monotone_on_grid():
-    """``F`` is strictly non-decreasing across ``[m_min, m_max]``."""
-    grid = np.linspace(NS_REMAP_M_MIN, M_TOV, 256)
-    F = _truncated_double_gauss_cdf(grid, NS_REMAP_M_MIN, M_TOV)
-    diffs = np.diff(F)
-    assert (diffs >= -1e-12).all()
 
 
 # ---------------------------------------------------------------------------
@@ -306,115 +232,6 @@ def test_foucart_disk_mass_clip_propagation():
     assert d_chi[1] == 0.0
 
 
-# ---------------------------------------------------------------------------
-# bns_disk_mass: symmetry, R override, and the documented KF2020
-# sharp transition around R_1.4 ~ 12 to 13 km
-# ---------------------------------------------------------------------------
-def test_bns_disk_mass_symmetric_in_m1_m2():
-    """KF2020 disk mass is built from the lighter NS compactness; the
-    helper must therefore be symmetric under ``(M1, M2)`` swap."""
-    M1, M2 = 1.46, 1.27
-    a = float(bns_disk_mass(M1, M2, R_1p4_km=12.0))
-    b = float(bns_disk_mass(M2, M1, R_1p4_km=12.0))
-    assert a == pytest.approx(b, rel=1e-12)
-
-
-def test_bns_disk_mass_explicit_radii_override_matches_default_at_1p4_msun():
-    """At ``M1 >= M2 >= 1.4 Msun``, passing ``R1_km`` / ``R2_km``
-    explicitly with ``ns_radius`` values matches the default path."""
-    M1, M2 = 1.6, 1.5
-    default = float(bns_disk_mass(M1, M2, R_1p4_km=12.0))
-    R1 = float(ns_radius(M1, R_1p4_km=12.0))
-    R2 = float(ns_radius(M2, R_1p4_km=12.0))
-    explicit = float(bns_disk_mass(M1, M2, R1_km=R1, R2_km=R2))
-    assert explicit == pytest.approx(default, rel=1e-12)
-
-
-def test_bns_disk_mass_hits_floor_at_compact_light_ns():
-    """At ``R_1.4 = 11 km`` (compact), the KF2020 ``a * C_1 + c``
-    term is negative and the floor at ``5e-4 * M_b_tot`` kicks in.
-    Docstring claim verified numerically for a GW170817-like binary.
-    """
-    M1, M2 = 1.46, 1.27
-    M_disk = float(bns_disk_mass(M1, M2, R_1p4_km=11.0))
-    assert 1e-3 < M_disk < 3e-3
-
-
-def test_bns_disk_mass_sharp_transition_between_r14_12_and_13():
-    """The KF2020 BNS disk fit jumps roughly two orders of magnitude
-    as ``R_1.4`` crosses ~ 12.1 km at a GW170817-like binary; the
-    warning in the docstring is locked in here."""
-    M1, M2 = 1.46, 1.27
-    low = float(bns_disk_mass(M1, M2, R_1p4_km=12.0))
-    high = float(bns_disk_mass(M1, M2, R_1p4_km=13.0))
-    assert low < 5e-3
-    assert high > 0.1
-    assert high / low > 100.0
-
-
-# ---------------------------------------------------------------------------
-# bns_dynamical_ejecta: symmetry, GW170817-band
-# ---------------------------------------------------------------------------
-def test_bns_dynamical_ejecta_symmetric_in_m1_m2():
-    """KF2020 BNS dynamical ejecta is symmetric under ``(M1, M2)``
-    swap (the two ``term1 / term2`` pieces switch roles)."""
-    M1, M2 = 1.46, 1.27
-    a = float(bns_dynamical_ejecta(M1, M2, R_1p4_km=12.0))
-    b = float(bns_dynamical_ejecta(M2, M1, R_1p4_km=12.0))
-    assert a == pytest.approx(b, rel=1e-12)
-
-
-def test_bns_dynamical_ejecta_gw170817_finite_and_in_kf2020_band():
-    """GW170817-like input (M1 = 1.46, M2 = 1.27, R_1p4 = 12 km) lies
-    in the KF2020 sigma band ~ 0.003 to 0.010 Msun (docstring) and is
-    well below the AT2017gfo total ejecta ~ 0.05 to 0.08 Msun
-    (Rastinejad+ 2025).  Bounded sanity test rather than a single
-    pinned value because the KF2020 residual is large."""
-    d = float(bns_dynamical_ejecta(1.46, 1.27, R_1p4_km=12.0))
-    assert np.isfinite(d)
-    assert 1e-3 < d < 2e-2
-
-
-# ---------------------------------------------------------------------------
-# effective_aligned_spin: edge angles and clipping at zero
-# ---------------------------------------------------------------------------
-def test_effective_aligned_spin_theta_zero_returns_a_BH():
-    """Perfectly aligned (``theta = 0``) returns the full ``a_BH``."""
-    assert float(effective_aligned_spin(0.7, 0.0)) == pytest.approx(0.7, rel=1e-12)
-
-
-def test_effective_aligned_spin_theta_pi_over_two_returns_zero():
-    """Perpendicular kick (``theta = pi/2``) returns zero
-    (cos(pi/2) ~ 0).  Floating-point residual stays at machine
-    precision."""
-    assert float(effective_aligned_spin(0.7, np.pi / 2.0)) == pytest.approx(0.0, abs=5e-16)
-
-
-def test_effective_aligned_spin_theta_pi_clipped_to_zero():
-    """Anti-aligned (``theta = pi``) would give ``-a_BH``; the helper
-    clips at zero to avoid a negative aligned-spin component being
-    forwarded into Foucart 2018 (which is calibrated for ``chi >=
-    -0.5`` but conventionally fed an aligned magnitude)."""
-    assert float(effective_aligned_spin(0.7, np.pi)) == 0.0
-
-
-# ---------------------------------------------------------------------------
-# Module-level __getattr__ deprecation hook
-# ---------------------------------------------------------------------------
-def test_MEAN_MASS_EVOLVED_emits_deprecation_warning_and_returns_value():
-    """``grb_physics.MEAN_MASS_EVOLVED`` is the deprecated attribute
-    name for the cached calibration sentinel; access must emit a
-    ``DeprecationWarning`` and return ``_MEAN_MASS_EVOLVED_VALUE``."""
-    import grb_physics as gp
-
-    with warnings.catch_warnings(record=True) as w:
-        warnings.simplefilter("always")
-        value = gp.MEAN_MASS_EVOLVED
-    deprecation = [item for item in w if issubclass(item.category, DeprecationWarning)]
-    assert len(deprecation) >= 1
-    assert value == _MEAN_MASS_EVOLVED_VALUE
-
-
 def test_unknown_attribute_raises_attribute_error():
     """Any other unknown attribute must raise ``AttributeError`` from
     the ``__getattr__`` fallback (not silently return None)."""
@@ -501,31 +318,5 @@ def test_bhns_dynamical_ejecta_vectorisation_parity(vectorisation_sample):
             float(bhns_dynamical_ejecta(M_BH=float(b), M_NS=float(n), a_BH=float(c), R_NS_km=12.0))
             for b, n, c in zip(M_BH, M_NS, chi)
         ]
-    )
-    np.testing.assert_allclose(vec, loop, rtol=1e-12, atol=0)
-
-
-def test_bns_disk_mass_vectorisation_parity():
-    """Vectorised KF2020 BNS disk mass matches an elementwise loop."""
-    rng = np.random.default_rng(7)
-    n = 8
-    M1 = rng.uniform(1.30, 1.80, size=n)
-    M2 = rng.uniform(1.15, 1.30, size=n)
-    vec = bns_disk_mass(M1, M2, R_1p4_km=12.5)
-    loop = np.array(
-        [float(bns_disk_mass(float(a), float(b), R_1p4_km=12.5)) for a, b in zip(M1, M2)]
-    )
-    np.testing.assert_allclose(vec, loop, rtol=1e-12, atol=0)
-
-
-def test_bns_dynamical_ejecta_vectorisation_parity():
-    """Vectorised KF2020 BNS dyn ejecta matches an elementwise loop."""
-    rng = np.random.default_rng(11)
-    n = 8
-    M1 = rng.uniform(1.30, 1.80, size=n)
-    M2 = rng.uniform(1.15, 1.30, size=n)
-    vec = bns_dynamical_ejecta(M1, M2, R_1p4_km=12.0)
-    loop = np.array(
-        [float(bns_dynamical_ejecta(float(a), float(b), R_1p4_km=12.0)) for a, b in zip(M1, M2)]
     )
     np.testing.assert_allclose(vec, loop, rtol=1e-12, atol=0)

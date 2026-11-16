@@ -279,8 +279,7 @@ def test_misalignment_commutes_with_channel_split():
         == apply_bhns_misalignment(sum_ch R_intrinsic_cell)
 
     which only holds because the misalignment correction is a scalar
-    multiplier (Fragos+ 2010, Kawaguchi+ 2015, see
-    ``grb_physics.MISALIGNMENT_SYSTEMATIC_FACTOR``).  This test pins the
+    multiplier (see ``grb_physics.MISALIGNMENT_SYSTEMATIC_FACTOR``).  This test pins the
     commutativity in isolation, so a future change that makes the
     correction redshift- or mass-dependent will trip here before it
     silently breaks the per-cell decomposition.

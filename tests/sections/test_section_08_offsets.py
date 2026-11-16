@@ -14,15 +14,13 @@ ApJ 776, 18; Fong et al. (2015), ApJ 815, 102.
 from __future__ import annotations
 
 import numpy as np
-import pytest
 
 from grb_offsets import (
     KPC_CM,
     MSUN_G,
-    escape_velocity,
-    hernquist_potential,
+    HostPotential,
     hernquist_scale_radius,
-    offset_cdf_by_class,
+    total_potential,
 )
 
 
@@ -35,31 +33,28 @@ def test_hernquist_potential_is_negative_and_rises_with_radius():
     M_gal = 1e10 * MSUN_G
     a = 5.0 * KPC_CM
     r = np.array([0.5, 2.0, 10.0]) * a
-    phi = hernquist_potential(r, M_gal, a)
+    phi = total_potential(r, HostPotential(M_star=M_gal, a=a, Mc=0.0, r_s=1.0))
     assert (phi < 0.0).all(), phi
     assert phi[0] < phi[-1], "potential should rise toward zero with r"
 
 
-def test_escape_velocity_decreases_with_radius():
-    M_gal = 1e10 * MSUN_G
-    a = 5.0 * KPC_CM
-    r = np.array([0.5, 2.0, 10.0, 50.0]) * a
-    vesc = escape_velocity(r, M_gal, a)
-    assert (np.diff(vesc) < 0).all(), vesc
+def test_mixed_hosts_return_host_normalised_offsets():
+    """``mixed_offsets_re`` is each offset over the R_e of the host it was integrated in."""
+    from grb_offsets import HOST_MODELS, compute_offsets_mixed_hosts
 
-
-def test_offset_cdf_by_class_returns_one_entry_per_class():
-    rng = np.random.default_rng(0)
-    n = 1000
-    offsets = rng.uniform(0.1, 30.0, n)
-    weights = rng.uniform(0.0, 1.0, n)
-    masks = {
-        "A": rng.random(n) < 0.5,
-        "B": rng.random(n) < 0.5,
-    }
-    cdfs = offset_cdf_by_class(offsets, weights, masks)
-    assert set(cdfs.keys()) == {"A", "B"}
-    for label, (sorted_o, cdf) in cdfs.items():
-        assert sorted_o.shape == cdf.shape
-        if cdf.size > 1:
-            assert cdf[-1] == pytest.approx(1.0, rel=1e-9), (label, cdf[-1])
+    rng = np.random.default_rng(3)
+    n = 200
+    res = compute_offsets_mixed_hosts(
+        rng.uniform(20.0, 300.0, n), rng.uniform(10.0, 3000.0, n), rng=np.random.default_rng(5)
+    )
+    assert res["mixed_offsets_re"].shape == res["mixed_offsets"].shape == res["mixed_weights"].shape
+    expected = np.concatenate(
+        [
+            res["per_host"][name]["offsets_kpc"] / (hp["R_e"] / KPC_CM)
+            for name, hp in HOST_MODELS.items()
+        ]
+    )
+    np.testing.assert_allclose(res["mixed_offsets_re"], expected)
+    # Three templates, so three distinct kpc-per-R_e ratios and no others.
+    ratios = np.unique(np.round(res["mixed_offsets"] / res["mixed_offsets_re"], 6))
+    np.testing.assert_allclose(ratios, sorted(hp["R_e"] / KPC_CM for hp in HOST_MODELS.values()))

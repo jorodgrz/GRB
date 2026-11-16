@@ -26,7 +26,7 @@ The full grid is 18 zip archives per population, about 45 GiB compressed (7.3 Gi
 
 The downloader chains `tools/embed_model_metadata.py`, which writes `model`, `ns_max`, `mssfr_mu0` and `zenodo_id` as HDF5 root attributes. Loaders validate these against `expected_model` / `expected_ns_max` and fail loudly on filename or metadata drift.
 
-**Model letters.** Filenames and code use the Broekgaarden et al. (2021, paper I) suffixes; the Zenodo release and the figure labels in Sections 9 and 11 use the Broekgaarden et al. (2022, paper II) letters (`grb_io.BROEKGAARDEN22_PAPER_II_LETTERS`). A to E agree in both conventions, which is why the mismatch is easy to miss.
+**Model letters.** Filenames and code use the Broekgaarden et al. (2021, paper I) suffixes; the Zenodo release and the figure labels in Section 11 use the Broekgaarden et al. (2022, paper II) letters (`grb_io.BROEKGAARDEN22_PAPER_II_LETTERS`). A to E agree in both conventions, which is why the mismatch is easy to miss.
 
 | File suffix | Paper II | Variation | $M_\mathrm{NS,max}$ |
 |---|---|---|---|
@@ -57,8 +57,8 @@ The downloader chains `tools/embed_model_metadata.py`, which writes `model`, `ns
 | [grb_classify.py](src/grb_classify.py) | BNS four-class and BHNS three-class classifiers, unified mass-plane grid, Broekgaarden formation channels I to V, channel x class contingency |
 | [grb_rates.py](src/grb_rates.py) | IllustrisTNG TNG100-1 S(Z,z) table (fiducial) and the Levina et al. (2026) analytic fits, cosmic integration around COMPAS `FastCosmicIntegration`, GW detection rates, BH-spin marginalization, beaming, jet breakout, metallicity efficiency, literature rate anchors |
 | [grb_io.py](src/grb_io.py) | COMPAS HDF5 loaders, STROOPWAFEL-weighted subsampling, metadata validation, model registry, observed GW events |
-| [grb_offsets.py](src/grb_offsets.py) | Composite Hernquist stellar plus NFW halo host potential, Jeans pre-kick velocities, velocity-Verlet orbits, projected offset CDFs, weighted Anderson-Darling tests, observed offset catalogues |
-| [grb_plot_style.py](src/grb_plot_style.py) | Project palette, ApJ rcParams (`apply_apj_rcparams`), weighted histogram helpers |
+| [grb_offsets.py](src/grb_offsets.py) | Composite Hernquist stellar plus NFW halo host potential (evaluated by galpy), Jeans pre-kick velocities, velocity-Verlet orbits, projected offset CDFs, weighted Anderson-Darling tests, observed offset catalogues |
+| [grb_plot_style.py](src/grb_plot_style.py) | Project palette (Paul Tol colour-blind-safe schemes via `tol-colors`), ApJ rcParams (`apply_apj_rcparams`), weighted histogram helpers |
 | [tools/](tools/) | `download_compas_data.py` (Zenodo downloader) and `embed_model_metadata.py` (HDF5 root attributes) |
 | [tests/](tests/) | `unit/`, `anchors/` (literature values), `sections/` (one file per notebook section), `integration/` (needs `data/`, COMPAS or notebook execution) |
 
@@ -75,7 +75,7 @@ An unnumbered setup cell loads Model A, applies the cold-stability cut and sets 
 | 1 | Mass plane, BNS and BHNS, with class boundaries |
 | 3, 3b | Delay-time distributions per class (per dex in $t_\mathrm{delay}$), and split by formation channel ($\mathrm{d}p/\mathrm{d}t$) |
 | 3c | sbGRB + blue KN delay-time distribution across the 20-model grid against published short-GRB DTD fits |
-| 4, 4b, 4c | Cosmic-integration setup; TNG50 / TNG100 / TNG300 resolution sweep on the Levina et al. fits; predicted LVK detection counts |
+| 4, 4c | Cosmic-integration setup; predicted LVK detection counts |
 | 4d, 4e | TNG $\mathcal{S}(Z,z)$ tables against the Levina et al. (2026) fits: rates, and the TNG100-1 map |
 | 5 | Formation efficiency $\eta(Z)$ per class |
 | 6, 6b | BNS $\mathcal{R}(z)$ per class, and split by formation channel |
@@ -83,12 +83,11 @@ An unnumbered setup cell loads Model A, applies the cold-stability cut and sets 
 | 6d | BNS $\mathcal{R}(z)$ per class across the 20-model grid |
 | 7, 7b, 7c | BHNS $\mathcal{R}(z)$ with BH-spin sweep; split by formation channel; across the 20-model grid |
 | 7d, 7e | Merger-rate-weighted BNS $M_\mathrm{tot}$ and BHNS $M_\mathrm{BH}$ distributions by class; their redshift evolution across the three TNG boxes |
-| 8, 8a, 8b, 8c | Projected host offsets against BRIGHT and kilonova-selected samples; free-drift check; delay-time host routing (table only); free drift across the 20-model grid |
-| 9 | Summary table for paper-I Models A, F, G, J, K (displayed as A, H, I, M, N) |
+| 8, 8a, 8b, 8c | Projected host offsets, in kpc and in host effective radii, against BRIGHT and kilonova-selected samples; free-drift check; delay-time host routing (table only); free drift across the 20-model grid |
 | 11 | Full 20-model grid scan: file validation and cached scan (11.0, 11.0b); BNS and BHNS class versus channel composition with $\mathcal{R}(z=0)$ against LVK (11.1, 11.1b); HMNS split-factor sweep (11.7, table) |
 | 12 | Classification scheme decision tree |
 
-There are no Sections 2, 10 or 11.2 to 11.6.
+There are no Sections 2, 4b, 9, 10 or 11.2 to 11.6.
 
 ## Classification
 
@@ -109,17 +108,17 @@ There are no Sections 2, 10 or 11.2 to 11.6.
 | Faint lbGRB (BHNS) | $0.01 \leq M_\mathrm{disk} < 0.1\,M_\odot$ |
 | lbGRB + red KN (BHNS disk) | $M_\mathrm{disk} \geq 0.1\,M_\odot$ |
 
-All disk-mass-based GRB rates are upper bounds: 100 percent jet launching above threshold (Gottlieb 2023). `grb_rates` also provides a BNS jet-breakout correction (`breakout_fraction_bns_eos`, then `apply_bns_jet_breakout`, then `beamed_rate`): the Pais et al. breakout criterion is evaluated per system, EOS-marginalized over the four `EOS_MODELS`, and remnant-conditioned (HMNS classes carry the long post-collapse launch delay and a disk-wind obstruction). No figure in `grb_main.ipynb` applies it, so every plotted rate is the uncorrected upper bound; the Section 6c caption explains why: the median breakout fraction it returns for the sbGRB + blue KN class is 0. A breakout-corrected rate is no longer a pure upper bound. BHNS rates for the two GRB classes carry a separate population-level misalignment factor of 0.5 (`apply_bhns_misalignment`; Fragos et al. 2010, Kawaguchi et al. 2015).
+All disk-mass-based GRB rates are upper bounds: 100 percent jet launching above threshold (Gottlieb 2023). No jet-breakout correction is applied, so every plotted rate is that upper bound. BHNS rates for the two GRB classes carry a separate population-level misalignment factor of 0.5 (`apply_bhns_misalignment`; Fragos et al. 2010, Kawaguchi et al. 2015).
 
 ## Assumptions
 
-- **Cosmology**: Planck 2015, matching COMPAS `FastCosmicIntegration`. $H_0 = 67.74$ km/s/Mpc, $\Omega_m = 0.3089$, $\Omega_\Lambda = 0.6911$.
+- **Cosmology**: one object, `grb_physics.COSMOLOGY`, the astropy `Planck15` instance ($H_0 = 67.74$ km/s/Mpc, total $\Omega_m = 0.3089$, radiation included), passed explicitly to COMPAS `FastCosmicIntegration`, which otherwise defaults to Planck18.
 - **SN engine**: Fryer et al. (2012) delayed mechanism in every model except I (paper-II L), the rapid variation (Broekgaarden+ 2021 Table 1). The delayed engine carries a $\sim 1.7\,M_\odot$ NS-mass deficit (Broekgaarden+ 2021 footnote 3), with a narrow genuinely-empty void at $[1.70, 1.76)\,M_\odot$. The rapid engine does not share the void (Model I has 812 BNS neutron-star components in 774 systems in that interval; Model A has none), so the void belongs to the delayed remnant prescription rather than to the baryonic-to-gravitational conversion.
-- **NS masses**: the fiducial keeps the raw COMPAS masses and applies only a cold-stability cut $m_i \le M_\mathrm{TOV}$ (`cold_stable_ns_mask`), applied once in the notebook's setup cell to every BNS and BHNS sample. The Alsing, Silva and Berti (2018) double-Gaussian remap is kept in `grb_physics` for anyone who wants that sensitivity, but no notebook cell applies it: it inflates the weight across the deficit rather than recovering it. With no remap, nothing on the science path draws a random number.
+- **NS masses**: the fiducial keeps the raw COMPAS masses and applies only a cold-stability cut $m_i \le M_\mathrm{TOV}$ (`cold_stable_ns_mask`), applied once in the notebook's setup cell to every BNS and BHNS sample. Masses are never remapped onto an observed NS mass function.
 - **Rate normalisation**: one star-forming mass serves both populations and all 20 models, $M_\mathrm{SF} = 53 \times 10^6 \times 79.11\,M_\odot = 4.19\times10^9\,M_\odot$ (`simulation_star_forming_mass`), a property of the COMPAS sampling configuration rather than a calibration. Metallicity binning follows COMPAS `ClassMSSFR` (`dPdlogZ_binned_to_grid`), so the top grid point absorbs star formation above $Z = 0.03$, which under the TNG100-1 MSSFR is 28.5 percent of the $z = 0$ star formation (Section 4 prints it). That extrapolation applies the $Z = 0.03$ yield to every higher metallicity.
 - **MSSFR**: the IllustrisTNG TNG100-1 S(Z,z) table as distributed by Levina et al. (2026) (`data/SFRMetallicityFromGasWithMetalsTNG100-1.hdf5`, read by `grb_io.load_tng_sfrd` and `grb_rates.tng_sfr_and_dPdlogZ`). The Levina et al. (2026) Table 1 analytic fits (Azzalini skew log-normal plus Madau and Dickinson 2014 SFR; `MSSFR_PARAMS_LEVINA26_TNG100`, `SFR_PARAMS_LEVINA26_TNG100`, and the TNG50-1 / TNG300-1 sets) are kept for the Section 4b resolution sweep and the Section 4d table-versus-fit comparison.
 - **Rates**: intrinsic, comoving, source frame, in Gpc$^{-3}$ yr$^{-1}$ unless suffixed `_obs`. Compare with observed short-GRB rates only after `beamed_rate`; compare with GW rates directly. Local rates $\mathcal{R}(z=0)$ are quoted from unsmoothed arrays, since the default display smoothing (reflective boundary at $z = 0$) lifts the local value by roughly 30 percent.
-- **LVK anchor**: LVK (2026) GWTC-5.0 90 percent CRs (BNS 5.1 to 154.7 Gpc$^{-3}$ yr$^{-1}$ at $z=0$, NSBH 6.7 to 32.8 Gpc$^{-3}$ yr$^{-1}$ at $z=0$) pinned in `grb_rates.LVK_GWTC5_LOCAL_RATES` / `LVK_GWTC5_PER_MODEL_RATES`. GWTC-5.0 added no new BNS or NSBH, so the NS-side bands tightened relative to GWTC-4; the Model A BHNS rate (73.0, intrinsic) sits above the NSBH band.
+- **LVK anchor**: LVK (2026) GWTC-5.0 90 percent CRs (BNS 5.1 to 154.7 Gpc$^{-3}$ yr$^{-1}$ at $z=0$, NSBH 6.7 to 32.8 Gpc$^{-3}$ yr$^{-1}$ at $z=0$) pinned in `grb_rates.LVK_GWTC5_LOCAL_RATES`. GWTC-5.0 added no new BNS or NSBH, so the NS-side bands tightened relative to GWTC-4; the Model A BHNS rate (73.0, intrinsic) sits above the NSBH band.
 
 ## Testing
 
@@ -159,7 +158,7 @@ Every entry below is cited in `src/`, `grb_main.ipynb` or a test. arXiv identifi
 - Broekgaarden et al. (2021), [arXiv:2103.02608](https://arxiv.org/abs/2103.02608), MNRAS 508, 5028 (paper I; the COMPAS model grid)
 - Broekgaarden et al. (2022), [arXiv:2112.05763](https://arxiv.org/abs/2112.05763), MNRAS 516, 5737 (paper II; the model letters used on Zenodo and in figure labels)
 - Colombo et al. (2022), [arXiv:2204.07592](https://arxiv.org/abs/2204.07592), ApJ 937, 79
-- Crameri, Shephard, and Heron (2020), Nat. Commun. 11, 5444
+- Tol (2021), "Colour Schemes", SRON/EPS/TN/09-002, issue 3.2 (`tol-colors` package)
 - Dietrich and Ujevic (2017), [arXiv:1612.03665](https://arxiv.org/abs/1612.03665)
 - Du et al. (2025), ApJL 987, L13 (Swift/BAT, Fermi/GBM and Konus-Wind short-GRB local rates)
 - Dutton and Maccio (2014), [arXiv:1402.7073](https://arxiv.org/abs/1402.7073), MNRAS 441, 3359 (halo concentration)
