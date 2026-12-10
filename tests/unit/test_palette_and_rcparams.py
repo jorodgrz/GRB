@@ -38,11 +38,11 @@ def _classifier_class_keys():
     """The seven class labels the classifiers emit (minus BHNS ``M_disk``)."""
     import numpy as np
 
-    from grb_classify import classify_bhns, classify_bns_2024
+    from grb_classify import bns_display_classes, classify_bhns
 
     m1 = np.array([1.4, 1.6])
     m2 = np.array([1.3, 1.5])
-    bns = set(classify_bns_2024(m1, m2))
+    bns = set(bns_display_classes(m1, m2))
     bhns = set(classify_bhns(np.array([8.0, 6.0]), np.array([1.4, 1.4])))
     bhns.discard("M_disk")
     return bns | bhns
@@ -84,11 +84,9 @@ REFERENCE_PALETTE = {
     "C_DU25": "#44AA99",
     "C_OBSERVED": "#AA3377",
     "C_OBS_GW": "#66CCEE",
-    "C_ON_MAP": "#4477AA",
     "C_GUIDE": "#BBBBBB",
     "C_TEXT": "#000000",
     "C_BOX_EDGE": "#DDDDDD",
-    "C_TNG_TABLE": "#EE7733",
     "C_SLOPE_GUIDE": "#555555",
     "C_POPULATION_DTD": "#000000",
     "C_INK": "#000000",
@@ -124,9 +122,30 @@ def test_apj_rcparams_match_reference():
     assert APJ_RCPARAMS["xtick.minor.visible"] is True
     assert APJ_RCPARAMS["ytick.minor.visible"] is True
     assert APJ_RCPARAMS["savefig.bbox"] == "tight"
+    assert APJ_RCPARAMS["pdf.fonttype"] == 42 and APJ_RCPARAMS["ps.fonttype"] == 42
     import tol_colors as tc
 
     assert APJ_RCPARAMS["axes.prop_cycle"].by_key()["color"] == list(tc.bright)
+
+
+def test_saved_pdf_embeds_truetype_not_type3(tmp_path):
+    """A figure saved under the ApJ rcParams carries Type 42 (TrueType) fonts,
+    text and mathtext alike, and no Type 3 font."""
+    mpl = pytest.importorskip("matplotlib")
+    mpl.use("Agg")
+    import matplotlib.pyplot as plt
+
+    with mpl.rc_context(APJ_RCPARAMS):
+        fig, ax = plt.subplots(figsize=(3.5, 2.5))
+        ax.plot([1, 2], [1, 2])
+        ax.set_xlabel(r"$M_\mathrm{tot}\ (M_\odot)$")
+        ax.set_ylabel("Rate (Gpc$^{-3}$ yr$^{-1}$)")
+        out = tmp_path / "fonts.pdf"
+        fig.savefig(out)
+        plt.close(fig)
+    raw = out.read_bytes()
+    assert b"/Subtype /TrueType" in raw or b"/Subtype /CIDFontType2" in raw
+    assert b"/Subtype /Type3" not in raw
 
 
 def test_apply_apj_rcparams_updates_runtime():
@@ -210,7 +229,7 @@ def test_model_grid_colors_are_the_tol_rainbow_in_family_order():
     from matplotlib.colors import to_hex
 
     from grb_io import BROEKGAARDEN21_MODELS
-    from grb_plot_style import MODEL_GRID_COLORS, MODEL_GRID_FAMILY_ORDER
+    from grb_plot_style import MODEL_GRID_COLORS
 
     assert set(MODEL_GRID_COLORS) == set(BROEKGAARDEN21_MODELS)
     assert MODEL_GRID_COLORS["A"] == C_MODEL_A
@@ -218,8 +237,9 @@ def test_model_grid_colors_are_the_tol_rainbow_in_family_order():
     rainbow = tc.rainbow_discrete(n_colors=19)
     others = [k for k in MODEL_GRID_COLORS if k != "A"]
     assert [MODEL_GRID_COLORS[k] for k in others] == [to_hex(rainbow(i)).upper() for i in range(19)]
-    ranks = [MODEL_GRID_FAMILY_ORDER.index(BROEKGAARDEN21_MODELS[k]["family"]) for k in others]
-    assert ranks == sorted(ranks), "a family is split across the rainbow"
+    families = [BROEKGAARDEN21_MODELS[k]["family"] for k in others]
+    runs = [f for i, f in enumerate(families) if i == 0 or f != families[i - 1]]
+    assert len(runs) == len(set(runs)), "a family is split across the rainbow"
 
 
 def test_model_grid_separation_survives_colour_vision_deficiency():
@@ -241,8 +261,10 @@ def test_model_grid_separation_survives_colour_vision_deficiency():
     [
         # GRB classes with the observed overlay (Sections 3, 5 to 8).
         ("C_SB_BLUE", "C_LB_HMNS", "C_FAINT", "C_NO_GRB", "C_OBSERVED"),
-        # Formation channels (Sections 3b, 3e to 3g, 6b, 7b, 11.1).
+        # Formation channels (Section 11.1).
         ("C_CHANNEL_I", "C_CHANNEL_II", "C_CHANNEL_III", "C_CHANNEL_IV", "C_CHANNEL_V"),
+        # Section 3f: channels I and IV against the black population curve.
+        ("C_SEQ_CHANNEL_I", "C_SEQ_CHANNEL_IV", "C_POPULATION_DTD"),
         # Section 6c: the sbGRB model, two references and the observations.
         ("C_SB_BLUE", "C_PS26", "C_DU25", "C_OBSERVED"),
     ],
@@ -257,6 +279,30 @@ def test_colours_sharing_a_figure_stay_apart_under_colour_vision_deficiency(name
         assert got >= 10.0, f"{names} under {kind or 'normal vision'}: dE = {got:.1f}"
 
 
+def test_mass_plane_cmap_is_tol_iridescent_and_starts_visible():
+    """Figure 1 map: the faintest filled cell is not white, the top is dark, empty is white."""
+    import tol_colors as tc
+    from matplotlib.colors import to_hex
+
+    from grb_plot_style import mass_plane_cmap
+
+    cmap = mass_plane_cmap()
+    assert to_hex(cmap(1.0)) == to_hex(tc.iridescent(1.0))
+    assert _lab(to_hex(cmap(0.0)).upper())[0] < 97.0, "faintest cell must not read as empty"
+    assert _lab(to_hex(cmap(1.0)).upper())[0] < 30.0
+    assert to_hex(cmap.get_under()) == "#ffffff" and to_hex(cmap.get_bad()) == "#ffffff"
+
+
+def test_sequence_channels_stay_apart_from_the_literature_in_the_index_panel():
+    """Channels I and IV share the 3f / 3g index panel with the published DTD fits."""
+    from grb_plot_style import C_SEQ_CHANNEL_I, C_SEQ_CHANNEL_IV, LITERATURE_DTD_PALETTE
+
+    for ch in (C_SEQ_CHANNEL_I, C_SEQ_CHANNEL_IV):
+        for lit in LITERATURE_DTD_PALETTE.values():
+            for kind in _VISIONS:
+                assert _min_separation([ch, lit], kind) >= 10.0, (ch, lit, kind)
+
+
 def test_model_grid_colors_rejects_an_unknown_suffix():
     """A model with no entry is an error, not a colormap fallback.
 
@@ -267,56 +313,6 @@ def test_model_grid_colors_rejects_an_unknown_suffix():
 
     with pytest.raises(KeyError, match="MODEL_GRID_COLORS"):
         model_grid_colors(models={"NOT_A_MODEL": {"family": "fiducial"}})
-
-
-def test_tng_box_colours_are_the_high_contrast_triplet():
-    import tol_colors as tc
-
-    from grb_plot_style import TNG_BOX_COLORS
-
-    assert TNG_BOX_COLORS["TNG100-1"] == tc.high_contrast.blue
-    assert set(TNG_BOX_COLORS.values()) == {
-        tc.high_contrast.blue,
-        tc.high_contrast.red,
-        tc.high_contrast.yellow,
-    }
-
-
-def test_density_cmap_starts_visible_and_ends_at_the_tol_brown():
-    """The page version of YlOrBr drops the near-white end and keeps the dark one."""
-    import tol_colors as tc
-    from matplotlib.colors import to_hex
-
-    from grb_plot_style import density_cmap, ordered_line_colors
-
-    cmap = density_cmap()
-    assert to_hex(cmap(1.0)) == to_hex(tc.YlOrBr(1.0))
-    # The lowest filled cell is clearly not white; an empty one is.
-    assert _lab(to_hex(cmap(0.0)).upper())[2] > 20.0
-    assert to_hex(cmap.get_under()) == "#ffffff" and to_hex(cmap.get_bad()) == "#ffffff"
-
-    # Annotations on the map stay far from every level of it, and from white.
-    levels = [to_hex(cmap(x)).upper() for x in np.linspace(0.0, 1.0, 9)] + ["#FFFFFF"]
-    for kind in _VISIONS:
-        gaps = [_min_separation([grb_plot_style.C_ON_MAP, level], kind) for level in levels]
-        assert min(gaps) >= 30.0, (kind, min(gaps))
-
-    lines = ordered_line_colors(6)
-    lightness = [_lab(to_hex(c).upper())[0] for c in lines]
-    assert lightness == sorted(lightness), "curves must run dark to light"
-    assert lightness[-1] < 80.0, "the last curve must still read on white"
-
-
-def test_model_grid_family_order_matches_registry_families():
-    """Every family used in the registry appears in the plotting family order."""
-    from grb_io import BROEKGAARDEN21_MODELS
-    from grb_plot_style import MODEL_GRID_FAMILY_ORDER
-
-    reg_families = {m["family"] for m in BROEKGAARDEN21_MODELS.values()}
-    assert reg_families <= set(MODEL_GRID_FAMILY_ORDER), (
-        f"families {reg_families - set(MODEL_GRID_FAMILY_ORDER)} are in the "
-        f"registry but missing from MODEL_GRID_FAMILY_ORDER."
-    )
 
 
 def _segments(ax):
@@ -332,10 +328,10 @@ def _segments(ax):
     return out
 
 
-def test_plot_gated_curve_joins_the_artifact_boundary():
+def test_plot_flagged_curve_joins_the_artifact_boundary():
     """The step at the flag boundary is drawn as a step, not as a gap.
 
-    ``plot_gated_curve`` renders the unflagged and flagged runs as two
+    ``plot_flagged_curve`` renders the unflagged and flagged runs as two
     separate series, so the segment spanning the change of state belongs
     to neither.  On the Section 5 panel that segment carries the
     Broekgaarden+ 2022 common-envelope lambda step, the feature the shaded
@@ -348,14 +344,14 @@ def test_plot_gated_curve_joins_the_artifact_boundary():
     import matplotlib.pyplot as plt
     import numpy as np
 
-    from grb_plot_style import plot_gated_curve
+    from grb_plot_style import plot_flagged_curve
 
     x = np.arange(6.0)
     y = np.array([1.0, 1.0, 1.0, 3.0, 3.0, 3.0])
     art = np.array([False, False, False, True, True, True])
 
     fig, ax = plt.subplots()
-    plot_gated_curve(ax, x, y, np.ones(6, bool), "k", artifact=art)
+    plot_flagged_curve(ax, x, y, "k", artifact=art)
     seg = _segments(ax)
     plt.close(fig)
 
@@ -369,13 +365,13 @@ def test_plot_gated_curve_joins_the_artifact_boundary():
     y_gap = y.copy()
     y_gap[3] = 0.0  # an empty bin: eta = 0 is not drawable on a log ordinate
     fig, ax = plt.subplots()
-    plot_gated_curve(ax, x, y_gap, np.ones(6, bool), "k", artifact=art)
+    plot_flagged_curve(ax, x, y_gap, "k", artifact=art)
     seg_gap = _segments(ax)
     plt.close(fig)
     assert (2.0, 3.0) not in seg_gap, "bridged across an undrawable point"
 
 
-def test_plot_gated_curve_marker_applies_to_solid_and_faded():
+def test_plot_flagged_curve_marker_applies_to_solid_and_faded():
     """Marker shape carries across the artifact flag.
 
     Two Section 5 classes share the palette red and are told apart by
@@ -388,14 +384,14 @@ def test_plot_gated_curve_marker_applies_to_solid_and_faded():
     import matplotlib.pyplot as plt
     import numpy as np
 
-    from grb_plot_style import plot_gated_curve
+    from grb_plot_style import plot_flagged_curve
 
     x = np.arange(6.0)
     y = np.full(6, 2.0)
     art = np.array([False, False, False, True, True, True])
 
     fig, ax = plt.subplots()
-    plot_gated_curve(ax, x, y, np.ones(6, bool), "k", marker="^", artifact=art)
+    plot_flagged_curve(ax, x, y, "k", marker="^", artifact=art)
     shapes = {line.get_marker() for line in ax.lines if line.get_marker() not in (None, "None", "")}
     plt.close(fig)
 
@@ -582,23 +578,6 @@ def test_label_dtd_literature_groups_names_both_groups_between_their_members():
     ]
     assert len(labels) == 2
     plt.close(fig)
-
-
-def test_dpdt_share_gyr_subsets_add_up_to_the_whole():
-    from grb_plot_style import dpdt_share_gyr
-
-    rng = np.random.default_rng(8)
-    t = 10 ** rng.uniform(1.0, 4.1, 2000)
-    w = rng.uniform(0.1, 2.0, t.size)
-    part = rng.random(t.size) < 0.3
-    everything = np.ones(t.size, dtype=bool)
-    x, whole = dpdt_share_gyr(t, w, everything, 3.0, 14100.0, 0.04)
-    a = dpdt_share_gyr(t, w, part, 3.0, 14100.0, 0.04)[1]
-    b = dpdt_share_gyr(t, w, ~part, 3.0, 14100.0, 0.04)[1]
-    np.testing.assert_allclose(a + b, whole, rtol=1e-10, atol=1e-12)
-    # The curve integrates to 1 over the range when the time unit is applied.
-    dlog = np.log10(x[1] / x[0])
-    assert (whole * x * np.log(10.0) * dlog).sum() == pytest.approx(1.0, rel=1e-10)
 
 
 def test_notebook_code_cells_name_no_literal_colour():

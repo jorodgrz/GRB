@@ -19,7 +19,7 @@ Pins two end-to-end claims:
 
 Both reuse the shared ``_model_cache.get_model("A")`` so the expensive
 per-model load + cosmic-integration calibration runs at most once per
-session across the Section 6, 6b, 7 and 7b tests.
+session across the Section 6 and 7 tests.
 """
 
 from __future__ import annotations
@@ -78,11 +78,11 @@ def test_section_06_per_class_rates_sum_to_total():
     regression in either function (or in the Alsing remap that runs
     upstream) would surface as a sub-1e-12 mismatch here.
     """
-    from grb_classify import classify_bns_2024
+    from grb_classify import bns_display_classes
 
     mod = _get_model("A")
     bns = mod["bns"]
-    cls = classify_bns_2024(bns["m1"], bns["m2"])
+    cls = bns_display_classes(bns["m1"], bns["m2"])
     iz0 = mod["iz0"]
 
     R_total = float(mod["R_bns_z"][iz0])
@@ -92,7 +92,7 @@ def test_section_06_per_class_rates_sum_to_total():
         "sbGRB + blue KN",
         "lbGRB + red KN (HMNS)",
         "lbGRB + red KN (disk)",
-        "Faint lbGRB",
+        "No/faint GRB (BNS)",
     ]
     for label in class_labels:
         mask = cls[label]

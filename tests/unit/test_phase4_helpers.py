@@ -1,12 +1,5 @@
-"""Unit tests for the phase-4 cross-check helpers.
-
-Each helper is exercised against:
-
-- a small hand-built population (E3, E4, E5, E7) so the maths is
-  obvious from the test, and
-- the canonical project constants (E2, E6) so a future refactor that
-  silently breaks the convention is caught.
-"""
+"""Unit tests for ``channel_class_crosstab``, the LVK GWTC-5.0 rate table and
+the zero-kick and unbound limits of the vectorised offset integrator."""
 
 from __future__ import annotations
 
@@ -15,40 +8,6 @@ import pandas as pd
 import pytest
 
 
-def test_marginalize_bh_spin_array_mode_with_array_weights():
-    from grb_rates import marginalize_bh_spin
-
-    spins = np.array([0.0, 0.3, 0.5, 0.7, 0.9])
-    rates = np.array([1.0, 2.0, 3.0, 4.0, 5.0])
-    weights = np.array([0.1, 0.2, 0.3, 0.2, 0.2])
-    expected = float(np.sum(weights * rates))
-    assert marginalize_bh_spin(rates, weights, spin_grid=spins) == pytest.approx(expected)
-
-
-def test_marginalize_bh_spin_array_mode_with_callable_pdf():
-    from grb_rates import marginalize_bh_spin
-
-    spins = np.linspace(0.0, 0.9, 19)
-    rates = np.ones_like(spins)
-
-    def pdf(chi):
-        return 1.0 / 0.9
-
-    out = marginalize_bh_spin(rates, pdf, spin_grid=spins)
-    # Trapezoidal integral of (1 / 0.9) * 1 over [0, 0.9] = 1.0
-    assert out == pytest.approx(1.0, rel=1e-10)
-
-
-def test_marginalize_bh_spin_array_mode_raises_without_spin_grid():
-    from grb_rates import marginalize_bh_spin
-
-    with pytest.raises(ValueError, match="spin_grid is required"):
-        marginalize_bh_spin(np.array([1.0]), np.array([1.0]))
-
-
-# ─────────────────────────────────────────────────────────────────────
-# E3: channel_class_crosstab
-# ─────────────────────────────────────────────────────────────────────
 def test_channel_class_crosstab_raw_and_normalised_modes():
     from grb_classify import channel_class_crosstab
 

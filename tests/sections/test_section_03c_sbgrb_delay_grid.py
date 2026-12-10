@@ -16,6 +16,8 @@ import os
 import numpy as np
 import pytest
 
+from grb_rates import Z_FIRST_SF_LEVINA26
+
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 _REPO_ROOT = os.path.dirname(os.path.dirname(_THIS_DIR))
 _NB_PATH = os.path.join(_REPO_ROOT, "grb_main.ipynb")
@@ -25,14 +27,14 @@ T_DELAY_MIN_MYR, T_DELAY_MAX_MYR = 3.0, 14100.0
 T_FIT_HI_MYR = T_DELAY_MAX_MYR
 KDE_BW_DEX = 0.04
 # Paper-I keys; E is fitted but not summarised (Kish ESS 43).
-NOT_SUMMARISED = ("E",)
+NOT_SUMMARISED = ()
 
 
 def _cell_3c():
     with open(_NB_PATH) as fh:
         nb = json.load(fh)
     cells = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
-    hits = [s for s in cells if "delay_time_sbgrb_20models" in s]
+    hits = [s for s in cells if "delay_times_04_sbgrb_20models_vs_literature" in s]
     assert len(hits) == 1, "expected exactly one Section 3c code cell"
     return hits[0]
 
@@ -52,27 +54,33 @@ def test_section_3c_cell_fits_from_the_dpdt_maximum():
     assert "mathrm{Gyr}^{-1}" in src.replace("\\", ""), "ordinate is dp/dt in Gyr^-1"
     assert "SGRB_DTD_POWERLAW_LITERATURE" in src, "literature comes from grb_rates"
     assert "cosmic_sf_mass_fraction_per_grid_point" in src
-    assert "peak to 14.1 Gyr" in src, "the index panel names its window"
+    assert "ax_a" not in src, "the indices are printed, not drawn"
+    # Middle panel: published tau_min on the top panel's time axis, read from grb_rates.
+    assert "ax_m.sharex(ax_c)" in src
+    assert "'tau_min_range_Gyr' in _r" in src and "'tau_min_max_Gyr' in _r" in src
+    assert "Published $\\tau_\\mathrm{min}$" in src
 
 
 @pytest.mark.unit
-def test_section_3c_omits_model_f_from_the_top_panel_only():
-    """F (paper-I key EH) is left off the dp/dt panel but keeps its index below.
+def test_section_3c_omits_model_f_from_the_curves_only():
+    """F (paper-I key EH) is left off the dp/dt panel but is still fitted.
 
-    The top-panel loop runs over the omission list, the bottom panel over every
-    model, and the legend count follows the drawn set rather than a literal.
+    The curve loop runs over the omission list, the fits over every model, and
+    the legend count follows the drawn set rather than a literal.
     """
     src = _cell_3c()
     assert "TOP_PANEL_OMIT_3c = ('EH',)" in src
     assert "_top_3c = [s for s in _fitted_3c if s not in TOP_PANEL_OMIT_3c]" in src
     assert "for _s in _top_3c:" in src
-    assert "for _i, _s in enumerate(ALL_MODEL_SUFFIXES):" in src, "bottom panel keeps F"
+    assert "for _s in ALL_MODEL_SUFFIXES:\n    _t, _w = _t_3c[_s], _w_3c[_s]" in src, (
+        "F is still fitted"
+    )
     assert "f'{len(_top_3c) - 1} other models'" in src
     assert "'18 other models'" not in src
 
 
 def _load_sb():
-    from grb_classify import classify_bns_2024
+    from grb_classify import classify_bns
     from grb_io import ALL_MODEL_SUFFIXES, filter_systems, load_bns
     from grb_physics import M_TOV, cold_stable_ns_mask
 
@@ -83,7 +91,7 @@ def _load_sb():
             pytest.skip(f"missing {path}")
         b = load_bns(path, expected_model=s)
         b = filter_systems(b, cold_stable_ns_mask(b["m1"], b["m2"], m_tov=M_TOV))
-        m = classify_bns_2024(b["m1"], b["m2"], m_tov=M_TOV)["sbGRB + blue KN"]
+        m = classify_bns(b["m1"], b["m2"], m_tov=M_TOV)["sbGRB + blue KN"]
         out[s] = (b["delay_time"][m], b["weights"][m])
     return out
 
@@ -118,26 +126,26 @@ def test_section_3c_fitted_indices_match_caption():
     r = {s: _fit(t, w) for s, (t, w) in _load_sb().items()}
     assert all(np.isfinite(a) for _, a in r.values()), "every model is fitted"
     a = {s: x[1] for s, x in r.items() if s not in NOT_SUMMARISED}
-    assert len(a) == 19
-    assert r["A"][0] == pytest.approx(42.3, abs=0.1)
-    assert a["A"] == pytest.approx(-1.311, abs=0.002)
+    assert len(a) == 20
+    assert r["A"][0] == pytest.approx(41.9, abs=0.1)
+    assert a["A"] == pytest.approx(-1.322, abs=0.002)
     peaks = np.array([r[s][0] for s in a])
-    assert peaks.min() == pytest.approx(22.2, abs=0.1)  # paper-II J
-    assert peaks.max() == pytest.approx(49.0, abs=0.1)  # D
+    assert peaks.min() == pytest.approx(21.3, abs=0.1)  # paper-II J
+    assert peaks.max() == pytest.approx(45.0, abs=0.1)  # C
     v = np.array(list(a.values()))
     # paper-II F is the one index past t^-2: its dp/dt falls four decades
     # within 0.15 Gyr of its peak.
     assert [k for k, x in a.items() if x < -2.0] == ["EH"]
-    assert a["EH"] == pytest.approx(-7.545, abs=0.01)
+    assert a["EH"] == pytest.approx(-5.554, abs=0.01)
     no_f = {k: x for k, x in a.items() if k != "EH"}
     assert min(no_f, key=no_f.get) == "G" and no_f["G"] == pytest.approx(
-        -1.407, abs=0.005
+        -1.424, abs=0.005
     )  # paper-II I
     assert max(no_f, key=no_f.get) == "alpha10" and no_f["alpha10"] == pytest.approx(
-        -0.72, abs=0.005
+        -0.782, abs=0.005
     )
-    assert sorted(k for k, x in a.items() if x > -1.0) == ["F", "alpha10"]  # paper-II H, J
-    assert np.median(v) == pytest.approx(-1.311, abs=0.005)
+    assert sorted(k for k, x in a.items() if x > -1.0) == ["E", "F", "alpha10"]  # paper-II E, H, J
+    assert np.median(v) == pytest.approx(-1.326, abs=0.005)
 
 
 def _alpha_scipy(t, w, t_lo, t_hi=T_FIT_HI_MYR):
@@ -157,21 +165,21 @@ def _alpha_scipy(t, w, t_lo, t_hi=T_FIT_HI_MYR):
 @pytest.mark.requires_data
 @pytest.mark.slow
 def test_section_3c_indices_reproduced_by_an_independent_likelihood():
-    """A, the steepest (B) and two shallowest (H, J) indices, refitted with scipy.
+    """A, B and the two shallowest (H, J) indices, refitted with scipy.
 
     Paper-I keys F and alpha10 print as paper-II H and J.  Peaks and indices are
     the Section 3c table values; the tolerances cover one step of the KDE grid,
     which moves B's weight above the peak by 0.001.
     """
-    from grb_classify import classify_bns_2024
+    from grb_classify import classify_bns
     from grb_io import filter_systems, load_bns
     from grb_physics import M_TOV, cold_stable_ns_mask
 
     expected = {
-        "A": (42.3, 0.878, -1.311),
-        "B": (39.3, 0.858, -1.405),
-        "F": (45.9, 0.948, -0.849),
-        "alpha10": (22.2, 0.990, -0.722),
+        "A": (41.9, 0.873, -1.322),
+        "B": (39.2, 0.864, -1.369),
+        "F": (43.2, 0.951, -0.841),
+        "alpha10": (21.3, 0.992, -0.782),
     }
     for s, (pk, wf, alpha) in expected.items():
         path = os.path.join(_DATA, f"COMPASCompactOutput_BNS_{s}.h5")
@@ -179,7 +187,7 @@ def test_section_3c_indices_reproduced_by_an_independent_likelihood():
             pytest.skip(f"missing {path}")
         b = load_bns(path, expected_model=s)
         b = filter_systems(b, cold_stable_ns_mask(b["m1"], b["m2"], m_tov=M_TOV))
-        m = classify_bns_2024(b["m1"], b["m2"], m_tov=M_TOV)["sbGRB + blue KN"]
+        m = classify_bns(b["m1"], b["m2"], m_tov=M_TOV)["sbGRB + blue KN"]
         t, w = b["delay_time"][m], b["weights"][m]
         t_pk = _peak(t, w)
         assert t_pk == pytest.approx(pk, abs=0.1), s
@@ -198,8 +206,8 @@ def test_section_3c_model_a_tail_curves():
     t_pk, a = _fit(t, w)
     first = powerlaw_index_mle(t, w, t_pk, 100.0)[0]
     tail = powerlaw_index_mle(t, w, 100.0, T_FIT_HI_MYR)[0]
-    assert first == pytest.approx(-2.41, abs=0.01)
-    assert tail == pytest.approx(-1.163, abs=0.01)
+    assert first == pytest.approx(-2.08, abs=0.01)
+    assert tail == pytest.approx(-1.207, abs=0.01)
     assert first < a < tail
 
 
@@ -209,8 +217,8 @@ def test_section_3c_model_a_tail_curves():
 def test_section_3c_every_model_shallower_than_ps26_and_zevin():
     """The caption's comparison: every summarised index apart from F's, under
     either metallicity weighting, is shallower than the PS26 90 percent
-    intervals and the Zevin range, and Model A's cosmic-Z index is -1.13 on
-    the TNG100-1 table (-1.12 and -1.13 on TNG50-1 and TNG300-1)."""
+    intervals and the Zevin range, and Model A's cosmic-Z index is -1.14 on
+    the TNG100-1 table (-1.13 and -1.15 on TNG50-1 and TNG300-1)."""
     from grb_io import METALLICITY_GRID
     from grb_rates import (
         SGRB_DTD_POWERLAW_LITERATURE as lit,
@@ -218,9 +226,13 @@ def test_section_3c_every_model_shallower_than_ps26_and_zevin():
     from grb_rates import cosmic_sf_mass_fraction_per_grid_point
 
     grid = METALLICITY_GRID[np.concatenate(([True], np.diff(METALLICITY_GRID) != 0))]
-    F = cosmic_sf_mass_fraction_per_grid_point(grid, (grid[0], grid[-1]), tng_box="TNG100-1")
+    F = cosmic_sf_mass_fraction_per_grid_point(
+        grid, (grid[0], grid[-1]), max_redshift=Z_FIRST_SF_LEVINA26, tng_box="TNG100-1"
+    )
     F_box = {
-        bx: cosmic_sf_mass_fraction_per_grid_point(grid, (grid[0], grid[-1]), tng_box=bx)
+        bx: cosmic_sf_mass_fraction_per_grid_point(
+            grid, (grid[0], grid[-1]), max_redshift=Z_FIRST_SF_LEVINA26, tng_box=bx
+        )
         for bx in ("TNG50-1", "TNG300-1")
     }
     assert F[-1] == pytest.approx(0.217, abs=0.001)
@@ -237,13 +249,13 @@ def test_section_3c_every_model_shallower_than_ps26_and_zevin():
         t_pk, c = _fit(t, w * F[np.searchsorted(grid, Z)] * grid.size)
         cosmic_a.append(c)
         if s == "A":
-            assert t_pk == pytest.approx(42.9, abs=0.1)
-            assert c == pytest.approx(-1.130, abs=0.002)
+            assert t_pk == pytest.approx(40.9, abs=0.1)
+            assert c == pytest.approx(-1.145, abs=0.002)
             k = np.searchsorted(grid, Z)
             a50 = _fit(t, w * F_box["TNG50-1"][k] * grid.size)[1]
             a300 = _fit(t, w * F_box["TNG300-1"][k] * grid.size)[1]
-            assert a50 == pytest.approx(-1.117, abs=0.002)
-            assert a300 == pytest.approx(-1.134, abs=0.002)
+            assert a50 == pytest.approx(-1.127, abs=0.002)
+            assert a300 == pytest.approx(-1.150, abs=0.002)
         if s == "EH":  # paper-II F, steeper than everything (caption)
             assert c < steepest_allowed
             continue
@@ -251,17 +263,17 @@ def test_section_3c_every_model_shallower_than_ps26_and_zevin():
         grid_a.append(c)
     v = np.array(grid_a)
     assert np.all(v > steepest_allowed), (v.min(), steepest_allowed)
-    assert np.median(cosmic_a) == pytest.approx(-1.130, abs=0.005)
+    assert np.median(cosmic_a) == pytest.approx(-1.146, abs=0.005)
 
 
 def _load_Z(s):
-    from grb_classify import classify_bns_2024
+    from grb_classify import classify_bns
     from grb_io import filter_systems, load_bns
     from grb_physics import M_TOV, cold_stable_ns_mask
 
     b = load_bns(os.path.join(_DATA, f"COMPASCompactOutput_BNS_{s}.h5"), expected_model=s)
     b = filter_systems(b, cold_stable_ns_mask(b["m1"], b["m2"], m_tov=M_TOV))
-    return b["metallicity"][classify_bns_2024(b["m1"], b["m2"], m_tov=M_TOV)["sbGRB + blue KN"]]
+    return b["metallicity"][classify_bns(b["m1"], b["m2"], m_tov=M_TOV)["sbGRB + blue KN"]]
 
 
 @pytest.mark.unit
@@ -301,8 +313,8 @@ def test_section_3c_ps26_framework_returns_model_tail_index_for_model_a():
         T,
         sfr=mf_sfr,
     )
-    assert mf["alpha_tau"] == pytest.approx(1.15)
-    assert mf["tau_min_Gyr"] == pytest.approx(0.010, abs=0.003)
+    assert mf["alpha_tau"] == pytest.approx(1.20)
+    assert mf["tau_min_Gyr"] == pytest.approx(0.015, abs=0.003)
     assert lv["alpha_tau"] == pytest.approx(1.00)
     assert lv["at_tau_min_floor"]
-    assert np.average(t, weights=w) / 1e3 == pytest.approx(1.286, abs=0.01)
+    assert np.average(t, weights=w) / 1e3 == pytest.approx(1.205, abs=0.01)

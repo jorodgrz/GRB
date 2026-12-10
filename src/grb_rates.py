@@ -15,7 +15,6 @@ import numpy as np
 from scipy.integrate import quad
 from scipy.interpolate import interp1d
 from scipy.ndimage import gaussian_filter1d as _gaussian_filter1d
-from scipy.stats import chi2 as _chi2
 
 from grb_physics import COSMOLOGY, MISALIGNMENT_SYSTEMATIC_FACTOR
 
@@ -48,55 +47,14 @@ MSSFR_PARAMS_LEVINA26_TNG100 = {
     "alpha": -1.8801,
 }
 
-# Levina+ 2026 Table 1 TNG50-1 column (highest resolution, smallest box).
-SFR_PARAMS_LEVINA26_TNG50 = {
-    "a": 0.0329,
-    "b": 1.4668,
-    "c": 3.8412,
-    "d": 5.0994,
-}
-MSSFR_PARAMS_LEVINA26_TNG50 = {
-    "mu0": 0.0282,
-    "muz": -0.0314,
-    "sigma_0": 1.1136,
-    "sigma_z": 0.0592,
-    "alpha": -1.7353,
-}
 
-# Levina+ 2026 Table 1 TNG300-1 column (largest box, lowest resolution).
-SFR_PARAMS_LEVINA26_TNG300 = {
-    "a": 0.0097,
-    "b": 1.5747,
-    "c": 4.5428,
-    "d": 6.8266,
-}
-MSSFR_PARAMS_LEVINA26_TNG300 = {
-    "mu0": 0.0237,
-    "muz": -0.0687,
-    "sigma_0": 1.1196,
-    "sigma_z": 0.0481,
-    "alpha": -2.2726,
-}
-
-# Convenience grouping used by the TNG-resolution sweep notebook section.
-LEVINA26_TNG_VARIANTS = {
-    "TNG50-1": (SFR_PARAMS_LEVINA26_TNG50, MSSFR_PARAMS_LEVINA26_TNG50),
-    "TNG100-1": (SFR_PARAMS_LEVINA26_TNG100, MSSFR_PARAMS_LEVINA26_TNG100),
-    "TNG300-1": (SFR_PARAMS_LEVINA26_TNG300, MSSFR_PARAMS_LEVINA26_TNG300),
-}
-
-# Levina+ 2026 Table 2 published BBH local merger rates [Gpc^-3 yr^-1].
-# ``R_sim`` integrates the simulation S(Z, z) directly; ``R_fit`` integrates
-# the analytical skewed log-normal fit (the parameter sets above).  These
-# are reference values; the project does not load BBH samples and cannot
-# reproduce them end-to-end on BNS / BHNS data.  Used as a numerical anchor
-# (constants pinned in tests/anchors/test_literature_anchors.py) and as the
-# context for the TNG-resolution sweep in Section 4b.
-LEVINA26_BBH_LOCAL_RATES = {
-    "TNG50-1": {"R_sim": 58.92, "R_fit": 73.72},
-    "TNG100-1": {"R_sim": 42.91, "R_fit": 45.53},
-    "TNG300-1": {"R_sim": 29.34, "R_fit": 27.81},
-}
+# Star formation starts at z = 14 in the Levina+ 2026 COMPAS setup (v2,
+# Sec. IV.1.1), which interpolates the TNG S(Z, z) over 0 < z < 14 (v2,
+# Sec. II.1).  The paper figures follow it; the other notebook sections keep
+# the FastCosmicIntegration default, z = 10.  Moving the start
+# changes R(z = 0) by under 0.2 percent: 10 < z < 14 forms about 0.05 percent
+# of the TNG100-1 stellar mass.
+Z_FIRST_SF_LEVINA26: float = 14.0
 
 
 MSSFR_Z_LOWER_LIMIT: float = 1e-90
@@ -400,167 +358,17 @@ def smooth_rate_curve(R, sigma=30, edge="reflect"):
     return _gaussian_filter1d(padded, sigma=sigma)[n_pad:]
 
 
-# ═══════════════════════════════════════════════════════════════════════════
-# GW detection-rate via FCI selection effects
-# ═══════════════════════════════════════════════════════════════════════════
-def _build_snr_detection_grids(sensitivity="O3", snr_threshold=8.0, Mc_max=300.0, eta_step=0.01):
-    """Wrapper around FCI ``compute_snr_and_detection_grids``.
-
-    Returns the SNR-vs-(M_c, eta) grid evaluated at 1 Mpc plus a 1-D
-    detection-probability table indexed by SNR.  Builds them once per
-    sensitivity choice; caching is the caller's responsibility (these
-    arrays are < 1 MB and cheap to recompute).
-    """
-    from compas_python_utils.cosmic_integration.FastCosmicIntegration import (
-        compute_snr_and_detection_grids,
-    )
-
-    # dco_type is a no-op for non-WD types in current FCI: the (M_c, eta)
-    # grid is set by Mc_max=300 Msun, Mc_step=0.1, eta_max=0.25, eta_step=0.01
-    # and is independent of dco_type.  The argument only fires a warning for
-    # {WDWD, NSWD, WDBH} (no LVK sensitivity defined for those).  Our BNS
-    # (M_c ~ 0.9-2.2, eta ~ 0.24-0.25) and BHNS (M_c ~ 1.5-30, eta ~ 0.05-0.22)
-    # samples sit well inside the grid, so passing "BHBH" gives identical
-    # output to "NSNS" or "BHNS".  Revisit if the FCI pin in environment.yml
-    # changes the function's contract, or if a future sweep pushes M_c above
-    # 300 Msun (IMBH territory).
-    return compute_snr_and_detection_grids(
-        dco_type="BHBH",
-        sensitivity=sensitivity,
-        snr_threshold=snr_threshold,
-        Mc_max=Mc_max,
-        eta_step=eta_step,
-    )
-
-
-def detected_rate(
-    redshifts,
-    times,
-    time_first_SF,
-    n_formed,
-    p_draw,
-    dPdlogZ,
-    metallicities,
-    m1,
-    m2,
-    COMPAS_Z,
-    COMPAS_delay_times,
-    COMPAS_weights,
-    distances,
-    n_redshifts_detection,
-    sensitivity="O3",
-    snr_threshold=8.0,
-    n_chunk=10_000,
-):
-    """Detector-frame detected merger rate density [Gpc^-3 yr^-1] vs redshift.
-
-    Wraps FCI's ``compute_snr_and_detection_grids`` and
-    ``find_detection_probability`` and folds them into the same chunked
-    accumulator that ``compute_merger_rate`` uses.  At each chunk:
-
-        merger_rate[i, j] = find_formation_and_merger_rates(...)
-        det_prob[i, j]    = find_detection_probability(...)
-        contrib[i, j]     = merger_rate[i, j] * det_prob[i, j]
-
-    summed over the binary axis, returning a ``(n_redshifts_detection,)``
-    array.  This is the LVK-detectable subset of the intrinsic merger
-    rate as a function of redshift, given the chosen sensitivity curve.
-
-    The shape ``(n_binaries, n_redshifts_detection)`` of FCI's
-    ``find_detection_probability`` is shorter than the full
-    ``(n_binaries, n_z)`` merger-rate matrix (FCI defaults
-    ``max_redshift_detection = 1.0``, well below ``max_redshift = 10.0``);
-    detection probabilities at z > z_detection_max are not defined and
-    we cap the output at ``n_redshifts_detection`` accordingly.
-
-    Parameters
-    ----------
-    m1, m2 : 1-D array
-        Component masses [Msun] for chirp-mass / symmetric-mass-ratio.
-    distances : 1-D array, shape (n_z,)
-        Luminosity distance at each redshift [Mpc] (from
-        ``calculate_redshift_related_params``).
-    n_redshifts_detection : int
-        Index in ``redshifts`` up to which detection probabilities are
-        evaluated (``int(max_redshift_detection / redshift_step)``).
-    sensitivity : {'O1', 'O3', 'design'}
-        LIGO sensitivity curve.  ``'O1'`` and ``'design'`` are also accepted by
-        FCI.
-    snr_threshold : float
-        Network-SNR detection threshold; default 8.0 (Finn-Chernoff).
-    n_chunk : int
-        Number of binaries per chunk.
-
-    Returns
-    -------
-    R_det : 1-D array, shape (n_redshifts_detection,)
-        Detected merger rate density at the source-frame redshift
-        slice; multiply by ``shell_volumes / (1 + z)`` and sum to
-        recover the absolute detected count per detector-frame year.
-    """
-    from compas_python_utils.cosmic_integration.FastCosmicIntegration import (
-        find_detection_probability,
-        find_formation_and_merger_rates,
-    )
-
-    from grb_physics import chirp_mass
-
-    n_binaries = len(m1)
-    if n_binaries == 0:
-        return np.zeros(n_redshifts_detection)
-
-    m1 = np.asarray(m1, dtype=float)
-    m2 = np.asarray(m2, dtype=float)
-    Z_arr = np.asarray(COMPAS_Z, dtype=float)
-    delays = np.asarray(COMPAS_delay_times, dtype=float)
-    w = np.asarray(COMPAS_weights, dtype=float)
-
-    Mc = chirp_mass(m1, m2)
-    eta = (m1 * m2) / (m1 + m2) ** 2
-
-    snr_grid_at_1Mpc, det_prob_from_snr = _build_snr_detection_grids(
-        sensitivity=sensitivity,
-        snr_threshold=snr_threshold,
-    )
-
-    total = np.zeros(n_redshifts_detection)
-    for s in range(0, n_binaries, n_chunk):
-        e = min(s + n_chunk, n_binaries)
-        _, mr_chunk = find_formation_and_merger_rates(
-            n_binaries=e - s,
-            redshifts=redshifts,
-            times=times,
-            time_first_SF=time_first_SF,
-            n_formed=n_formed,
-            dPdlogZ=dPdlogZ,
-            metallicities=metallicities,
-            p_draw_metallicity=p_draw,
-            COMPAS_metallicites=Z_arr[s:e],
-            COMPAS_delay_times=delays[s:e],
-            COMPAS_weights=w[s:e],
-        )
-        det_prob_chunk = find_detection_probability(
-            Mc=Mc[s:e],
-            eta=eta[s:e],
-            redshifts=redshifts,
-            distances=distances,
-            n_redshifts_detection=n_redshifts_detection,
-            n_binaries=e - s,
-            snr_grid_at_1Mpc=snr_grid_at_1Mpc,
-            detection_probability_from_snr=det_prob_from_snr,
-        )
-        total += (mr_chunk[:, :n_redshifts_detection] * det_prob_chunk).sum(axis=0)
-
-    return total
-
-
-def fiducial_rate_inputs(path_a, path_b, box="TNG100-1"):
+def fiducial_rate_inputs(path_a, path_b, box="TNG100-1", z_first_SF=10.0):
     """Cosmic-integration inputs on the fiducial S(Z, z), as Section 4 builds them.
 
     Section 1 draws its rate-weighted map before Section 4 runs, so it takes
     these from here.  The project cosmology, the TNG table rather than the Levina fit, the
     COMPAS ClassMSSFR metallicity bins, and one star-forming mass for both
     populations.  ``path_a`` and ``path_b`` must share a metallicity prior.
+
+    Star formation starts at ``z_first_SF`` and the grid runs from 0 to it:
+    10 is the FastCosmicIntegration default, the paper figures pass
+    ``Z_FIRST_SF_LEVINA26``.
 
     Returns a dict with ``redshifts``, ``times``, ``time_first_SF``,
     ``metallicities``, ``p_draw``, ``dPdlogZ``, ``n_formed`` and ``Z_grid``.
@@ -572,7 +380,7 @@ def fiducial_rate_inputs(path_a, path_b, box="TNG100-1"):
     from grb_io import METALLICITY_GRID, verify_shared_metallicity_prior
 
     redshifts, _, times, time_first_SF, _, _ = calculate_redshift_related_params(
-        max_redshift=10.0, redshift_step=0.01, cosmology=COSMOLOGY
+        max_redshift=z_first_SF, redshift_step=0.01, z_first_SF=z_first_SF, cosmology=COSMOLOGY
     )
     Z_grid = METALLICITY_GRID[np.concatenate(([True], np.diff(METALLICITY_GRID) != 0))]
     metallicities, p_draw = fine_metallicity_grid(*verify_shared_metallicity_prior(path_a, path_b))
@@ -794,24 +602,6 @@ def calibrate_mean_mass_evolved(
 # ═══════════════════════════════════════════════════════════════════════════
 # Formation efficiency (per metallicity bin)
 # ═══════════════════════════════════════════════════════════════════════════
-# Right edge of the metallicity axis used for display binning, log10(Z / Zsun).
-# The COMPAS STROOPWAFEL prior extends to Z = 0.03 ~ 2.1 Zsun, where the
-# simulated grid runs out while cosmic star formation does not: in the
-# TNG100-1 S(Z, z) table (``tng_sfr_and_dPdlogZ``) the mean birth metallicity
-# is <Z>(z=0) = 0.0211 = 1.49 Zsun, and 22.1 percent of z = 0 star formation
-# (14.6 percent over 0 < z < 10, weighted by SFR per unit redshift) falls above
-# the grid ceiling entirely (the Levina+ 2026 fit gives 0.0247, 28.5 and 16.2).  Solar is a round place to
-# stop a yield plot, not a place where the star formation stops.
-#
-# This is therefore a display convention, not a relevance cut and not a noise
-# cut: 59.6 percent of z = 0 cosmic star formation (36.5 percent SFR-weighted)
-# sits above Zsun, and the Model A merging samples hold 13.4 percent (BNS) and
-# 1.7 percent (BHNS) of their STROOPWAFEL weight there, at Kish effective
-# sample sizes of 4.7e4 and 4.3e3.  Any figure that applies the truncation
-# should say what fraction it removed rather than imply the tail was
-# unimportant or too noisy to plot.
-LOGZ_MAX_PHYSICAL: float = 0.0
-
 # Birth metallicity above which the Broekgaarden+ 2021 COMPAS grid carries an
 # artificial jump in formation yield.  Their paper II (Broekgaarden+ 2022,
 # arXiv:2112.05763) states in the Fig. 1 caption that the sharp yield increase
@@ -820,15 +610,16 @@ LOGZ_MAX_PHYSICAL: float = 0.0
 # physics.  The value is not read off their figure: COMPAS hardcodes it as
 # LAMBDA_NANJING_ZLIMIT = 0.0105 in src/constants.h, the branch that picks the
 # Xu & Li (2010) Population I lambda coefficients above it and Population II
-# below, with no interpolation on the path this grid was run with.  Yield curves plotted against Z should stop here, or the step reads
-# as a prediction.  It is a step and not a spike: eta jumps between the
-# adjacent grid points at Z = 0.01018 and 0.01137 and stays at the new level
-# for the rest of the grid.  Both populations are affected once they are split
-# by class, so neither is safe to plot through it.  Model A jump factors are
-# 2.9 (BNS sbGRB + blue KN), 3.4 (BNS lbGRB + red KN HMNS) and 4.5 (BHNS
-# lbGRB + red KN disk).  A population total can hide this: the BHNS total
-# falls by 0.75 across the same step because the 82-percent-weight No GRB
-# class declines there, which is why the check has to be done per class.
+# below, with no interpolation on the path this grid was run with.  It is a
+# step and not a spike: eta jumps between the adjacent grid points at
+# Z = 0.01018 and 0.01137 and stays at the new level for the rest of the grid,
+# so Section 5 shades the range and draws the curves through it faded, never
+# cut.  Model A jump factors (Chen and Gottlieb 2026 classes, cold-stability
+# cut) are 5.7 (BNS sbGRB + blue KN) and 4.5 (BHNS lbGRB + red KN disk); the
+# other classes move by less than a factor 2.  A population total can hide
+# this: the BHNS total falls by 0.75 across the same step because the
+# 82-percent-weight No GRB class declines there, which is why the check has to
+# be done per class.
 Z_CE_LAMBDA_BIFURCATION: float = 0.0105
 
 
@@ -1204,270 +995,48 @@ def _grid_index(metallicityGrid, Z_all):
     return idx
 
 
-def _grid_weight_sums(idx, w_all, n_grid, mask=None):
-    """Per-grid-point (sum w, sum w^2, raw count) for an optional subset."""
-    w = np.asarray(w_all, dtype=float)
-    if mask is not None:
-        idx, w = idx[mask], w[mask]
-    Sw = np.bincount(idx, weights=w, minlength=n_grid)
-    Sw2 = np.bincount(idx, weights=w * w, minlength=n_grid)
-    N = np.bincount(idx, minlength=n_grid)
-    return Sw, Sw2, N
-
-
-GEHRELS86_UL_ZERO_COUNTS: float = 1.841
-"""One-sigma (84.13 per cent) Poisson upper limit on the true rate given zero
-observed events.  Gehrels (1986), ApJ 303, 336, Table 1, ``n = 0`` column at
-``S = 1``.  Used to place an upper limit on eta in a coarse bin that holds no
-system of a given subset, so an empty bin is drawn as a bound rather than as
-a gap the reader cannot distinguish from an unmeasured one."""
-
-ETA_GATE_N_MIN: int = 50
-"""Raw-count floor below which ``formation_efficiency_binned`` stops calling a
-coarse bin well sampled.  CODE HEURISTIC; not from any single paper.  Neither
-Broekgaarden+ 2021 nor Broekgaarden+ 2022 gates their yield-versus-metallicity
-figures at all (their Fig. 5 and Fig. 1 plot every simulated grid point and name
-sampling noise in the caption), so no published threshold exists to inherit.
-The value is returned as ``ok`` for callers who want it; the Section 5
-figure does not draw it, because the cut is arbitrary at the margin: on Model A
-the two bins it rejects hold 45 and 40 systems against a neighbour it accepts
-at 56."""
-
-ETA_GATE_ESS_MIN: float = 10.0
-"""Kish (1965) effective-size floor paired with ``ETA_GATE_N_MIN``.  CODE
-HEURISTIC; not from any single paper.  It exists because STROOPWAFEL importance
-sampling lets a bin hold many raw systems whose weight is carried by one of
-them, so a raw count alone can overstate the support."""
-
-GEHRELS86_ONE_SIGMA_TAIL: float = 0.158655
-"""Lower-tail probability of the one-sigma (84.13 per cent) Poisson bound,
-the ``S = 1`` column Gehrels (1986) tabulates."""
-
-
-def gehrels86_poisson_interval(n):
-    """One-sigma Poisson bounds on a true count given ``n`` counts observed.
-
-    Exact chi-square form of the limits Gehrels (1986), ApJ 303, 336
-    tabulates at ``S = 1`` (upper in their Table 1, lower in their Table 2),
-    rather than his series approximations: ``n = 0`` returns
-    ``GEHRELS86_UL_ZERO_COUNTS`` (1.8410 against the tabulated 1.841) and
-    ``n = 1`` a lower bound of 0.1728 against the tabulated 0.173.
-
-    ``n`` need not be an integer.  A weighted sample enters through its Kish
-    effective count, which is continuous, and the bounds are smooth in n.
-    """
-    n = np.asarray(n, dtype=float)
-    if np.any(n < 0):
-        raise ValueError("counts must be non-negative")
-    lo = np.where(n > 0, 0.5 * _chi2.ppf(GEHRELS86_ONE_SIGMA_TAIL, 2.0 * n), 0.0)
-    hi = 0.5 * _chi2.ppf(1.0 - GEHRELS86_ONE_SIGMA_TAIL, 2.0 * n + 2.0)
-    return lo, hi
-
-
 def formation_efficiency_binned(
-    metallicityGrid,
-    Z_all,
-    w_all,
-    masks=None,
-    mean_mass_evolved=None,
-    n_bins=15,
-    Z_max=None,
-    Z_cut=None,
-    n_min=ETA_GATE_N_MIN,
-    ess_min=ETA_GATE_ESS_MIN,
+    metallicityGrid, Z_all, w_all, masks=None, mean_mass_evolved=None, Z_cut=None
 ):
-    """Formation efficiency eta(Z) in equal-count coarse log-Z bins.
+    """Formation efficiency eta(Z_i) at every native grid metallicity.
 
     eta(Z_i) = (sum of STROOPWAFEL weights at Z_i) / M_SF(Z_i), the number of
-    merging systems per solar mass of star formation at each metallicity
-    (Broekgaarden+ 2021 Fig. 5), with ``M_SF(Z_i) = mean_mass_evolved * f_i``
-    and ``f_i`` from ``metallicity_prior_mass_fraction``.
+    merging systems per solar mass of star formation at each simulated
+    metallicity (Broekgaarden+ 2021 Fig. 5, Broekgaarden+ 2022 Fig. 1), with
+    ``M_SF(Z_i) = mean_mass_evolved * f_i`` and ``f_i`` from
+    ``metallicity_prior_mass_fraction``.  Every mask shares the denominator,
+    so eta is additive over disjoint masks.
 
-    Pooling adjacent grid points into ``n_bins`` equal-count groups trades
-    metallicity resolution for per-bin sample size.  eta stays intensive
-    under the pooling because numerator and denominator are summed over the
-    same group, and stays additive over disjoint masks because every mask
-    shares one denominator, so ``n_bins`` is a display choice and not a
-    change of estimator.  Passing ``n_bins = metallicityGrid.size`` leaves
-    the native grid untouched, which is what Broekgaarden+ 2021 Fig. 5 and
-    Broekgaarden+ 2022 Fig. 1 plot.
+    No point is pooled, gated or given an error bar: Broekgaarden+ 2021
+    Sec. 2.7 evaluate the STROOPWAFEL sampling uncertainty on this yield and
+    decline to quote it.  The raw count per point is returned instead, so a
+    caller can state where a curve is thin.
 
-    How far the pooling has to go depends on how finely the sample is cut,
-    not on the grid.  A split by GRB class alone holds a few hundred systems
-    per native point and needs none; a split by class and formation channel
-    puts most of the weight in one channel and leaves the others empty over
-    much of the grid, and there the pooling is what keeps a curve joined.
-
-    ``ok`` marks the bins that clear raw count ``n_min`` and Kish (1965)
-    effective size ``ess_min``.  It is a precision statement and nothing
-    else: a bin that fails it still carries a measured eta and its
-    ``eta_err``, and the caller decides how to draw it.  Deleting the bin
-    instead throws away coverage the sample actually has.
-
-    Parameters
-    ----------
-    Z_max : float, optional
-        Drop native grid points above this metallicity before pooling.
-    Z_cut : float, optional
-        Flag (do not drop) any coarse bin holding a native point at or above
-        this metallicity, for the Broekgaarden+ 2022 common-envelope lambda
-        artefact at ``Z_CE_LAMBDA_BIFURCATION``.  Returned as ``artifact``.
+    ``Z_cut`` flags (never drops) the grid points at or above it, for the
+    Broekgaarden+ 2022 common-envelope lambda artefact at
+    ``Z_CE_LAMBDA_BIFURCATION``.
 
     Returns
     -------
     dict
-        ``Z`` (geometric-mean centre of each coarse bin), ``Z_hi`` (its
-        highest native member) and ``artifact`` (the ``Z_cut`` flag) are
-        per-bin arrays.  ``eta``, ``eta_err``, ``eta_err_lo``, ``eta_err_hi``,
-        ``eta_ul``, ``ok``, ``n_raw`` and ``ess`` are dicts keyed as ``masks``
-        plus ``'total'``.  ``eta_err`` is the symmetric sqrt(sum w^2)/M_SF;
-        ``eta_err_lo`` / ``eta_err_hi`` are the asymmetric Poisson bars that
-        converge to it and stay above zero at small ``ess``.
-
-        Three states are distinguishable and a log ordinate renders them
-        identically, so a caller that draws this has to separate them:
-        ``ok`` (draw the point), ``~ok & n_raw > 0`` (measured but
-        imprecise, draw with ``eta_err_lo`` / ``eta_err_hi``), and ``n_raw == 0`` (the subset
-        genuinely produces nothing here, draw ``eta_ul`` as an upper limit).
+        ``Z`` (the grid) and ``artifact`` (the ``Z_cut`` flag) are per-point
+        arrays; ``eta`` and ``n_raw`` are dicts keyed as ``masks`` plus
+        ``'total'``.
     """
     if mean_mass_evolved is None:
-        raise ValueError(
-            "mean_mass_evolved must be provided; use calibrate_mean_mass_evolved() to derive it"
-        )
+        raise ValueError("mean_mass_evolved must be provided; use simulation_star_forming_mass()")
     grid = np.asarray(metallicityGrid, dtype=float)
-    f_native = metallicity_prior_mass_fraction(grid)
+    M_SF = mean_mass_evolved * metallicity_prior_mass_fraction(grid)
     idx = _grid_index(grid, Z_all)
+    w = np.asarray(w_all, dtype=float)
 
-    keep_grid = np.arange(grid.size) if Z_max is None else np.where(grid <= Z_max)[0]
-    if keep_grid.size < n_bins:
-        raise ValueError(
-            f"{keep_grid.size} grid points below Z_max cannot fill {n_bins} coarse bins"
-        )
-    grp = np.arange(keep_grid.size) * n_bins // keep_grid.size
-    count = np.bincount(grp, minlength=n_bins)
-
-    Z_c = np.exp(np.bincount(grp, weights=np.log(grid[keep_grid]), minlength=n_bins) / count)
-    Z_hi = np.zeros(n_bins)
-    np.maximum.at(Z_hi, grp, grid[keep_grid])
-    f_c = np.bincount(grp, weights=f_native[keep_grid], minlength=n_bins)
-    M_SF = mean_mass_evolved * f_c
-
-    artifact = np.zeros(n_bins, dtype=bool) if Z_cut is None else (Z_hi >= Z_cut)
-
-    # Mean weight of every system in each coarse bin, whatever its class.  It
-    # is the local estimate of what one more system would have contributed,
-    # and so sets the scale of the zero-count upper limit below.
-    Sw_all, _, N_all = _grid_weight_sums(idx, w_all, grid.size)
-    Sw_all_c = np.bincount(grp, weights=Sw_all[keep_grid], minlength=n_bins)
-    N_all_c = np.bincount(grp, weights=N_all[keep_grid], minlength=n_bins)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        w_bar = np.where(N_all_c > 0, Sw_all_c / N_all_c, np.nan)
-    eta_ul_bin = GEHRELS86_UL_ZERO_COUNTS * w_bar / M_SF
-
-    def _one(mask):
-        Sw, Sw2, N = _grid_weight_sums(idx, w_all, grid.size, mask)
-        Sw_c = np.bincount(grp, weights=Sw[keep_grid], minlength=n_bins)
-        Sw2_c = np.bincount(grp, weights=Sw2[keep_grid], minlength=n_bins)
-        N_c = np.bincount(grp, weights=N[keep_grid], minlength=n_bins)
-        with np.errstate(invalid="ignore", divide="ignore"):
-            ess = np.where(Sw2_c > 0, Sw_c * Sw_c / Sw2_c, 0.0)
-        ok = (N_c >= n_min) & (ess >= ess_min)
-        ul = np.where(N_c == 0, eta_ul_bin, np.nan)
-
-        # Asymmetric bars for the bins the gate rejects.  sqrt(sum w^2) is the
-        # Gaussian limit of the same statistic and runs below zero once a bin
-        # holds a handful of systems, which a log ordinate cannot draw; the
-        # last coarse bin of the Model A BHNS sample holds five.  Putting the
-        # exact Poisson bounds on the Kish effective count and scaling by the
-        # bin's effective weight sum w^2 / sum w recovers sqrt(sum w^2)
-        # exactly in the large-ess limit, so this generalises eta_err rather
-        # than replacing it with a different estimator.
-        with np.errstate(invalid="ignore", divide="ignore"):
-            w_eff = np.where(Sw_c > 0, Sw2_c / Sw_c, 0.0)
-        lo_n, hi_n = gehrels86_poisson_interval(ess)
-        err_lo = (ess - lo_n) * w_eff / M_SF
-        err_hi = (hi_n - ess) * w_eff / M_SF
-        return Sw_c / M_SF, np.sqrt(Sw2_c) / M_SF, err_lo, err_hi, ul, ok, N_c, ess
-
-    keys = ("eta", "eta_err", "eta_err_lo", "eta_err_hi", "eta_ul", "ok", "n_raw", "ess")
-    out = {"Z": Z_c, "Z_hi": Z_hi, "artifact": artifact}
-    out.update({k: {} for k in keys})
+    artifact = np.zeros(grid.size, dtype=bool) if Z_cut is None else grid >= Z_cut
+    out = {"Z": grid, "artifact": artifact, "eta": {}, "n_raw": {}}
     for name, m in [("total", None)] + list((masks or {}).items()):
-        for k, v in zip(keys, _one(m), strict=True):
-            out[k][name] = v
+        i, wm = (idx, w) if m is None else (idx[m], w[m])
+        out["eta"][name] = np.bincount(i, weights=wm, minlength=grid.size) / M_SF
+        out["n_raw"][name] = np.bincount(i, minlength=grid.size)
     return out
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-# BH spin marginalization
-# ═══════════════════════════════════════════════════════════════════════════
-
-
-def marginalize_bh_spin(rate_per_spin, p_chi, spin_grid=None):
-    """BH-spin-marginalised rate: integral over the BH spin PDF.
-
-    Two input modes are accepted:
-
-    - ``rate_per_spin`` is a dict ``{chi: rate_array_or_scalar}`` and
-      ``p_chi`` is a dict with the same keys carrying weights that sum
-      to 1.
-    - ``rate_per_spin`` is a 1-D array indexed by ``spin_grid`` and
-      ``p_chi`` is either a 1-D array of weights (same length as
-      ``spin_grid``) or a callable ``p_chi(chi)`` that returns the
-      probability density at each grid point.  Useful when
-      integrating against an explicit prior PDF.
-
-    Parameters
-    ----------
-    rate_per_spin : dict or array
-        Per-spin rates.  See above for input modes.
-    p_chi : dict, array, or callable
-        Spin-prior weights (sum to 1) or PDF.
-    spin_grid : 1-D array, optional
-        Required when ``rate_per_spin`` is an array.
-
-    Returns
-    -------
-    rate_marginalised : float or ndarray
-        Same shape as the elements of ``rate_per_spin``.
-
-    Caveat: this routine does not model channel-dependent spin
-    evolution (Fuller and Ma 2019 efficient AM transport; tidal spin-up
-    of the second-born BH's progenitor, Bavera et al. 2020).  The caller
-    supplies the
-    appropriate ``p_chi`` for the channel of interest.
-    """
-    if isinstance(rate_per_spin, dict):
-        if not isinstance(p_chi, dict):
-            raise TypeError(
-                "When rate_per_spin is a dict, p_chi must also be a dict with matching keys."
-            )
-        # Sum weighted by p_chi[chi]; np.asarray handles both scalar
-        # and array elements uniformly.
-        return sum(p_chi[chi] * np.asarray(rate_per_spin[chi]) for chi in rate_per_spin)
-
-    rate_arr = np.asarray(rate_per_spin)
-    if spin_grid is None:
-        raise ValueError("spin_grid is required when rate_per_spin is an array.")
-    spin_grid = np.asarray(spin_grid, dtype=float)
-    if callable(p_chi):
-        weights = np.asarray([p_chi(chi) for chi in spin_grid], dtype=float)
-        # Trapezoidal integration over the spin grid for a continuous PDF.
-        # Falls back to discrete sum if the grid is single-point.
-        if spin_grid.size > 1:
-            integrand = weights[:, None] * rate_arr if rate_arr.ndim > 1 else weights * rate_arr
-            # numpy>=2 prefers ``trapezoid``; fall back to ``trapz`` for 1.x.
-            trap = getattr(np, "trapezoid", None) or np.trapz
-            return trap(integrand, spin_grid, axis=0)
-        return weights[0] * rate_arr[0]
-    weights = np.asarray(p_chi, dtype=float)
-    if weights.shape != spin_grid.shape:
-        raise ValueError(
-            f"p_chi shape {weights.shape} does not match spin_grid shape {spin_grid.shape}."
-        )
-    if rate_arr.ndim == 1:
-        return float(np.sum(weights * rate_arr))
-    return np.sum(weights[:, None] * rate_arr, axis=0)
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -1486,9 +1055,6 @@ def apply_bhns_misalignment(rate_bhns, factor=MISALIGNMENT_SYSTEMATIC_FACTOR):
 # ═══════════════════════════════════════════════════════════════════════════
 # Fraction helpers
 # ═══════════════════════════════════════════════════════════════════════════
-def rate_label(val):
-    """Format a rate value: integer for >= 1, two decimals otherwise."""
-    return f"{val:,.0f}" if val >= 1 else f"{val:.2f}"
 
 
 def bootstrap_class_fractions(
@@ -1562,21 +1128,21 @@ def kroupa_imf(m):
     """Un-normalized Kroupa (2001) three-segment IMF (scalar or array).
 
     Power-law exponents and breakpoints from Kroupa (2001), MNRAS 322,
-    231, Eq. 2: alpha_1 = 0.3 below 0.08 Msun, alpha_2 = 1.3 between 0.08
-    and 0.5 Msun, alpha_3 = 2.3 above 0.5 Msun (= Salpeter 1955).
-    Continuity coefficients (1.0, 0.08, 0.04) match the piecewise
-    definition in Eq. 2 so the segments join without a step.
+    231, Eq. 2: alpha_0 = 0.3 for 0.01 <= m < 0.08 Msun, alpha_1 = 1.3 for
+    0.08 <= m < 0.5 Msun, and alpha_2 = alpha_3 = 2.3 above 0.5 Msun, so his
+    two upper segments (break at 1 Msun) merge into one here.  Continuity
+    coefficients (1.0, 0.08, 0.04) join the segments without a step.
     """
     m = np.atleast_1d(np.asarray(m, dtype=float))
     result = np.piecewise(
         m,
         [m < 0.08, (m >= 0.08) & (m < 0.5), m >= 0.5],
         [
-            lambda m: m ** (-0.3),  # Kroupa 2001 Eq. 2: alpha_1 = 0.3
-            lambda m: 0.08 * m ** (-1.3),  # Kroupa 2001 Eq. 2: alpha_2 = 1.3
+            lambda m: m ** (-0.3),  # Kroupa 2001 Eq. 2: alpha_0 = 0.3
+            lambda m: 0.08 * m ** (-1.3),  # Kroupa 2001 Eq. 2: alpha_1 = 1.3
             lambda m: 0.04 * m ** (-2.3),
         ],
-    )  # Kroupa 2001 Eq. 2: alpha_3 = 2.3
+    )  # Kroupa 2001 Eq. 2: alpha_2 = alpha_3 = 2.3
     return result.item() if result.size == 1 else result
 
 
@@ -1734,7 +1300,7 @@ collimated.
 
 T_SWIFT_BRIGHT_YR = 17.1
 """Swift-BAT observing envelope for the Fong et al. (2022) BRIGHT short-GRB
-sample, ApJ 940, 56 (arXiv:2206.01763) Sec. 3: BAT operated from Swift's
+sample, ApJ 940, 56 (arXiv:2206.01763) Secs. 2 and 3.1: BAT operated from Swift's
 launch in 2004-11 through the BRIGHT cutoff at 2021-12 ("107 events
 discovered over 2004-2021", p. 4 of the paper), roughly 17.1 detector-frame
 years.  Used to convert observed BRIGHT burst counts to an all-sky rate
@@ -1827,22 +1393,6 @@ LVK_GWTC5_LOCAL_RATES = {
         "note": "90% CR at z=0.2; joint union of PixelPop and FullPop model "
         "CRs (Table 2); reference only, this project does not load BBH samples",
     },
-}
-
-
-# Inferred minimum BH mass in NSBH systems.  GWTC-5.0 added no new NS-bearing
-# candidates and defers its NS-population analysis to GWTC-4 (Abac+ 2025
-# Section 4.3) and to Abac+ 2024 (arXiv:2404.04248, GW230529 follow-up using
-# the NSBHPop model of Biscoveanu+ 2022): 3.4 +1.0 / -1.2 Msun at 90 percent
-# credibility.  Overlay this as a horizontal line + shaded band on a BHNS
-# mass-plane panel to compare against the COMPAS BH-mass distribution.
-LVK_GWTC5_NSBH_MIN_BH_MASS = {
-    "M_BH_min": 3.4,
-    "M_BH_min_lo_err": 1.2,
-    "M_BH_min_hi_err": 1.0,
-    "reference": "LVK 2026, GWTC-5.0 (arXiv:2605.27226); NS-population "
-    "analysis inherited from Abac+ 2024 (arXiv:2404.04248)",
-    "note": "Inferred minimum BH mass in NSBH systems; no new NSBH in GWTC-5.0",
 }
 
 
@@ -1958,6 +1508,12 @@ SGRB_DTD_POWERLAW_LITERATURE = {
         "alpha_tau_hi": 3.20 + 1.60,
         "ci": "90%",
         "tau_min_Gyr": PRACCHIA_SALAFIA_2026_ELF_POWERLAW["tau_min_Gyr"],
+        "tau_min_range_Gyr": (
+            PRACCHIA_SALAFIA_2026_ELF_POWERLAW["tau_min_Gyr"]
+            - PRACCHIA_SALAFIA_2026_ELF_POWERLAW["tau_min_minus90_Gyr"],
+            PRACCHIA_SALAFIA_2026_ELF_POWERLAW["tau_min_Gyr"]
+            + PRACCHIA_SALAFIA_2026_ELF_POWERLAW["tau_min_plus90_Gyr"],
+        ),
         "source": "primary: Table 2 (arXiv v2 = A&A 710, A267)",
     },
     "PS26_QUSJ": {
@@ -1967,6 +1523,12 @@ SGRB_DTD_POWERLAW_LITERATURE = {
         "alpha_tau_hi": 3.33 + 1.48,
         "ci": "90%",
         "tau_min_Gyr": PRACCHIA_SALAFIA_2026_QUSJ_POWERLAW["tau_min_Gyr"],
+        "tau_min_range_Gyr": (
+            PRACCHIA_SALAFIA_2026_QUSJ_POWERLAW["tau_min_Gyr"]
+            - PRACCHIA_SALAFIA_2026_QUSJ_POWERLAW["tau_min_minus90_Gyr"],
+            PRACCHIA_SALAFIA_2026_QUSJ_POWERLAW["tau_min_Gyr"]
+            + PRACCHIA_SALAFIA_2026_QUSJ_POWERLAW["tau_min_plus90_Gyr"],
+        ),
         "source": "primary: Table 2 (arXiv v2 = A&A 710, A267)",
     },
     "Gao25": {
@@ -2078,16 +1640,16 @@ DU25_LOCAL_RATES_SWIFT_BAT = {
 DU25_L_MIN_SWIFT_BAT_ERG_S = 2.57e48
 DU25_THETA_J_DEG = 9.8
 
-# Chong-Yu Gao (2025), MNRAS 542, 1841, Table 2 Gaussian-DTD row (their
-# preferred DIC-lowest model).  R(z=0) is beamed / detector-selected via
-# their fitted eta = f_b * C.  Fermi/GBM-only sample (N = 478); not
+# Chong-Yu Gao (2025), MNRAS 542, 1841: t_G and sigma_G from the Gaussian-DTD
+# row of Table 2 (their DIC-preferred model), R(z=0) from Sec. 3.2 (also the
+# abstract).  R(z=0) is beamed: their Eq. 5 carries f_b C as one fitted factor.  Fermi/GBM-only sample (N = 478); not
 # plotted in Section 6c because the axis there is Swift/BAT-normalised.
 GAO25_LOCAL_RATE_FERMI_GBM = {
     "R0": 1.37,
     "R0_plus": 0.30,
     "R0_minus": 0.27,
     "tau_G_Gyr": 1.14,
-    "sigma_G_Gyr": 0.26,  # upper bound (Table 2 caption)
+    "sigma_G_Gyr": 0.26,  # upper bound, sigma_G < 0.26 (Table 2 entry)
     "detector": "Fermi/GBM",
     "note": "Not overlaid on the Swift/BAT-normalised axis; text-only anchor.",
 }
@@ -2321,10 +1883,15 @@ def fit_pracchia_salafia_2026_powerlaw(z, shape, alpha_tau_grid, tau_min_grid_Gy
     default (see ``sfr_delay_convolution_shape``).
     """
     y = np.log(np.asarray(shape, dtype=float))
-    grid = np.log(
-        pracchia_salafia_2026_powerlaw_shapes(z, alpha_tau_grid, tau_min_grid_Gyr, sfr=sfr)
-    )
+    # A trial with tau_min longer than the cosmic time left at some z predicts
+    # zero rate there; its log is -inf, so its chi2 is inf and it cannot win.
+    with np.errstate(divide="ignore"):
+        grid = np.log(
+            pracchia_salafia_2026_powerlaw_shapes(z, alpha_tau_grid, tau_min_grid_Gyr, sfr=sfr)
+        )
     chi2 = ((grid - y[None, None, :]) ** 2).sum(axis=-1)
+    if not np.isfinite(chi2).any():
+        raise ValueError("every (alpha_tau, tau_min) trial predicts zero rate at some z")
     i, j = np.unravel_index(int(np.argmin(chi2)), chi2.shape)
     return {
         "alpha_tau": float(np.asarray(alpha_tau_grid)[i]),

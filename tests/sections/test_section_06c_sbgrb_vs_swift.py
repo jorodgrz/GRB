@@ -21,7 +21,8 @@ import pytest
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
 _REPO_ROOT = os.path.dirname(os.path.dirname(_THIS_DIR))
 _NB_PATH = os.path.join(_REPO_ROOT, "grb_main.ipynb")
-_CACHE_6D = os.path.join(_REPO_ROOT, "plots", "rate_bns_by_class_per_model.npz")
+_CACHE_6C = os.path.join(_REPO_ROOT, "plots", "cache", "section6c_sb_rate_per_model.npz")
+_CACHE_11 = os.path.join(_REPO_ROOT, "plots", "cache", "grid_scan_results.npz")
 
 
 def _cell_6c():
@@ -54,6 +55,14 @@ def test_du25_marker_takes_the_cosmology_rescale_only():
 
 
 @pytest.mark.unit
+@pytest.mark.unit
+def test_du25_cosmology_is_their_sec_1_choice():
+    """Du et al. (2025) Sec. 1 adopt H0 = 70 and Omega_M = 0.3; the 6c marker
+    is rescaled from that cosmology."""
+    src = _cell_6c()
+    assert "_du25_H0_paper = 70.0   # Du et al. 2025, Sec. 1 (H0 = 70, Omega_M = 0.3)" in src
+
+
 def test_panel_a_bands_share_the_jet_angle_range_and_r0_is_not_stacked():
     src = _cell_6c()
     for edge in ("lo", "fid", "hi"):
@@ -62,7 +71,7 @@ def test_panel_a_bands_share_the_jet_angle_range_and_r0_is_not_stacked():
     assert "R_rate_lo'] * _f_beam" not in src
     assert "R_rate_hi'] * _f_beam" not in src
     assert (
-        "ax_b.fill_between(\n    redshifts, _ps26_curve_6c['R_rate_lo'], _ps26_curve_6c['R_rate_hi']"
+        "ax_b.fill_between(\n    _z6c, _ps26_curve_6c['R_rate_lo'], _ps26_curve_6c['R_rate_hi']"
         in src
     )
 
@@ -70,7 +79,7 @@ def test_panel_a_bands_share_the_jet_angle_range_and_r0_is_not_stacked():
 @pytest.mark.unit
 def test_lvk_bar_folds_the_rate_fraction_and_the_fiducial_beaming():
     src = _cell_6c()
-    assert "_frac_sb_A_6c = float(_R_int_sb_6c[iz0] / merger_rates_BNS['All BNS'][iz0])" in src
+    assert "_frac_sb_A_6c = float(_R_int_sb_6c[_iz0_6c] / _R_A_6c['All BNS'][_iz0_6c])" in src
     assert "w_bns[cls24" not in src.split("_frac_sb_A_6c =")[1].split("\n")[0]
     assert "_lvk_bns['R_lo'] * _frac_sb_A_6c * _f_beam_fid_6c" in src
     assert "_lvk_bns['R_hi'] * _frac_sb_A_6c * _f_beam_fid_6c" in src
@@ -112,42 +121,46 @@ def test_pracchia_salafia_values_at_z0_in_both_panels():
     )
 
 
-@pytest.mark.skipif(not os.path.exists(_CACHE_6D), reason="Section 6d cache not built")
+def _sb_rate_at_z0():
+    c = np.load(_CACHE_6C, allow_pickle=False)
+    iz0 = int(np.argmin(np.abs(c["redshifts"])))
+    return [str(s) for s in c["suffixes"]], c["R_sb_int"][:, iz0]
+
+
+@pytest.mark.skipif(
+    not (os.path.exists(_CACHE_6C) and os.path.exists(_CACHE_11)),
+    reason="Section 6c or 11 cache not built",
+)
 def test_lvk_bar_endpoints_from_the_model_a_rate_fraction():
-    """f_sb(0) = R_sb(0) / R_BNS(0) = 0.674 and f_b(16 deg) = 0.0387 put the
-    panel (a) bar at [0.1332, 4.0392], with Model A's 0.6662 inside it."""
+    """f_sb(0) = R_sb(0) / R_BNS(0) = 0.898 (Chen and Gottlieb 2026 classes,
+    star formation from z = 14) and f_b(16 deg) = 0.0387 put the panel (a) bar
+    at [0.1773, 5.3787], with Model A's 0.8873 inside it."""
     from grb_rates import CLASS_THETA_J, LVK_GWTC5_LOCAL_RATES
 
-    c = np.load(_CACHE_6D, allow_pickle=False)
-    suffixes = [str(s) for s in c["suffixes"]]
-    keys = [str(k) for k in c["class_keys"]]
-    iz0 = int(np.argmin(np.abs(c["redshifts"])))
-    r_cls = c["R_class"][suffixes.index("A"), :, iz0]
-    r_sb0 = float(r_cls[keys.index("sbGRB + blue KN")])
-    f_sb0 = r_sb0 / float(r_cls.sum())
+    suffixes, r_sb = _sb_rate_at_z0()
+    g = np.load(_CACHE_11, allow_pickle=False)
+    r_sb0 = float(r_sb[suffixes.index("A")])
+    f_sb0 = r_sb0 / float(g["R0_bns"][[str(s) for s in g["suffixes"]].index("A")])
     f_b = _f_b(CLASS_THETA_J["sbGRB"]["fid"])
     lvk = LVK_GWTC5_LOCAL_RATES["BNS"]
 
-    assert f_sb0 == pytest.approx(0.674004, rel=1e-5)
+    assert f_sb0 == pytest.approx(0.8975245, rel=1e-5)
     assert f_b == pytest.approx(0.038738, rel=1e-4)
     lo, hi = lvk["R_lo"] * f_sb0 * f_b, lvk["R_hi"] * f_sb0 * f_b
-    np.testing.assert_allclose([lo, hi], [0.133160, 4.039180], rtol=1e-5)
+    np.testing.assert_allclose([lo, hi], [0.177320, 5.378699], rtol=1e-5)
     assert lo <= r_sb0 * f_b <= hi
 
 
-@pytest.mark.skipif(not os.path.exists(_CACHE_6D), reason="Section 6d cache not built")
+@pytest.mark.skipif(not os.path.exists(_CACHE_6C), reason="Section 6c cache not built")
 def test_panel_b_model_e_is_the_outlier_it_is_omitted_for():
-    """E sits two decades below every other model at z = 0, which is the
-    reason the caption gives for leaving it off the drawing."""
-    c = np.load(_CACHE_6D, allow_pickle=False)
-    suffixes = [str(s) for s in c["suffixes"]]
-    keys = [str(k) for k in c["class_keys"]]
-    iz0 = int(np.argmin(np.abs(c["redshifts"])))
-    r_sb = c["R_class"][:, keys.index("sbGRB + blue KN"), iz0]
+    """E sits a factor 8 below the next model (L) and 38 below the rest at
+    z = 0, the reason the caption gives for leaving it off the drawing."""
+    suffixes, r_sb = _sb_rate_at_z0()
     i_e = suffixes.index("E")
     others = np.delete(r_sb, i_e)
-    assert r_sb[i_e] == pytest.approx(0.072, abs=5e-4)
-    assert others.min() / r_sb[i_e] > 100
+    assert r_sb[i_e] == pytest.approx(0.434, abs=5e-4)
+    assert others.min() / r_sb[i_e] > 8
+    assert np.sort(others)[1] / r_sb[i_e] > 35
 
 
 # ---------------------------------------------------------------------------

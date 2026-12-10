@@ -35,8 +35,8 @@ import numpy as np
 import pytest
 
 from grb_classify import (
+    bns_display_classes,
     classify_bhns,
-    classify_bns_2024,
 )
 from grb_io import (
     filter_systems,
@@ -62,7 +62,7 @@ _BNS_CLASS_KEYS = [
     "sbGRB + blue KN",
     "lbGRB + red KN (HMNS)",
     "lbGRB + red KN (disk)",
-    "Faint lbGRB",
+    "No/faint GRB (BNS)",
 ]
 _BHNS_CLASS_KEYS = [
     "lbGRB + red KN (BHNS disk)",
@@ -308,7 +308,7 @@ def test_class_fractions_on_fiducial_sample_are_valid_and_sbGRB_rises(
     m1 = bns_modelA_fiducial["m1"]
     m2 = bns_modelA_fiducial["m2"]
     w = bns_modelA_fiducial["weights"]
-    cls = classify_bns_2024(m1, m2)
+    cls = bns_display_classes(m1, m2)
     fracs = {k: float((cls[k] * w).sum() / w.sum()) for k in _BNS_CLASS_KEYS}
     for k, f in fracs.items():
         assert 0.0 <= f <= 1.0, f"BNS class '{k}' fraction {f} outside [0, 1]"

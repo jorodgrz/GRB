@@ -24,8 +24,8 @@ import numpy as np
 import pytest
 
 from grb_classify import (
+    bns_display_classes,
     classify_bhns,
-    classify_bns_2024,
 )
 from grb_physics import M_THRESH, M_TOV, MDISK_LONG, MDISK_SHORT, foucart_disk_mass
 
@@ -83,7 +83,7 @@ def test_classify_grid_weighted_class_fractions_sum_to_one():
 # integers fails this test immediately rather than silently mis-tinting
 # the figure.
 _GRID_LABEL_FROM_BNS_KEY = {
-    "Faint lbGRB": 1,
+    "No/faint GRB (BNS)": 1,
     "lbGRB + red KN (HMNS)": 2,
     "sbGRB + blue KN": 3,
     "lbGRB + red KN (disk)": 4,
@@ -276,7 +276,7 @@ def test_bin_edges_keep_the_ecsn_mass_inside_its_own_cell():
 @pytest.mark.requires_data
 @pytest.mark.requires_compas
 def test_fiducial_rate_inputs_reproduce_the_section_4_recipe():
-    """Section 1 draws its map before Section 4 runs, so both recipes must agree."""
+    """At the default z = 10 start the helper is the Section 4 recipe."""
     from astropy.cosmology import Planck15
     from compas_python_utils.cosmic_integration.FastCosmicIntegration import (
         calculate_redshift_related_params,
@@ -311,6 +311,31 @@ def test_fiducial_rate_inputs_reproduce_the_section_4_recipe():
 
 @pytest.mark.requires_data
 @pytest.mark.requires_compas
+def test_fiducial_rate_inputs_start_star_formation_at_z14_for_the_paper_figures():
+    """The paper figures pass z_first_SF = 14 (Levina et al. 2026, v2, Sec. IV.1.1):
+    the grid then runs over 0 < z < 14 and star formation starts at its top."""
+    from astropy.cosmology import Planck15
+    from compas_python_utils.cosmic_integration.FastCosmicIntegration import (
+        calculate_redshift_related_params,
+    )
+
+    from grb_io import DEFAULT_BHNS_PATH, DEFAULT_BNS_PATH
+    from grb_rates import Z_FIRST_SF_LEVINA26, fiducial_rate_inputs
+
+    assert Z_FIRST_SF_LEVINA26 == 14.0
+    got = fiducial_rate_inputs(DEFAULT_BNS_PATH, DEFAULT_BHNS_PATH, z_first_SF=Z_FIRST_SF_LEVINA26)
+    redshifts, _, times, time_first_sf, _, _ = calculate_redshift_related_params(
+        max_redshift=14.0, redshift_step=0.01, z_first_SF=14.0, cosmology=Planck15
+    )
+    assert np.array_equal(got["redshifts"], redshifts)
+    assert np.array_equal(got["times"], times)
+    assert got["time_first_SF"] == time_first_sf
+    assert got["redshifts"].max() == pytest.approx(14.0, abs=0.01)
+    assert got["n_formed"].shape == got["redshifts"].shape
+
+
+@pytest.mark.requires_data
+@pytest.mark.requires_compas
 def test_section_1_rate_weights_sum_to_the_local_rate():
     """The map's per-system weights must integrate to the unsmoothed R(z = 0)."""
     from grb_io import DEFAULT_BHNS_PATH, DEFAULT_BNS_PATH, load_bns
@@ -341,17 +366,17 @@ def _lvk_event_stats(repo_root):
     import json
     import os
 
-    with open(os.path.join(repo_root, "plots", "lvk_bns_event_stats.json")) as fh:
+    with open(os.path.join(repo_root, "plots", "tables", "lvk_bns_event_stats.json")) as fh:
         return json.load(fh)["events"]
 
 
 @pytest.mark.parametrize(
     "event, prior, shares",
     [
-        ("GW170817", "low_spin", {"lbGRB + red KN (HMNS)": 99.0, "lbGRB + red KN (disk)": 1.0}),
-        ("GW170817", "high_spin", {"lbGRB + red KN (HMNS)": 68.6, "lbGRB + red KN (disk)": 31.4}),
-        ("GW190425", "low_spin", {"Faint lbGRB": 76.0, "lbGRB + red KN (disk)": 24.0}),
-        ("GW190425", "high_spin", {"Faint lbGRB": 21.8, "lbGRB + red KN (disk)": 78.2}),
+        ("GW170817", "low_spin", {"sbGRB + blue KN": 100.0, "lbGRB + red KN (HMNS)": 0.0}),
+        ("GW170817", "high_spin", {"sbGRB + blue KN": 97.7, "lbGRB + red KN (HMNS)": 2.1}),
+        ("GW190425", "low_spin", {"No/faint GRB (BNS)": 76.0, "lbGRB + red KN (disk)": 24.0}),
+        ("GW190425", "high_spin", {"No/faint GRB (BNS)": 21.8, "lbGRB + red KN (disk)": 78.2}),
     ],
 )
 def test_lvk_class_shares_match_the_figure_1_caption(repo_root, event, prior, shares):
@@ -362,7 +387,7 @@ def test_lvk_class_shares_match_the_figure_1_caption(repo_root, event, prior, sh
     caption = _figure_1_caption(repo_root)
     # The caption quotes the low-spin headline shares and the GW190425 high-spin flip.
     quoted = {
-        ("GW170817", "low_spin"): (99.0,),
+        ("GW170817", "low_spin"): (100.0,),
         ("GW190425", "low_spin"): (76.0, 24.0),
         ("GW190425", "high_spin"): (78.2,),
     }
@@ -447,7 +472,7 @@ def test_bns_region_labels_land_in_the_class_they_name(repo_root):
     than becoming ambiguous at the next threshold edit.
     """
     anchors = _notebook_literal(repo_root, "BNS_REGION_ANCHORS")
-    keys = set(classify_bns_2024(np.array([1.4]), np.array([1.3])))
+    keys = set(bns_display_classes(np.array([1.4]), np.array([1.3])))
     assert set(anchors) == keys, (
         f"BNS_REGION_ANCHORS keys {sorted(anchors)} are not the four "
         f"classify_bns_2024 keys {sorted(keys)}"
@@ -462,7 +487,7 @@ def test_bns_region_labels_land_in_the_class_they_name(repo_root):
         )
         m1h = np.maximum(m1 + d1.ravel(), m2 + d2.ravel())
         m2h = np.minimum(m1 + d1.ravel(), m2 + d2.ravel())
-        cls = classify_bns_2024(m1h, m2h)
+        cls = bns_display_classes(m1h, m2h)
         assert cls[key].all(), (
             f"BNS label {text!r} is filed under {key!r} but its anchor "
             f"(M2={m2}, M1={m1}) classifies as "

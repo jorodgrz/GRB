@@ -59,7 +59,7 @@ def notebook_pipeline(bns_a_path, bhns_a_path):
     )
     from astropy.cosmology import Planck15
 
-    from grb_classify import classify_bhns, classify_bns_2024
+    from grb_classify import bns_display_classes, classify_bhns
     from grb_io import (
         DEFAULT_BHNS_PATH,
         DEFAULT_BNS_PATH,
@@ -100,11 +100,11 @@ def notebook_pipeline(bns_a_path, bhns_a_path):
     Z_bns = bns_ch["metallicity"]
     delay_bns = bns_ch["delay_time"]
 
-    cls24 = classify_bns_2024(m1_bns, m2_bns)
+    cls24 = bns_display_classes(m1_bns, m2_bns)
     sbGRB_blue = cls24["sbGRB + blue KN"]
     lbGRB_hmns = cls24["lbGRB + red KN (HMNS)"]
     lbGRB_disk = cls24["lbGRB + red KN (disk)"]
-    bns_faint_lb = cls24["Faint lbGRB"]
+    bns_faint_lb = cls24["No/faint GRB (BNS)"]
 
     # ------------------------------------------------------------------
     # BHNS load and Foucart 2018 disk-mass classification at a_BH=0.5.
@@ -163,7 +163,7 @@ def notebook_pipeline(bns_a_path, bhns_a_path):
         "sbGRB + blue KN": sbGRB_blue,
         "lbGRB (HMNS)": lbGRB_hmns,
         "lbGRB (disk)": lbGRB_disk,
-        "Faint lbGRB": bns_faint_lb,
+        "No/faint GRB (BNS)": bns_faint_lb,
         "All BNS": np.ones(len(delay_bns), dtype=bool),
     }
     merger_rates_BNS = {
@@ -426,7 +426,7 @@ def test_class_fractions_sum_to_unity(notebook_pipeline):
 
     Surfaces double-counting bugs in classify_bns_2024 (e.g. an
     overlapping mask boundary) and missing-class bugs (e.g. the prior
-    Q_NO_DISK = 1.05 cut that was removed; see classify_bns_2024
+    Q_NO_DISK = 1.05 cut that was removed; see bns_display_classes
     docstring).
     """
     pipe = notebook_pipeline
@@ -593,7 +593,7 @@ def test_lgrb_engines_are_consistent_with_the_kilonova_selected_long_grbs(
     pipe = notebook_pipeline
     lgrb_engines = [
         (label, pipe["cls24_masks"][label], "bns")
-        for label in ("lbGRB + red KN (HMNS)", "lbGRB + red KN (disk)", "Faint lbGRB")
+        for label in ("lbGRB + red KN (HMNS)", "lbGRB + red KN (disk)", "No/faint GRB (BNS)")
     ] + [
         (label, pipe["bhns_class_masks"][label], "bhns")
         for label in ("Faint lbGRB (BHNS)", "lbGRB + red KN (BHNS disk)")
@@ -614,19 +614,20 @@ def test_offset_consistency_depends_on_the_host_association_cut(notebook_pipelin
     """The Section 8 verdict depends on which edge of the classical band you read.
 
     With the two-leg kinematics the sbGRB engine predicts compact offsets
-    (median ~5-6 kpc), so the consistency ordering runs the other way from a
-    wide-tailed model: the model is most consistent with the tight Gold
-    secure-host sample (median 5.1 kpc), marginal against the all-associations
-    catalogue (8.4 kpc), and rejected by the uncertainty-broadened edge (10.9
-    kpc).  Anderson-Darling is tail-weighted, so broadening the observed sample
-    upward is what breaks the comparison.
+    (median ~6 kpc).  It is consistent with both the tight Gold secure-host
+    sample (median 5.1 kpc) and the all-associations catalogue (8.4 kpc), and
+    rejected by the uncertainty-broadened edge (10.9 kpc).  Gold and all sit
+    within the subsample noise of each other (Section 8 prints p_observed 0.085
+    to 0.153 and p_gold 0.124 to 0.181 over five seeds), so their order is not
+    pinned.  Anderson-Darling is tail-weighted, so broadening the observed
+    sample upward is what breaks the comparison.
 
     The class under test is ``sbGRB + blue KN``, the only one whose predicted
     signature belongs in the classical short-GRB sample.
 
-    Pinning the monotone ordering (Gold most consistent, broadened least) means
-    a change to the kick or host prescription that alters the offset scale
-    cannot quietly flip the reported consistency.  The Gold curve is a floor,
+    Pinning broadened as the least consistent edge means a change to the kick
+    or host prescription that alters the offset scale cannot quietly flip the
+    reported consistency.  The Gold curve is a floor,
     not a preferred comparison: Fong et al. (2022) Sec. 6.2 read its median as a
     minimum, and the Inconclusive bursts missing from every curve are plausibly
     wider still (their Sec. 7.1).
@@ -635,11 +636,15 @@ def test_offset_consistency_depends_on_the_host_association_cut(notebook_pipelin
 
     offsets, weights = _class_offsets(notebook_pipeline, notebook_pipeline["sbGRB_blue"])
     p = classical_sgrb_ad_pvalues(offsets, weights)
-    assert p["p_sampled"] < p["p_observed"] < p["p_gold"], (
-        f"The compact two-leg model should be most consistent with the tight "
-        f"Gold sample and least with the broadened edge, got Gold "
+    assert p["p_sampled"] < min(p["p_observed"], p["p_gold"]), (
+        f"The compact two-leg model should be least consistent with the "
+        f"broadened edge, got Gold "
         f"{p['p_gold']:.4f}, all-associations {p['p_observed']:.4f}, broadened "
         f"{p['p_sampled']:.4f}."
+    )
+    assert p["p_observed"] > 0.05, (
+        f"The all-associations comparison is expected to be consistent with this "
+        f"class (p = {p['p_observed']:.4f}); the Section 8 caption says so."
     )
     assert p["p_gold"] > 0.05, (
         f"The Gold secure-host comparison is expected to be consistent with this "

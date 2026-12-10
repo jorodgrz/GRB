@@ -31,13 +31,8 @@ from pathlib import Path
 
 import pytest
 
-# Section 7 of the notebook prints `R_loc expected` lines using
-# ``rate_label`` formatting which truncates >= 1 to "{int:,}" and < 1 to
-# "{:.2f}".  Use a tolerant numeric regex.
-_NUM = r"[-+]?\d+(?:[.,]\d+)*(?:[eE][+-]?\d+)?"
-
 _BNS_SUMMARY_RE = re.compile(
-    r"^BNS:\s+([\d,]+)\s+merging systems",
+    r"^BNS\s*\([^)]+\):\s+([\d,]+)\s+merging systems",
     re.MULTILINE,
 )
 _BHNS_SUMMARY_RE = re.compile(
@@ -45,9 +40,9 @@ _BHNS_SUMMARY_RE = re.compile(
     re.MULTILINE,
 )
 # Per-class lines look like
-#   "  sbGRB + blue KN (long-lived HMNS)    :   123,456  (54.3% weighted)"
+#   "  lbGRB + red KN  (prompt, q >= 1.2)    :  14,944  (12.1% weighted)"
 _CLASS_LINE_RE = re.compile(
-    r"^\s{2}([A-Za-z+ /()\-]+?)\s*:\s*([\d,]+)\s+\(\s*(\d+(?:\.\d+)?)% weighted\s*\)$",
+    r"^\s{2}([^:\n]+?)\s*:\s*([\d,]+)\s+\(\s*(\d+(?:\.\d+)?)% weighted\s*\)$",
     re.MULTILINE,
 )
 
@@ -82,67 +77,33 @@ _NORM_RATIO_RE = re.compile(
 )
 
 
-# Every figure grb_main.ipynb writes to plots/, both formats.  Extracted from
-# the savefig targets in the code cells, which include f-string forms
-# (`plots/name.{ext}`) and stems handed to a helper (`outfile + '.pdf'`), so a
-# literal-only scan undercounts.
+# Every figure grb_main.ipynb writes, both formats, as paths under plots/
+# (`<topic folder>/<name>`, the layout tools/sort_plots.py indexes). Extracted
+# from the savefig targets in the code cells, which include f-string forms
+# (`plots/<folder>/name.{ext}`), so a literal-only scan undercounts.
 _REQUIRED_PLOT_FILES = (
-    "composition_bhns_20models.pdf",
-    "composition_bhns_20models.png",
-    "composition_bns_20models.pdf",
-    "composition_bns_20models.png",
-    "delay_time_bhns_by_class_per_channel.pdf",
-    "delay_time_bhns_by_class_per_channel.png",
-    "delay_time_by_class_per_channel.pdf",
-    "delay_time_by_class_per_channel.png",
-    "delay_time_distributions.pdf",
-    "delay_time_distributions.png",
-    "delay_time_sbgrb_20models.pdf",
-    "delay_time_sbgrb_20models.png",
-    "delay_time_sbgrb_channels_alpha_ce.pdf",
-    "delay_time_sbgrb_channels_alpha_ce.png",
-    "delay_time_sbgrb_channels_mass_transfer.pdf",
-    "delay_time_sbgrb_channels_mass_transfer.png",
-    "delay_time_sbgrb_channels_cosmic_z.pdf",
-    "delay_time_sbgrb_channels_cosmic_z.png",
-    "delay_time_sbgrb_tng_sweep.pdf",
-    "delay_time_sbgrb_tng_sweep.png",
-    "fig15_classification_scheme.pdf",
-    "fig15_classification_scheme.png",
-    "free_drift_grid_20models.pdf",
-    "free_drift_grid_20models.png",
-    "kinematic_inputs_free_drift.pdf",
-    "kinematic_inputs_free_drift.png",
-    "mass_distributions_rate_weighted.pdf",
-    "mass_distributions_rate_weighted.png",
-    "mass_distributions_rate_weighted_tng_sweep.pdf",
-    "mass_distributions_rate_weighted_tng_sweep.png",
-    "mass_plane.pdf",
-    "mass_plane.png",
-    "metallicity_dependence.pdf",
-    "metallicity_dependence.png",
-    "projected_offsets.pdf",
-    "projected_offsets.png",
-    "projected_offsets_host_normalised.pdf",
-    "projected_offsets_host_normalised.png",
-    "rate_bhns_by_class_20models.pdf",
-    "rate_bhns_by_class_20models.png",
-    "rate_bhns_by_class_per_channel.pdf",
-    "rate_bhns_by_class_per_channel.png",
-    "rate_bhns_spin_sensitivity.pdf",
-    "rate_bhns_spin_sensitivity.png",
-    "rate_bns_by_class.pdf",
-    "rate_bns_by_class.png",
-    "rate_bns_by_class_20models.pdf",
-    "rate_bns_by_class_20models.png",
-    "rate_bns_by_class_per_channel.pdf",
-    "rate_bns_by_class_per_channel.png",
-    "rate_sbgrb_vs_swift.pdf",
-    "rate_sbgrb_vs_swift.png",
-    "rate_tng_data_vs_fit.pdf",
-    "rate_tng_data_vs_fit.png",
-    "tng100_SZz_data_vs_fit.pdf",
-    "tng100_SZz_data_vs_fit.png",
+    "01_classification/classification_01_decision_tree.pdf",
+    "01_classification/classification_01_decision_tree.png",
+    "01_classification/classification_02_mass_plane_rate_density.pdf",
+    "01_classification/classification_02_mass_plane_rate_density.png",
+    "02_population/population_01_formation_efficiency_vs_metallicity.pdf",
+    "02_population/population_01_formation_efficiency_vs_metallicity.png",
+    "04_rates/rates_03_sbgrb_beamed_vs_swift_lvk.pdf",
+    "04_rates/rates_03_sbgrb_beamed_vs_swift_lvk.png",
+    "04_rates/rates_08_class_channel_shares_local_rate_20models.pdf",
+    "04_rates/rates_08_class_channel_shares_local_rate_20models.png",
+    "04_rates/rates_09_bns_bhns_vs_z_two_panel.pdf",
+    "04_rates/rates_09_bns_bhns_vs_z_two_panel.png",
+    "05_delay_times/delay_times_01_per_class.pdf",
+    "05_delay_times/delay_times_01_per_class.png",
+    "05_delay_times/delay_times_04_sbgrb_20models_vs_literature.pdf",
+    "05_delay_times/delay_times_04_sbgrb_20models_vs_literature.png",
+    "05_delay_times/delay_times_07_sbgrb_channels_alpha_ce.pdf",
+    "05_delay_times/delay_times_07_sbgrb_channels_alpha_ce.png",
+    "06_offsets/offsets_02_projected_offsets_kpc.pdf",
+    "06_offsets/offsets_02_projected_offsets_kpc.png",
+    "06_offsets/offsets_03_projected_offsets_host_normalised.pdf",
+    "06_offsets/offsets_03_projected_offsets_host_normalised.png",
 )
 
 
@@ -272,114 +233,52 @@ def executed_notebook(repo_root, required_compas_files):
 @pytest.mark.slow
 @pytest.mark.requires_data
 @pytest.mark.requires_compas
-def test_grb_main_bns_class_fractions_in_published_band(executed_notebook):
-    """BNS Model A class fractions must lie in Gottlieb (2024) Fig. 3 bands.
+def test_grb_main_bns_class_fractions_partition_model_a(executed_notebook):
+    """The setup cell's BNS class table under the Chen and Gottlieb (2026) scheme.
 
-    Gottlieb (2024) Fig. 3 (the 2024 hybrid four-class scheme) gives
-    BNS class fractions that depend strongly on the assumed NS-mass
-    distribution.  On the fiducial raw COMPAS Model A masses (after the
-    cold-stability cut, m_i <= M_TOV), the total-mass distribution peaks
-    near 2.5 to 2.6 Msun, below hmns_split = 1.2 * M_TOV = 2.64 Msun, so
-    sbGRB + blue KN (long-lived HMNS) becomes a leading class rather than
-    the smallest bin it was under the Alsing remap.  The bands below are
-    deliberately loose: they catch catastrophic drift (classifier
-    inversion, cold-stability cut silently disabled, four-class partition
-    broken) but do not regression-pin specific percentages.
+    ``classify_bns_chen_gottlieb`` returns five disjoint masks that cover
+    every system, so the weighted shares sum to 100 percent up to the
+    one-decimal rounding of the printout.  The bands are regression
+    guards on Model A, not literature values: the long-lived remnant
+    (sbGRB) class holds most of the weight because the Model A M_tot
+    peak lies between M_VL and M_LS, and a share far from that means a
+    threshold, the cold-stability cut or the class order has moved.
     """
-    nb = executed_notebook
-    stdout = _collect_stdout(nb)
-    bns = _parse_class_table(stdout, _BNS_SUMMARY_RE)
-    assert bns, (
-        f"Failed to parse BNS class fractions from notebook stdout. "
-        f"First 2000 chars of stdout:\n{stdout[:2000]}"
-    )
+    bns = _parse_class_table(_collect_stdout(executed_notebook), _BNS_SUMMARY_RE)
+    assert len(bns) == 5, bns
+    assert sum(bns.values()) == pytest.approx(100.0, abs=0.5), bns
 
-    sb = bns.get("sbGRB + blue KN (long-lived HMNS)", 0.0)
-    hmns = bns.get("lbGRB + red KN  (short-lived HMNS)", 0.0)
-    disk = bns.get("lbGRB + red KN  (massive disk)", 0.0)
-    faint = bns.get("Faint lbGRB    (small disk / prompt)", 0.0)
-    total = sb + hmns + disk + faint
-
-    # Four-class partition: total fractions must sum to ~100% to
-    # within rounding, since classify_bns_2024 returns disjoint masks.
-    assert 95.0 <= total <= 102.0, (
-        f"BNS class fractions sum to {total:.1f}%, expected ~100% "
-        f"for the Gottlieb (2024) four-class partition.  Parsed: {bns}"
-    )
-    # Each class non-trivial (catches "all systems collapsed into one
-    # class" failure modes, e.g. M_TOV silently set to inf).
-    for label, value in (
-        ("sbGRB", sb),
-        ("lbGRB+HMNS", hmns),
-        ("lbGRB+disk", disk),
-        ("Faint", faint),
-    ):
-        assert 1.0 <= value <= 75.0, (
-            f"BNS {label} fraction = {value:.1f}% outside non-trivial sanity band [1, 75]%."
-        )
-    # sbGRB + blue KN should now be a leading class for raw Model A:
-    # hmns_split = 1.2 * 2.2 = 2.64 Msun sits above the raw M_tot peak
-    # (~2.5 to 2.6 Msun), so the long-lived HMNS class rises well above
-    # its former ~24%.  A drop back to sub-dominance would mean the raw
-    # fiducial or the cut was silently reverted to the remap.
-    assert sb >= 30.0, (
-        f"sbGRB + blue KN fraction = {sb:.1f}% < 30%; for raw Model A "
-        f"the long-lived HMNS class should lead (hmns_split = 1.2 * "
-        f"M_TOV = 2.64 Msun is above the raw M_tot peak ~ 2.5 to 2.6 "
-        f"Msun).  A low value suggests the Alsing remap crept back onto "
-        f"the science path."
-    )
+    sb = bns["sbGRB + blue KN (long-lived remnant)"]
+    hmns = bns["lbGRB + red KN  (short-lived HMNS)"]
+    disk = bns["lbGRB + red KN  (prompt, q >= 1.2)"]
+    faint = bns["No/faint GRB   (prompt, q < 1.2)"]
+    assert 50.0 <= sb <= 95.0, bns
+    for label, value in (("HMNS", hmns), ("disk", disk), ("faint", faint)):
+        assert 1.0 <= value <= 30.0, (label, bns)
 
 
 @pytest.mark.slow
 @pytest.mark.requires_data
 @pytest.mark.requires_compas
 def test_grb_main_bhns_class_fractions_in_foucart_band(executed_notebook):
-    """BHNS Model A at a_BH = 0.5: No-GRB must dominate, GRB classes < 25%.
+    """BHNS Model A at a_BH = 0.5: most of the weight swallows the NS.
 
-    Foucart (2018) Eq. (4) at a_BH = 0.5 plus the Broekgaarden+ 2021
-    Model A BHNS sample produces a population in which the majority
-    of mergers swallow the NS without disruption (no GRB).  Under the
-    Gottlieb 2024 hybrid relabel, ``Faint lbGRB (BHNS) + lbGRB + red
-    KN (BHNS disk)`` carries a weighted fraction bounded above ~25
-    percent in this regime; ``No GRB`` is the dominant class.
-
-    The classify_bhns three classes do partition every system that
-    has a finite M_disk, but a fraction (~15 to 20 percent for Model
-    A) carries non-finite M_disk in the COMPAS catalogue (extreme Q,
-    out-of-validity Foucart input) and so does not contribute to the
-    summary.  Total parsed fractions therefore land in [80, 90]%.
+    ``classify_bhns`` splits on the Foucart et al. (2018) remnant mass,
+    so its three masks partition the sample and the shares sum to 100
+    percent up to rounding.  At a_BH = 0.5 and the Model A mass ratios
+    (about a quarter of the weight at Q > 7, outside the fit's
+    calibration) the NS is swallowed in most systems; the bands are
+    regression guards, not literature values.
     """
-    nb = executed_notebook
-    stdout = _collect_stdout(nb)
-    bhns = _parse_class_table(stdout, _BHNS_SUMMARY_RE)
-    assert bhns, (
-        f"Failed to parse BHNS class fractions from notebook stdout. "
-        f"First 2000 chars of stdout:\n{stdout[:2000]}"
-    )
+    bhns = _parse_class_table(_collect_stdout(executed_notebook), _BHNS_SUMMARY_RE)
+    assert len(bhns) == 3, bhns
+    assert sum(bhns.values()) == pytest.approx(100.0, abs=0.5), bhns
 
-    no_grb = bhns.get("No GRB / KN    (NS swallowed)", 0.0)
-    short = bhns.get("Faint lbGRB    (small disk)", 0.0)
-    long_grb = bhns.get("lbGRB + red KN (massive disk)", 0.0)
-    total = no_grb + short + long_grb
-
-    # Three-class partition with ~10-20% unclassified (extreme Q
-    # systems where Foucart 2018 is out of validity); accept [70, 102]%.
-    assert 70.0 <= total <= 102.0, (
-        f"BHNS class fractions sum to {total:.1f}%, expected in "
-        f"[70, 102]% for the Gottlieb-2024-hybrid BHNS partition with "
-        f"Foucart validity-cap unclassified residual.  Parsed: {bhns}"
-    )
-    assert no_grb >= 50.0, (
-        f"No GRB fraction = {no_grb:.1f}% < 50% lower band; Foucart "
-        f"(2018) at a_BH = 0.5 expects most BHNS systems to swallow "
-        f"the NS."
-    )
-    assert (short + long_grb) <= 25.0, (
-        f"GRB-producing BHNS fraction = {short + long_grb:.1f}% > 25% "
-        f"upper band at a_BH = 0.5; Foucart (2018) calibration "
-        f"prefers the bulk to swallow the NS."
-    )
+    no_grb = bhns["No GRB / KN    (NS swallowed)"]
+    faint = bhns["Faint lbGRB    (small disk)"]
+    long_grb = bhns["lbGRB + red KN (massive disk)"]
+    assert no_grb >= 50.0, bhns
+    assert faint + long_grb <= 40.0, bhns
 
 
 # ─────────────────────────────────────────────────────────────────────

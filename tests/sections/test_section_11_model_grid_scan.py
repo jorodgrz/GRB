@@ -3,7 +3,7 @@
 Section 11 loops the complete Broekgaarden et al. (2021) variation grid,
 classifies each model under the Gottlieb (2024) hybrid, calibrates the local
 intrinsic rate, and caches per-model summaries to
-``plots/grid_scan_results.npz``.  The heavy data-bound loop lives in the
+``plots/cache/grid_scan_results.npz``.  The heavy data-bound loop lives in the
 notebook; this module pins the synthetic-data invariants the scan relies on
 (class and channel partitions are closed; the channel x class table is a
 proper conditional) and the cached-results schema the figure cells read back.
@@ -20,6 +20,7 @@ import numpy as np
 import pytest
 
 from grb_io import LOADER_SELECTION
+from grb_rates import Z_FIRST_SF_LEVINA26
 
 # Class / channel keys, mirrored from the Section 11 scan cell.  Kept here so
 # a rename in the notebook that breaks the figure cells trips a test.
@@ -27,7 +28,7 @@ BNS_CLASS_KEYS = [
     "sbGRB + blue KN",
     "lbGRB + red KN (HMNS)",
     "lbGRB + red KN (disk)",
-    "Faint lbGRB",
+    "No/faint GRB (BNS)",
 ]
 BHNS_CLASS_KEYS = ["lbGRB + red KN (BHNS disk)", "Faint lbGRB (BHNS)", "No GRB"]
 CH_KEYS = [
@@ -46,6 +47,7 @@ GRID_SCAN_KEYS = {
     "bootlo_bns", "boothi_bns", "bootlo_bhns", "boothi_bhns",
     "dropped_bns", "dropped_bhns", "chfrac_bns", "chfrac_bhns",
     "crosstab_bns",
+    "r0frac_bns", "r0frac_bhns", "r0chfrac_bns", "r0chfrac_bhns",
     "mbh_hist", "mtot_hist", "mbh_bins", "mtot_bins",
     "bns_class_keys", "bhns_class_keys", "norm", "ch_keys",
 }  # fmt: skip
@@ -58,13 +60,13 @@ def test_bns_class_fractions_sum_to_one():
     exclusive, exhaustive masks; if the partition ever stops closing, the
     14.2 stacked bars would not reach 1.0.
     """
-    from grb_classify import classify_bns_2024
+    from grb_classify import bns_display_classes
 
     rng = np.random.default_rng(0)
     m1 = rng.uniform(1.0, 2.2, size=5000)
     m2 = rng.uniform(1.0, 2.2, size=5000)
     w = rng.uniform(0.1, 5.0, size=5000)
-    cls = classify_bns_2024(m1, m2)
+    cls = bns_display_classes(m1, m2)
     masks = np.stack([cls[k] for k in BNS_CLASS_KEYS])
     frac = (masks * w).sum(-1) / w.sum()
     assert frac.sum() == pytest.approx(1.0, abs=1e-12)
@@ -100,9 +102,9 @@ def test_channel_class_crosstab_rows_are_conditional_distributions():
     channel_masks = {k: (idx == i) for i, k in enumerate(CH_KEYS)}
     m1 = rng.uniform(1.0, 2.2, size=n)
     m2 = rng.uniform(1.0, 2.2, size=n)
-    from grb_classify import classify_bns_2024
+    from grb_classify import bns_display_classes
 
-    class_masks = classify_bns_2024(m1, m2)
+    class_masks = bns_display_classes(m1, m2)
     w = rng.uniform(0.1, 5.0, size=n)
     ct = channel_class_crosstab(channel_masks, class_masks, w, normalise="channel")
     row_sums = ct.to_numpy().sum(axis=1)
@@ -142,6 +144,10 @@ def test_grid_scan_npz_schema_roundtrip(tmp_path):
         chfrac_bns=np.zeros((n_models, len(CH_KEYS))),
         chfrac_bhns=np.zeros((n_models, len(CH_KEYS))),
         crosstab_bns=np.zeros((n_models, len(CH_KEYS), len(BNS_CLASS_KEYS))),
+        r0frac_bns=np.zeros((n_models, len(BNS_CLASS_KEYS))),
+        r0frac_bhns=np.zeros((n_models, len(BHNS_CLASS_KEYS))),
+        r0chfrac_bns=np.zeros((n_models, len(CH_KEYS))),
+        r0chfrac_bhns=np.zeros((n_models, len(CH_KEYS))),
         mbh_hist=np.zeros((n_models, n_bins)),
         mtot_hist=np.zeros((n_models, n_bins)),
         mbh_bins=np.linspace(2.0, 25.0, n_bins + 1),
@@ -167,19 +173,30 @@ def test_cached_grid_scan_on_disk_matches_the_schema():
     scan writing a different set of arrays than the figure cells read.  This
     one reads the checked-in cache when it is present.
     """
-    path = Path(__file__).resolve().parents[2] / "plots" / "grid_scan_results.npz"
+    from grb_classify import BNS_SCHEME_DEFAULT
+
+    path = Path(__file__).resolve().parents[2] / "plots" / "cache" / "grid_scan_results.npz"
     if not path.exists():
-        pytest.skip("plots/grid_scan_results.npz not present")
+        pytest.skip("plots/cache/grid_scan_results.npz not present")
     d = np.load(path, allow_pickle=False)
     missing = GRID_SCAN_KEYS - set(d.files)
     assert not missing, f"cache is missing {sorted(missing)}"
     n = d["suffixes"].shape[0]
     assert d["frac_bns"].shape == (n, len(BNS_CLASS_KEYS))
     assert d["crosstab_bns"].shape == (n, len(CH_KEYS), len(BNS_CLASS_KEYS))
+    # Section 11.1 stacks the shares of R(z=0); each row is a partition.
+    for key in ("r0frac_bns", "r0frac_bhns", "r0chfrac_bns", "r0chfrac_bhns"):
+        rows = d[key][~np.isnan(d[key]).any(axis=1)]
+        assert np.allclose(rows.sum(axis=1), 1.0, atol=1e-10), key
+        assert np.all(rows >= 0.0), key
     # Section 11.1 and 11.0b reject a cache written under the retired per-model
     # w_000 normalisation or integrated over the Levina fit instead of the
-    # TNG100-1 S(Z, z) table.
-    assert str(d["norm"]) == f"M_SF_SIM|TNG100-1 S(Z,z) data|{LOADER_SELECTION}"
+    # TNG100-1 S(Z, z) table, or with star formation from a z other than the
+    # Levina et al. (2026, v2, Sec. IV.1.1) start of z = 14.
+    assert str(d["norm"]) == (
+        f"M_SF_SIM|TNG100-1 S(Z,z) data|{LOADER_SELECTION}|{BNS_SCHEME_DEFAULT}"
+        f"|zSF={Z_FIRST_SF_LEVINA26:g}"
+    )
 
 
 def test_scan_suffix_order_matches_registry():

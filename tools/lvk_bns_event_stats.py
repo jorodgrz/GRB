@@ -2,9 +2,9 @@
 """Rebuild the GW170817 and GW190425 statistics quoted with Figure 1.
 
 The LVK sample files are too large to keep in the repository, so this writes
-the numbers Section 1 quotes to ``plots/lvk_bns_event_stats.json``: medians and
+the numbers Section 1 quotes to ``plots/tables/lvk_bns_event_stats.json``: medians and
 credible intervals of the source-frame masses, class shares at the fiducial
-cuts, and the share of samples below Model A's lightest NS.
+cuts (Chen and Gottlieb 2026 display classes), and the share of samples below Model A's lightest NS.
 
 Inputs, public LVK releases, in one directory:
 
@@ -13,7 +13,7 @@ Inputs, public LVK releases, in one directory:
 
 Usage
 -----
-    python -I tools/lvk_bns_event_stats.py SAMPLES_DIR plots/lvk_bns_event_stats.json
+    python -I tools/lvk_bns_event_stats.py SAMPLES_DIR plots/tables/lvk_bns_event_stats.json
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from grb_classify import classify_bns_2024  # noqa: E402
+from grb_classify import bns_display_classes  # noqa: E402
 
 # Abbott et al. 2019, PRX 9, 011001: geocentric redshift of NGC 4993.  The GWTC-1
 # release holds detector-frame masses only.  Fixing z omits its +/- 0.0009
@@ -83,7 +83,7 @@ def read_masses(path, event, dataset):
 def summarise(m1, m2):
     """Every number Section 1 quotes for one event and prior."""
     pct = lambda x, q: float(np.percentile(x, q))  # noqa: E731
-    classes = classify_bns_2024(m1, m2)
+    classes = bns_display_classes(m1, m2)
     return {
         "n_samples": int(m1.size),
         "m1_median": float(np.median(m1)),

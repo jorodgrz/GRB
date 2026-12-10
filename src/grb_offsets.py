@@ -29,7 +29,9 @@ KPC_CM = 3.0857e21  # cm
 MYR_S = 3.1557e13  # s
 KM_CM = 1e5  # cm
 
-# Default host galaxy: typical SGRB host (Fong & Berger 2013)
+# Default host for direct calls and unit tests; the notebook always passes the
+# HOST_MODELS mixture below.  CODE HEURISTIC: round values, not taken from
+# Fong & Berger (2013), whose median host r_e is ~3.6 kpc (their Sec. 3.2).
 DEFAULT_M_GAL = 10**10.5 * MSUN_G  # stellar mass [g]
 DEFAULT_R_E = 5.0 * KPC_CM  # effective radius [cm]
 
@@ -71,7 +73,7 @@ SF_HOST_TRANSITION_T_MYR = 3000.0
 
 CODE HEURISTIC.  Systems with delay time below this value are routed to
 ``SF_disk`` / ``SF_massive`` hosts; longer-delay systems go to
-``Elliptical``.  Leibler & Berger (2010), ApJ 725, 1202, Sec. 5, estimate
+``Elliptical``.  Leibler & Berger (2010), ApJ 725, 1202, Sec. 5.3, estimate
 progenitor ages of 0.8 to 4.4 Gyr (median about 3 Gyr) in early-type hosts
 and delays of 0.03 to 0.5 Gyr (median about 0.25 Gyr) after the latest
 star formation in late-type hosts, and quote typical delays of about 3 and
@@ -441,43 +443,6 @@ def _sigma_r_interpolator(host, n_grid=160):
         return 10.0 ** np.interp(lr, log_r, log_sig)
 
     return interp
-
-
-# ═══════════════════════════════════════════════════════════════════════════
-# Free drift (no potential)
-# ═══════════════════════════════════════════════════════════════════════════
-def ballistic_offset(v_sys_km, t_delay_myr, v_sys_1_km=None, t_leg1_myr=None):
-    """Free-drift distance at constant velocity, with no host potential [kpc].
-
-    The Bloom et al. (1999) ballistic estimate v_sys * t, kept as the reference
-    the orbit integration is read against: it carries the natal kick and the
-    time the binary drifts under it, and nothing else.
-
-    With the two-leg arguments the binary drifts at ``v_sys_1_km`` for
-    ``t_leg1_myr`` (first supernova to second) and then at ``v_sys_km`` for
-    ``t_delay_myr`` (the inspiral).  The two legs point in uncorrelated
-    directions, so the path lengths are summed rather than the displacements:
-    that is the collinear limit, an upper bound on the separation the pair of
-    legs actually reaches.
-
-    This is a displacement from the binary's position at the first supernova,
-    not a galactocentric radius, and it is emphatically NOT an upper bound on
-    the integrated offset: the integrated model starts from a birth radius
-    drawn from the host stellar profile and adds the progenitor's pre-kick
-    Jeans motion, neither of which appears here, so 38 to 47 percent of the
-    sbGRB weight integrates further out than its own free-drift distance
-    (``tests/sections/test_section_08a_free_drift.py``).  No projection is
-    applied; Section 8a projects the result before plotting it against
-    galactocentric references.
-    """
-    v2 = np.asarray(v_sys_km, dtype=float)
-    t2 = np.asarray(t_delay_myr, dtype=float)
-    d_cm = v2 * KM_CM * t2 * MYR_S
-    if v_sys_1_km is not None and t_leg1_myr is not None:
-        v1 = np.asarray(v_sys_1_km, dtype=float)
-        t1 = np.asarray(t_leg1_myr, dtype=float)
-        d_cm = d_cm + v1 * KM_CM * t1 * MYR_S
-    return d_cm / KPC_CM
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -1131,26 +1096,13 @@ def host_weight_by_delay(t_delay_myr, host_models=None, t_sf_max=SF_HOST_TRANSIT
 # Mandel, Salafia, Levan & Disberg (2026), ApJL 999, L29 (arXiv:2512.12018).
 # A binary neutron star's systemic kick is capped near its orbital speed before
 # the second supernova, and the gravitational-wave delay falls as the eighth
-# power of that speed, so the distance v_sys * tau_GW peaks at one speed and
-# drops as v^-7 above it.  Both numbers assume 1.3 Msun components.
+# power of that speed, so the distance travelled falls as v^-7 once the kick
+# exceeds the escape speed (their Eq. 3, ~1.3 Msun components).  Eq. 4 maps
+# the escape speed to host stellar mass; 5 Mpc is its low-mass ceiling.
 MANDEL26_D_MAX_KPC = 5000.0
-MANDEL26_V_PEAK_KMS = 335.0
 MANDEL26_HOST_D_KPC = 17.0
 MANDEL26_HOST_MSTAR_PIVOT_MSUN = 1e11
 MANDEL26_HOST_MSTAR_MIN_MSUN = 4e9
-
-
-def mandel26_max_drift_kpc(v_sys_kms):
-    """Largest distance a merging BNS travels with no host potential [kpc].
-
-    Mandel et al. (2026), Eq. 2: ``5 Mpc * min(v / 335, (v / 335)^-7)`` with
-    ``v`` the systemic kick in km/s.  The rising branch is ``v`` times 14 Gyr.
-    They find about 99 percent of their COMPAS binaries below it, so it is a
-    population bound, not a strict one.
-    """
-    x = np.asarray(v_sys_kms, dtype=float) / MANDEL26_V_PEAK_KMS
-    with np.errstate(divide="ignore"):
-        return MANDEL26_D_MAX_KPC * np.minimum(x, x**-7.0)
 
 
 def mandel26_max_offset_kpc(M_star_msun):
@@ -1962,8 +1914,8 @@ OBSERVED_SGRB_OFFSETS_CLASSICAL_WITH_RE_KPC = (FONG22_SGRB_OFFSETS_KPC_WMAP9 * _
 # ═══════════════════════════════════════════════════════════════════════════
 # Skobe et al. (2026) arXiv:2604.06586 analyse the nine GRBs with robust
 # kilonova associations at z < 0.6 and split them at a prompt duration of
-# 2 s into five sGRB-KNe and four LGRB-KNe (their Sec. 2).  Angular offsets,
-# redshifts and the published kpc columns below are their Table 2; the
+# 2 s into five sGRB-KNe and four LGRB-KNe (their Sec. 2).  The redshifts
+# and the published kpc columns below are their Table 2; the
 # astrometry is Table 4 of Fong et al. (2022) ApJ 940, 56.
 #
 # The physical offsets are the primary comparison.  The host-normalised R/r50
@@ -1991,23 +1943,15 @@ OBSERVED_SGRB_OFFSETS_CLASSICAL_WITH_RE_KPC = (FONG22_SGRB_OFFSETS_KPC_WMAP9 * _
 
 OBSERVED_SGRB_KN_NAMES = ("200522A", "170817A", "130603B", "150101B", "160821B")
 OBSERVED_SGRB_KN_REDSHIFTS = np.array([0.554, 0.0098, 0.356, 0.1341, 0.1613])
-OBSERVED_SGRB_KN_OFFSETS_ARCSEC = np.array([0.143, 10.317, 1.07, 3.07, 5.61])
-OBSERVED_SGRB_KN_OFFSET_ERR_ARCSEC = np.array([0.029, 0.005, 0.04, 0.03, 0.01])
 
 OBSERVED_LGRB_KN_NAMES = ("060614", "050709", "211211A", "230307A")
 OBSERVED_LGRB_KN_REDSHIFTS = np.array([0.125, 0.161, 0.0762, 0.065])
-OBSERVED_LGRB_KN_OFFSETS_ARCSEC = np.array([0.31, 1.35, 5.44, 30.20])
-# The 060614 angular uncertainty exceeds its central value, so that event is
-# consistent with a nuclear position.
-OBSERVED_LGRB_KN_OFFSET_ERR_ARCSEC = np.array([0.35, 0.02, 0.02, 0.01])
 
 # Skobe et al. (2026) Table 2 kpc columns, verbatim under their WMAP9
 # conversion.  Literature anchors: the comparison arrays below put these on the
 # project cosmology instead, which raises every offset by ~1 to 3 percent.
 OBSERVED_SGRB_KN_OFFSETS_KPC_WMAP9 = np.array([0.93, 2.125, 5.40, 7.35, 15.74])
-OBSERVED_SGRB_KN_OFFSET_ERR_KPC_WMAP9 = np.array([0.19, 0.001, 0.20, 0.072, 0.03])
 OBSERVED_LGRB_KN_OFFSETS_KPC_WMAP9 = np.array([0.70, 3.76, 7.92, 38.90])
-OBSERVED_LGRB_KN_OFFSET_ERR_KPC_WMAP9 = np.array([0.79, 0.056, 0.029, 0.01])
 
 
 # Skobe et al. (2026) Table 2, R/r50 in the filter their Fig. 2 adopts: F160W,

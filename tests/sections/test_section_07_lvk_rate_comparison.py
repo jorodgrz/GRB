@@ -28,7 +28,7 @@ Pins two end-to-end claims:
 
 Both tests reuse the shared ``_model_cache.get_model("A")`` so the
 expensive per-model load + cosmic-integration calibration runs at most
-once per session across the Section 6, 6b, 7 and 7b tests.
+once per session across the Section 6 and 7 tests.
 """
 
 from __future__ import annotations

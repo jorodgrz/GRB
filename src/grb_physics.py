@@ -66,8 +66,11 @@ Z_SUN = 0.0142
 # Classification thresholds
 # ---------------------------------------------------------------------------
 Q_THRESH_BNS = 1.2  # BNS mass ratio q = M_max / M_min >= 1 (Gottlieb 2023, Sec. 4.1)
-MDISK_SHORT = 0.01  # BHNS Faint-lbGRB / lbGRB-disk split [Msun] (Gottlieb 2023 Sec. 4.1)
-MDISK_LONG = 0.1  # BHNS lbGRB + red KN (BHNS disk) [Msun] (Gottlieb 2023 Sec. 4.1)
+# BHNS disk-mass edges [Msun].  Gottlieb et al. 2023 (v2) Sec. 4.1 contrasts
+# massive disks, Md ~ 0.1, with light ones, Md <~ 1e-2; using them as hard
+# class edges is a CODE HEURISTIC, not a measured cutoff (see classify_bhns).
+MDISK_SHORT = 0.01  # No GRB / Faint lbGRB (BHNS) split
+MDISK_LONG = 0.1  # Faint lbGRB (BHNS) / lbGRB + red KN (BHNS disk) split
 
 A_BH_FID = 0.5
 """Fiducial dimensionless BH spin for the BHNS classification.
@@ -84,8 +87,9 @@ a result that changes qualitatively across the sweep as spin-limited."""
 # ---------------------------------------------------------------------------
 M_TOV = 2.2
 """Maximum non-rotating NS mass [Msun].  Raaijmakers et al. (2021,
-arXiv:2105.06981) combined NICER + GW + KN: 2.23 +0.14/-0.23 (PP),
-2.11 +0.29/-0.16 (CS); 2.2 is a central estimate."""
+arXiv:2105.06981, v2), Table 2, "Combined with" column (NICER + GW + KN),
+medians with 95% credible intervals: 2.23 +0.14/-0.23 (PP), 2.11 +0.29/-0.16
+(CS).  2.2 sits between the two medians; the rounding is ours."""
 
 K_THRESH_DEFAULT = 1.27
 """Default ratio M_THRESH / M_TOV.  CODE HEURISTIC: 1.27 appears in neither
@@ -98,8 +102,7 @@ Bauswein et al. (2020, arXiv:2004.00846), who find EOS-dependent
 ``k = M_thresh / M_TOV`` in the range ~1.3-1.7 (stiffer EOS -> larger
 k); see also Koppel et al. (2019).  Override per-EOS for sensitivity
 studies via the ``k_thresh`` kwarg of
-``grb_classify.classify_bns_2024`` (see ``EOS_MODELS`` for tabulated
-M_crit values per EOS)."""
+``grb_classify.classify_bns_2024``."""
 
 M_THRESH = K_THRESH_DEFAULT * M_TOV  # 2.794 ~ 2.8 by default
 """Prompt-collapse total-mass threshold [Msun], expressed as
@@ -117,51 +120,50 @@ Gottlieb et al. (2024) Fig. 1 put short-lived HMNSs at M_tot >~ 2.7 Msun.
 Overrideable through the ``hmns_factor`` kwarg in ``grb_classify``."""
 
 # ---------------------------------------------------------------------------
-# EOS reference models
+# Chen and Gottlieb (2026) remnant-lifetime thresholds
 # ---------------------------------------------------------------------------
-# M_crit : BNS prompt-collapse threshold binary mass [Msun].  Bauswein et al.
-#          (2020, arXiv:2004.00846) Table I, M_thres(q = 1).  That table is the
-#          right source rather than the earlier Bauswein et al. (2013) Table I:
-#          it is one self-consistent study covering all four EOS used here
-#          (APR4 appears there as "APR"), it surveys 40 EOS rather than 12, and
-#          it resolves asymmetric binaries.  The 2013 table does not contain
-#          APR at all, so it cannot source a value for it.
-# R_1p4  : NS radius at 1.4 Msun [km].  SFHo 11.9 matches Steiner, Hempel and
-#          Fischer (2013) Table 2 (11.88 km).  APR4 11.1 does not match Read et
-#          al. (2009) Table III, which gives 11.43 km for AP4.  DD2 13.2 is not
-#          tabulated in Typel et al. (2010), which defines the EOS but gives no
-#          NS radii.  LS220 is Lattimer and Swesty (1991).  Bauswein tabulates
-#          R_1.6, not R_1.4, so it is not the source for this column.  No cell
-#          of grb_main.ipynb reads this column.
-# M_TOV  : maximum non-rotating NS mass [Msun], same per-EOS sources, and
-#          consistent with the Bauswein (2020) Table I M_max column to under
-#          one percent for all four (2.187, 2.056, 2.041, 2.419).
-EOS_MODELS = {
-    "APR4": {"M_crit": 2.825, "R_1p4": 11.1, "M_TOV": 2.20},
-    "SFHo": {"M_crit": 2.875, "R_1p4": 11.9, "M_TOV": 2.06},
-    "LS220": {"M_crit": 2.975, "R_1p4": 12.7, "M_TOV": 2.04},
-    "DD2": {"M_crit": 3.325, "R_1p4": 13.2, "M_TOV": 2.42},
+# Chen and Gottlieb (2026, ApJ accepted, arXiv:2506.18151v2) Table 1, fiducial
+# row: medians of the posterior from GWTC-4 merger rates against the observed
+# sGRB and kilonova lGRB rates, all as multiples of M_TOV.  Their own
+# M_TOV posterior is 2.21 +0.18/-0.13, which the project's M_TOV = 2.2 sits in.
+K_VL_CG26 = 1.12
+"""M_VL / M_TOV, the maximum uniformly rotating mass (Chen and Gottlieb 2026,
+Sec. 2 and Table 1).  Below it the remnant lives for t >> 1 s and would inject
+rotational energy that kilonovae and radio afterglows do not show (Beniamini
+and Lu 2021), so it makes no GRB."""
+
+K_LS_CG26 = 1.36
+"""M_LS / M_TOV, the long-lived / short-lived split (Chen and Gottlieb 2026,
+Table 1; k2 > 1.24 at 90 percent).  Perna et al. (2025, PRD 111, 063015,
+Fig. 5) find the same transition at 1.3 to 1.4 M_TOV in 273 CoRe numerical
+relativity runs."""
+
+K_PC_CG26 = 1.43
+"""M_PC / M_TOV, prompt collapse (Chen and Gottlieb 2026, Table 1; their prior
+is the Kashyap et al. 2022 Eq. 1b fit on the Legred et al. 2021 EOS posterior)."""
+
+Q_LOW_CG26 = 1.2
+"""Prompt-collapse BNS with q below this form no disk and no GRB (Chen and
+Gottlieb 2026, Sec. 2).  Varying it over 1.15 to 1.35 leaves k1 to k3 unchanged
+(their Table 1)."""
+
+K_CG26_SIGMA = {
+    "k_vl": (0.08, 0.12),
+    "k_ls": (0.09, 0.08),
+    "k_pc": (0.08, 0.07),
+    "m_tov": (0.13, 0.18),
 }
-
-
-# ---------------------------------------------------------------------------
-# Chirp mass
-# ---------------------------------------------------------------------------
-def chirp_mass(m1, m2):
-    """Chirp mass (m1 m2)^(3/5) / (m1 + m2)^(1/5) [Msun].
-
-    Symmetric in (m1, m2); vectorises over arrays.
-    """
-    m1 = np.asarray(m1, dtype=float)
-    m2 = np.asarray(m2, dtype=float)
-    return (m1 * m2) ** 0.6 / (m1 + m2) ** 0.2
+"""(minus, plus) 68 percent intervals of the Chen and Gottlieb (2026) Table 1
+fiducial row, for the one-at-a-time sensitivity bands.  The posteriors are
+correlated (k_ls with k_pc, k_ls against M_TOV; their Fig. 2), so the bands
+are not a joint interval."""
 
 
 # ---------------------------------------------------------------------------
 # ISCO
 # ---------------------------------------------------------------------------
 def r_isco(a_BH):
-    """ISCO radius in units of G*M_BH/c^2 (Bardeen et al. 1972).
+    """ISCO radius in units of G*M_BH/c^2 (Bardeen, Press & Teukolsky 1972, Eq. 2.21).
 
     Uses np.where so that a_BH = 0 maps to the prograde ISCO (sign = +1)
     without silently mis-handling small negative (retrograde) spins.

@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Merger GRB composition explorer</title>
+<meta name="claude:search" content="Interactive version of a 20-model figure of compact binary mergers: for binary neutron star and black hole neutron star populations it shows, per population-synthesis model, the share of the merger rate in each gamma-ray-burst class and formation channel, and the rate itself against the LVK band. Sliders at the bottom move redshift and black hole spin. Stacked horizontal bars and a log-scale dot plot, in a scientific-figure style.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a journal figure you can move, read like a graphics desk chart
+   IDEA the Section 11.1 figure of the paper, with its time axis made live
+   PICTURE two aligned blocks (BNS, BHNS) of stacked share bars and a log rate strip per model
+   COLOUR white ground, black ink, the figure's Tol class and channel colours as the only hues
+   TYPE Space Grotesk 600 titles + Inter text
+   LAYOUT title and readout across the top, figure full width, sticky slider bar at the bottom; figure scrolls sideways under 760px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121316);--ink:light-dark(#111111,#ececec);--soft:light-dark(#5b5b5b,#a9a9a9);--rule:light-dark(#d9d9d9,#3a3b40);--zone:light-dark(#f3f4f7,#1c1d22);--band:light-dark(rgba(17,17,17,.10),rgba(236,236,236,.14))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:24px max(4vw,16px)}
+h1{font:600 clamp(26px,3.4vw,38px)/1.08 "Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;margin:0 0 8px;text-wrap:balance}
+.lede{max-width:72ch;margin:0;color:var(--soft)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 32px;align-items:end}
+.now{display:flex;gap:24px;flex-wrap:wrap}
+.now div{white-space:nowrap}
+.now b{display:block;font:600 26px/1.1 "Space Grotesk",Inter,sans-serif}
+.now span{font-size:13px;color:var(--soft)}
+.scroll{overflow-x:auto}
+.fig{min-width:760px;margin-top:8px}
+.pop{margin-bottom:22px}
+.grid{display:grid;grid-template-columns:150px minmax(0,1fr) minmax(0,1fr) minmax(0,1.25fr) 74px;column-gap:14px}
+.ptitle{font:600 18px/1 "Space Grotesk",Inter,sans-serif;align-self:end;padding-bottom:4px}
+.chead{font-size:13px;color:var(--soft);align-self:end;padding-bottom:4px}
+.grp{display:contents}
+.row{display:contents}
+.lab{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;height:19px;line-height:19px}
+.lab b{display:inline-block;width:1.4em}
+.bar{display:flex;height:15px;margin:2px 0;background:var(--zone)}
+.bar i{display:block;height:100%;cursor:pointer;transition:opacity .15s}
+.bar i.off{opacity:.22}
+.bar i.h{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.55) 0 1.5px,transparent 1.5px 5px)}
+.low .bar,.low .rate{opacity:.35}
+.rate{position:relative;height:19px}
+.rate .lvk{position:absolute;top:0;bottom:0;background:var(--band)}
+.rate .tk{position:absolute;top:0;bottom:0;width:1px;background:var(--rule)}
+.mk{position:absolute;top:50%;width:13px;height:13px;transform:translate(-50%,-50%);overflow:visible}
+.gname{grid-column:5;position:relative;align-self:stretch}
+.gname span{position:absolute;left:2px;top:50%;font-size:11px;font-weight:600;line-height:1.1;white-space:nowrap;writing-mode:vertical-rl;transform:translateY(-50%) rotate(180deg)}
+.sep{grid-column:1/-1;height:0;border-top:2px solid var(--ink);margin:3px 0}
+.axis{position:relative;height:18px;font-size:12px;color:var(--soft)}
+.axis span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.axis span.a0{transform:none}.axis span.a1{transform:translateX(-100%)}
+.hl .lab{font-weight:600}
+.row:hover .lab,.row:focus-within .lab{text-decoration:underline}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;margin:8px 0 0}
+.legend span,.legend button{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.legend button.pick{font:400 13px Inter,sans-serif;height:30px;padding:0 10px;border:1px solid var(--rule);border-radius:15px;background:var(--bg);color:var(--ink)}
+.legend button.pick[aria-pressed=true]{border-color:var(--ink);font-weight:600;box-shadow:inset 0 0 0 1px var(--ink)}
+.legend button.pick.dim{opacity:.45}
+.sel{font-size:13px;margin:6px 0 0;min-height:1.5em;color:var(--soft)}
+.sel b{font-weight:600;color:var(--ink)}
+.sel button{font:500 13px Inter,sans-serif;height:28px;padding:0 12px;margin-left:8px;border-radius:14px}
+.mk.off{opacity:.25}
+.boxes{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px}
+.boxes button{height:36px;padding:0 14px;font-weight:500}
+.boxes button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.sw{width:14px;height:11px;display:inline-block}
+.read{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:4px 24px;font-size:13px;margin-top:10px;padding:10px 12px;background:var(--zone);min-height:4.5em}
+.read b{font-weight:600}
+.notes{max-width:80ch;font-size:14px;color:var(--soft)}
+.notes li{margin:4px 0}
+.ctl{position:sticky;bottom:0;z-index:5;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(6px);border-top:1px solid var(--rule);display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto;gap:8px 24px;align-items:center;padding:10px max(4vw,16px)}
+.ctl label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;align-items:center;font-size:13px}
+.ctl label output{grid-column:1/-1;font-weight:600;font-size:14px;white-space:nowrap}
+input[type=range]{width:100%;height:44px;accent-color:var(--ink);margin:0}
+button{font:600 14px Inter,sans-serif;height:44px;padding:0 18px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:22px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+@media(max-width:900px){.top{grid-template-columns:1fr}.ctl{grid-template-columns:1fr 1fr}.ctl #play,.ctl .boxes{grid-column:1/-1}}
+</style>
+</head>
+<body>
+<div class="band">
+  <div class="top">
+    <div>
+      <h1>GRB class and formation channel shares, 20 COMPAS models</h1>
+      <p class="lede">Share of the intrinsic merger rate R(z) in each engine class and formation channel, and R(z) itself, per Broekgaarden et al. model. Move redshift, BH spin and the TNG star-formation table at the bottom. Click a class (a bar segment or its legend entry) to see which channels feed it; hover or tap a row for its numbers.</p>
+    </div>
+    <div class="now" id="now"></div>
+  </div>
+  <div class="scroll"><div class="fig" id="fig"></div></div>
+  <div class="read" id="read" aria-live="polite"></div>
+  <ul class="notes">
+    <li>Intrinsic, source-frame rates (Gpc⁻³ yr⁻¹), unsmoothed, on the chosen IllustrisTNG S(Z,z) table (TNG100-1, starred, is the fiducial and the paper figure; TNG50-1 and TNG300-1 are the alternatives compared in Section 3d) with Planck 2015 cosmology; one star-forming mass for every model. COMPAS samples of Broekgaarden et al. (2021, 2022), Zenodo 5189849 (BNS) and 5178777 (BHNS), failed CE ejections dropped, cold-stability cut at M_TOV = 2.2 M☉.</li>
+    <li>Stars are class share × R(z): every disk or NS engine is assumed to launch a jet, so they are upper bounds, with no beaming, detector threshold or luminosity function. They are not observable GRB rates. Faint lbGRB (BHNS) gets no star: it is the constant-φ hypothesis of Gottlieb et al. (2024), and the 0.01 M☉ edge is a cut, not a measured cutoff.</li>
+    <li>The grey band is the LVK GWTC-5 (2026) z = 0 rate, Table 2 union of the FullPop and PixelPop 90% intervals, selection corrected. It has no redshift dependence and is shown only at z = 0. LVK splits NS from BH at 2.5 M☉; this cut is 2.2 M☉.</li>
+    <li>Star formation starts at z = 10, as in the notebook rate curves (Sections 4, 6 and 7). Starting at z = 14 (Levina et al. 2026, used only in Section 7e) leaves z &lt; 2 unchanged to 0.1% and raises R at z = 6 by 7% for BHNS on TNG100-1 (11% on TNG50-1) and under 0.5% for BNS, so read z &gt; 4 with that in mind.</li>
+    <li>The sbGRB engine (a long-lived NS) is the Gottlieb et al. (2025) hypothesis, contested by Kalinani et al. (2026). BNS classes follow Chen and Gottlieb (2026).</li>
+    <li>Spin is one value for every BH. It moves only the BHNS classes (Foucart 2018 remnant minus Kruger and Foucart 2020 ejecta), never the rates or channels. The fit is calibrated for Q = M_BH/M_NS ≤ 7; the readout gives the rate share above that.</li>
+    <li>With a class picked, the channel bars are P(channel | class) at that z and the dots are the class rate split by channel, so they add up to the class rate. Faded rows have a Kish effective sample size below 50 (of the picked class, if any) at that z: the shares there are noisy.</li>
+  </ul>
+</div>
+<div class="ctl">
+  <button id="play" type="button" aria-pressed="false">Play z</button>
+  <label for="zs">Redshift <input id="zs" type="range" min="0" max="1" step="1" value="0"><output id="zo" for="zs"></output></label>
+  <label for="ss">BH spin (BHNS only) <input id="ss" type="range" min="0" max="1" step="1" value="0"><output id="so" for="ss"></output></label>
+  <div class="boxes" role="group" aria-label="TNG star-formation table" id="boxes"></div>
+</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <path id="m-star" d="M0-6.5 1.9-2 6.6-2 2.8 1 4.1 5.8 0 3 -4.1 5.8 -2.8 1 -6.6-2 -1.9-2z"/>
+    <path id="m-dia" d="M0-5.5 5-0 0 5.5 -5 0z"/>
+    <circle id="m-dot" r="3.3"/>
+    <path id="m-tri" d="M-5 0 2 -4.5 2 4.5z"/>
+  </defs>
+</svg>
+<script>
+{
+const D = /*DATA*/null;
+const EFF_MIN = 50, RLO = 0.1;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct = x => x == null || !isFinite(x) ? 'n/a' : (100 * x).toFixed(1) + '%';
+const num = x => x == null || !isFinite(x) ? 'n/a' : (x >= 100 ? x.toFixed(0) : x >= 1 ? x.toFixed(1) : x.toPrecision(2));
+const SHORT = {'sbGRB + blue KN':'sbGRB','lbGRB + red KN (HMNS)':'lbGRB (HMNS)','lbGRB + red KN (disk)':'lbGRB (disk)','No/faint GRB (BNS)':'No/faint GRB','lbGRB + red KN (BHNS disk)':'lbGRB (disk)','Faint lbGRB (BHNS)':'Faint lbGRB','No GRB':'No GRB'};
+const HATCH = new Set(['lbGRB + red KN (disk)','lbGRB + red KN (BHNS disk)']);
+const HATCH_BG = 'repeating-linear-gradient(135deg,rgba(255,255,255,.55) 0 1.5px,transparent 1.5px 5px)';
+const CHN = k => k.split(/\s+/)[0];
+const GROUP_SHORT = {'Wolf-Rayet winds':'WR winds'};
+const sum = a => a.reduce((x, y) => x + (y == null ? 0 : y), 0);
+
+// One fixed log axis per population over every z and box, so the markers move and the axis does not.
+const rmax = key => Math.max(...D.models.flatMap(m => D.boxes.flatMap(b => m[key][b].filter(v => v != null))));
+const AX = {
+  BNS: {lo: RLO, hi: 10 ** Math.ceil(Math.log10(Math.max(rmax('R_bns'), D.lvk.BNS[1])))},
+  BHNS: {lo: RLO, hi: 10 ** Math.ceil(Math.log10(Math.max(rmax('R_bhns'), D.lvk.NSBH[1])))}
+};
+const xpos = (ax, v) => 100 * (Math.log10(v) - Math.log10(ax.lo)) / (Math.log10(ax.hi) - Math.log10(ax.lo));
+// pick: the selected class index per population, or -1 for all.
+const st = {zi: 0, si: D.spin.indexOf(D.spin_fid), sel: 'A', box: D.box_fid, pick: {BNS: -1, BHNS: -1}};
+$('zs').max = D.z.length - 1; $('ss').max = D.spin.length - 1; $('ss').value = st.si;
+
+// Everything one row needs, from the joint (class x channel) share of R(z).
+function stats(m, pop) {
+  const bns = pop === 'BNS', b = st.box, zi = st.zi, si = st.si;
+  const J = bns ? m.J_bns[b][zi] : m.J_bhns[b][si][zi];
+  const ess = bns ? m.ess_bns[b][zi] : m.ess_bhns[b][si][zi];
+  const R = bns ? m.R_bns[b][zi] : m.R_bhns[b][zi];
+  const ok = J && J[0] && J[0][0] != null;
+  const cls = ok ? J.map(sum) : null;
+  const ch = ok ? D.channels.map((_, h) => sum(J.map(r => r[h]))) : null;
+  const c = st.pick[pop];
+  let chIn = null, Rc = null, essc = ess ? ess[0] : null;
+  if (ok && c >= 0) {
+    Rc = R * cls[c];
+    chIn = cls[c] > 0 ? J[c].map(v => v / cls[c]) : null;
+    essc = ess ? ess[1 + c] : null;
+  }
+  return {R, cls, ch, chIn, Rc, J, ess: essc, essAll: ess ? ess[0] : null};
+}
+
+function bars(fr, keys, colour, hatch, pop, pick) {
+  return '<div class="bar">' + keys.map((k, j) => {
+    const w = fr && fr[j] != null ? 100 * fr[j] : 0;
+    if (!(w > 0)) return '';
+    const off = pick != null && pick >= 0 && pick !== j ? ' off' : '';
+    const hc = hatch.has(k) ? ' h' : '';
+    const data = pop ? ` data-pop="${pop}" data-c="${j}"` : '';
+    return `<i class="${hc}${off}"${data} style="width:${w}%;background-color:${colour[k]}" title="${esc(SHORT[k] || k.replace(/\s+/, ' '))}: ${pct(fr[j])}${pop ? ' (click to pick)' : ''}"></i>`;
+  }).join('') + '</div>';
+}
+function mark(ax, v, sym, fill, stroke, size, off) {
+  if (v == null || !(v > 0)) return '';
+  const below = v < ax.lo, x = below ? 0 : Math.min(xpos(ax, v), 100);
+  const s = below ? 'm-tri' : sym, sz = size || 13;
+  return `<svg class="mk${off ? ' off' : ''}" style="left:${x}%;width:${sz}px;height:${sz}px" viewBox="-7 -7 14 14"><use href="#${s}" fill="${fill}" stroke="${stroke}" stroke-width="1.1"/></svg>`;
+}
+function ticks(ax) {
+  let h = '';
+  for (let e = Math.log10(ax.lo); e <= Math.log10(ax.hi); e++) h += `<i class="tk" style="left:${xpos(ax, 10 ** e)}%"></i>`;
+  return h;
+}
+function axisRow(ax) {
+  let r = '';
+  const e0 = Math.log10(ax.lo), e1 = Math.log10(ax.hi);
+  for (let e = e0; e <= e1; e++) r += `<span class="${e === e0 ? 'a0' : e === e1 ? 'a1' : ''}" style="left:${xpos(ax, 10 ** e)}%">10<sup>${e}</sup></span>`;
+  const b = [0, 0.5, 1].map(x => `<span class="${x === 0 ? 'a0' : x === 1 ? 'a1' : ''}" style="left:${100 * x}%">${x}</span>`).join('');
+  return `<div></div><div class="axis">${b}</div><div class="axis">${b}</div><div class="axis">${r}</div><div></div>`;
+}
+// Stars: which classes get one, as (label, class indices, colour key).
+function starsFor(pop) {
+  if (pop === 'BNS') {
+    const i = k => D.bns_classes.indexOf(k);
+    return [['sbGRB', [i('sbGRB + blue KN')], 'sbGRB + blue KN'],
+            ['lbGRB (HMNS + disk)', [i('lbGRB + red KN (HMNS)'), i('lbGRB + red KN (disk)')], 'lbGRB + red KN (HMNS)']];
+  }
+  return [['lbGRB (disk)', [D.bhns_classes.indexOf('lbGRB + red KN (BHNS disk)')], 'lbGRB + red KN (BHNS disk)']];
+}
+
+function popBlock(pop) {
+  const bns = pop === 'BNS', ax = AX[pop], zi = st.zi, at0 = zi === 0, c = st.pick[pop];
+  const lvk = bns ? D.lvk.BNS : D.lvk.NSBH;
+  const ckeys = bns ? D.bns_classes : D.bhns_classes;
+  const zlab = `z = ${D.z[zi].toFixed(1)}`;
+  const cname = c >= 0 ? SHORT[ckeys[c]] : null;
+  let h = `<div class="pop"><div class="grid">
+    <div class="ptitle">${pop}</div>
+    <div class="chead">${pop} class share of R(${zlab})</div>
+    <div class="chead">${c >= 0 ? `Channel share of ${esc(cname)} R(${zlab})` : `${pop} channel share of R(${zlab})`}</div>
+    <div class="chead">R<sub>${pop}</sub>(${zlab})${c >= 0 ? `, ${esc(cname)} by channel` : ''} [Gpc⁻³ yr⁻¹]</div><div></div>`;
+  let first = true;
+  const groups = [...new Set(D.models.map(m => m.group))];
+  for (const g of groups) {
+    const ms = D.models.filter(m => m.group === g);
+    if (!first) h += '<div class="sep"></div>';
+    first = false;
+    h += `<div class="grp">`;
+    ms.forEach((m, k) => {
+      const S = stats(m, pop);
+      const low = !(S.ess >= EFF_MIN);
+      let mk = '';
+      if (S.R > 0 && S.cls) {
+        const chR = c >= 0 ? S.J[c].map(v => S.R * v) : S.ch.map(f => S.R * f);
+        chR.forEach((v, j) => { mk += mark(ax, v, 'm-dot', D.pal.ch[D.channels[j]], 'none', 9); });
+        for (const [, idx, ck] of starsFor(pop)) {
+          const on = c < 0 || idx.includes(c);
+          mk += mark(ax, S.R * sum(idx.map(j => S.cls[j])), 'm-star', D.pal.cls[ck], 'var(--ink)', 13, !on);
+        }
+        if (c >= 0 && !starsFor(pop).some(([, idx]) => idx.length === 1 && idx[0] === c)) {
+          // A picked class with no star of its own (lbGRB HMNS or disk alone, faint, no GRB): mark its rate.
+          mk += mark(ax, S.Rc, 'm-star', D.pal.cls[ckeys[c]], 'var(--ink)', 13);
+        }
+        mk += mark(ax, S.R, 'm-dia', 'none', 'var(--ink)', 14);
+      }
+      const band = at0 ? `<i class="lvk" style="left:${xpos(ax, lvk[0])}%;width:${xpos(ax, lvk[1]) - xpos(ax, lvk[0])}%"></i>` : '';
+      h += `<div class="row${low ? ' low' : ''}${m.letter === st.sel ? ' hl' : ''}" data-m="${m.letter}">
+        <div class="lab" tabindex="0" title="${esc(m.label)}"><b>${m.letter}</b>${esc(m.label)}</div>
+        ${bars(S.cls, ckeys, D.pal.cls, HATCH, pop, c)}${bars(c >= 0 ? S.chIn : S.ch, D.channels, D.pal.ch, new Set(), null, null)}
+        <div class="rate">${band}${ticks(ax)}${mk}</div></div>`;
+      if (k === 0) h += `<div class="gname" style="grid-row:span ${ms.length}"><span>${esc(ms.length > 1 ? (GROUP_SHORT[g] || g) : '')}</span></div>`;
+    });
+    h += '</div>';
+  }
+  h += axisRow(ax) + '</div>';
+  const used = ckeys.map((k, j) => `<button type="button" class="pick${c >= 0 && c !== j ? ' dim' : ''}" data-pop="${pop}" data-c="${j}" aria-pressed="${c === j}"><i class="sw" style="background:${D.pal.cls[k]}${HATCH.has(k) ? ';background-image:' + HATCH_BG : ''}"></i>${esc(SHORT[k])}</button>`).join('');
+  const chl = D.channels.map(k => `<span><i class="sw" style="background:${D.pal.ch[k]};border-radius:50%;width:10px;height:10px"></i>${esc(k.replace(/\s+/, ' '))}</span>`).join('');
+  const sw = (sym, fill) => `<svg width="14" height="14" viewBox="-7 -7 14 14"><use href="#${sym}" fill="${fill}" stroke="currentColor" stroke-width="1.1"/></svg>`;
+  const sym = `<span>${sw('m-dia', 'none')}all ${pop}</span>` +
+    starsFor(pop).map(([lab, , ck]) => `<span>${sw('m-star', D.pal.cls[ck])}${lab}</span>`).join('') +
+    `<span><svg width="14" height="14" viewBox="-7 -7 14 14"><use href="#m-tri" fill="currentColor"/></svg>below ${RLO}</span>` +
+    (at0 ? `<span><i class="sw" style="background:var(--band)"></i>LVK GWTC-5, z = 0</span>` : '');
+  const selLine = c >= 0
+    ? `Showing <b>${esc(cname)}</b>: channel bars are P(channel | ${esc(cname)}), dots are its rate split by channel.<button type="button" class="clear" data-pop="${pop}">All ${pop}</button>`
+    : `Click a ${pop} class to see which channels feed it.`;
+  return h + `<div class="legend" role="group" aria-label="${pop} GRB class, click to pick">${used}</div><div class="sel">${selLine}</div><div class="legend">${chl}</div><div class="legend">${sym}</div></div>`;
+}
+
+function readout() {
+  const m = D.models.find(x => x.letter === st.sel), zi = st.zi, si = st.si;
+  const B = stats(m, 'BNS'), H = stats(m, 'BHNS');
+  const pick = (pop, S, keys) => st.pick[pop] < 0 ? '' :
+    `<br>${esc(SHORT[keys[st.pick[pop]]])}: R = ${num(S.Rc)}, N<sub>eff</sub> = ${num(S.ess)}; ${S.chIn ? S.chIn.map((f, j) => CHN(D.channels[j]) + ' ' + pct(f)).join(', ') : 'n/a'}`;
+  $('read').innerHTML = `<div><b>Model ${esc(m.letter)}</b>, ${esc(m.label)}${m.group !== m.label ? ' (' + esc(m.group) + ')' : ''}<br>z = ${D.z[zi].toFixed(1)}, BH spin ${D.spin[si].toFixed(2)}, ${esc(st.box)}</div>
+    <div><b>BNS</b> R = ${num(B.R)}, N<sub>eff</sub> = ${num(B.essAll)}<br>${B.cls ? D.bns_classes.map((k, j) => esc(SHORT[k]) + ' ' + pct(B.cls[j])).join(', ') : 'n/a'}${pick('BNS', B, D.bns_classes)}</div>
+    <div><b>BHNS</b> R = ${num(H.R)}, N<sub>eff</sub> = ${num(H.essAll)}<br>${H.cls ? D.bhns_classes.map((k, j) => esc(SHORT[k]) + ' ' + pct(H.cls[j])).join(', ') : 'n/a'}; Q > 7: ${pct(m.q7_bhns[st.box][zi])}${pick('BHNS', H, D.bhns_classes)}</div>
+    <div><b>Channels</b> BNS ${B.ch ? B.ch.map((f, j) => CHN(D.channels[j]) + ' ' + pct(f)).join(', ') : 'n/a'}<br>BHNS ${H.ch ? H.ch.map((f, j) => CHN(D.channels[j]) + ' ' + pct(f)).join(', ') : 'n/a'}</div>`;
+}
+
+function render() {
+  const zi = st.zi;
+  $('zo').textContent = `z = ${D.z[zi].toFixed(1)}  (lookback ${D.t_lb[zi].toFixed(2)} Gyr)`;
+  $('so').textContent = `a_BH = ${D.spin[st.si].toFixed(2)}${D.spin[st.si] === D.spin_fid ? ' (fiducial)' : ''}`;
+  $('boxes').innerHTML = '<span>S(Z,z)</span>' + D.boxes.map(b => `<button type="button" data-box="${b}" aria-pressed="${b === st.box}">${b}${b === D.box_fid ? '*' : ''}</button>`).join('');
+  const A = D.models.find(m => m.letter === 'A');
+  $('now').innerHTML = `<div><b>${num(A.R_bns[st.box][zi])}</b><span>Model A R<sub>BNS</sub></span></div><div><b>${num(A.R_bhns[st.box][zi])}</b><span>Model A R<sub>BHNS</sub></span></div><div><b>z = ${D.z[zi].toFixed(1)}</b><span>${D.t_lb[zi].toFixed(2)} Gyr ago, ${esc(st.box)}</span></div>`;
+  const fx = document.activeElement && document.activeElement.closest && document.activeElement.closest('#fig .pick');
+  const keep = fx ? `.pick[data-pop="${fx.dataset.pop}"][data-c="${fx.dataset.c}"]` : null;
+  $('fig').innerHTML = popBlock('BNS') + popBlock('BHNS');
+  if (keep) { const n = $('fig').querySelector(keep); if (n) n.focus(); }
+  readout();
+}
+
+function togglePick(pop, c) { st.pick[pop] = st.pick[pop] === c ? -1 : c; render(); }
+$('fig').addEventListener('mouseover', e => { const r = e.target.closest('[data-m]'); if (r && r.dataset.m !== st.sel) { st.sel = r.dataset.m; readout(); } });
+$('fig').addEventListener('click', e => {
+  const seg = e.target.closest('[data-c]');
+  const clr = e.target.closest('.clear');
+  const r = e.target.closest('[data-m]');
+  if (r) st.sel = r.dataset.m;
+  if (clr) { st.pick[clr.dataset.pop] = -1; render(); return; }
+  if (seg) { togglePick(seg.dataset.pop, +seg.dataset.c); return; }
+  if (r) render();
+});
+$('fig').addEventListener('focusin', e => { const r = e.target.closest('[data-m]'); if (r) { st.sel = r.dataset.m; readout(); } });
+$('boxes').addEventListener('click', e => { const b = e.target.closest('[data-box]'); if (b) { st.box = b.dataset.box; render(); const n = $('boxes').querySelector(`[data-box="${st.box}"]`); if (n) n.focus(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && (st.pick.BNS >= 0 || st.pick.BHNS >= 0)) { st.pick = {BNS: -1, BHNS: -1}; render(); } });
+$('zs').addEventListener('input', e => { st.zi = +e.target.value; render(); });
+$('ss').addEventListener('input', e => { st.si = +e.target.value; render(); });
+let timer = null;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+$('play').addEventListener('click', () => {
+  if (timer) { clearInterval(timer); timer = null; $('play').textContent = 'Play z'; $('play').setAttribute('aria-pressed', 'false'); return; }
+  $('play').textContent = 'Pause'; $('play').setAttribute('aria-pressed', 'true');
+  timer = setInterval(() => {
+    st.zi = (st.zi + 1) % D.z.length; $('zs').value = st.zi; render();
+    if (st.zi === D.z.length - 1) { clearInterval(timer); timer = null; $('play').textContent = 'Play z'; $('play').setAttribute('aria-pressed', 'false'); }
+  }, reduce ? 900 : 420);
+});
+render();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Merger mass plane explorer</title>
+<meta name="claude:search" content="Interactive mass-plane figure for binary neutron star and black hole neutron star mergers in one population-synthesis model: a rate-density heat map over the two component masses with gamma-ray-burst class boundaries drawn on top. Sliders at the bottom move redshift and black hole spin; hovering a cell shows its masses and rate density. Two side-by-side heat maps with a shared colour bar, in a scientific-figure style.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a journal figure you can move
+   IDEA Figure 1 of the paper, the mass plane, with redshift and BH spin made live
+   PICTURE two rate-density maps (BNS, BHNS) with the engine-class edges, colour bar across the top
+   COLOUR white ground, black ink, Tol iridescent for density, the figure's Tol class colours for the edges
+   TYPE Space Grotesk 600 titles + Inter text
+   LAYOUT title and readouts on top, the two maps side by side (stacked under 860px), share tables under each, sticky sliders at the bottom */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121316);--ink:light-dark(#111111,#ececec);--soft:light-dark(#5b5b5b,#a9a9a9);--rule:light-dark(#d9d9d9,#3a3b40);--zone:light-dark(#f3f4f7,#1c1d22)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+.band{padding:24px max(4vw,16px)}
+h1{font:600 clamp(26px,3.4vw,38px)/1.08 "Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;margin:0 0 8px;text-wrap:balance}
+.lede{max-width:72ch;margin:0;color:var(--soft)}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 32px;align-items:end}
+.now{display:flex;gap:24px;flex-wrap:wrap}
+.now div{white-space:nowrap}
+.now b{display:block;font:600 26px/1.1 "Space Grotesk",Inter,sans-serif}
+.now span{font-size:13px;color:var(--soft)}
+.cbar{margin:18px 0 4px;max-width:1240px}
+.cbar .lbl{font-size:13px;margin-bottom:4px}
+.cbar .ramp{height:12px}
+.cbar .ax{position:relative;height:18px;font-size:12px;color:var(--soft)}
+.cbar .ax span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 32px;max-width:1240px}
+.ptitle{font:600 18px/1.2 "Space Grotesk",Inter,sans-serif;margin:8px 0 2px}
+.fig{position:relative;aspect-ratio:1/1;max-height:620px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font:12px Inter,sans-serif;fill:var(--ink)}
+svg text.lab{paint-order:stroke;stroke:var(--bg);stroke-width:3.5px}
+.tip{min-height:1.6em;font-size:13px;color:var(--soft);margin:2px 0 6px}
+table{border-collapse:collapse;font-size:13px;width:100%}
+td,th{padding:3px 6px;text-align:left;border-bottom:1px solid var(--rule)}
+th{font-weight:600}
+td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sw{display:inline-block;width:12px;height:10px;margin-right:6px;vertical-align:-1px}
+.sw.h{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.6) 0 1.5px,transparent 1.5px 4px)}
+.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;margin:6px 0}
+.key span{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.notes{max-width:80ch;font-size:14px;color:var(--soft)}
+.notes li{margin:4px 0}
+.ctl{position:sticky;bottom:0;z-index:5;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(6px);border-top:1px solid var(--rule);display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto;gap:8px 24px;align-items:center;padding:10px max(4vw,16px)}
+.ctl label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;align-items:center;font-size:13px}
+.ctl label output{grid-column:1/-1;font-weight:600;font-size:14px;white-space:nowrap}
+input[type=range]{width:100%;height:44px;accent-color:var(--ink);margin:0}
+button{font:600 14px Inter,sans-serif;height:44px;padding:0 18px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:22px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+@media(max-width:860px){.panels{grid-template-columns:minmax(0,1fr)}.top{grid-template-columns:1fr}}
+@media(max-width:900px){.ctl{grid-template-columns:1fr 1fr}.ctl #play,.ctl .boxes{grid-column:1/-1}}
+.boxes{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px}
+.boxes button{height:36px;padding:0 14px;font-weight:500}
+.boxes button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+</style>
+</head>
+<body>
+<div class="band">
+  <div class="top">
+    <div>
+      <h1>Where Model A mergers sit on the mass plane</h1>
+      <p class="lede">Intrinsic merger-rate density per M☉² for binary neutron stars and black hole neutron star binaries, with the engine-class edges. Move redshift and BH spin at the bottom; hover a cell for its numbers.</p>
+    </div>
+    <div class="now" id="now"></div>
+  </div>
+  <div class="cbar"><div class="lbl">R(z) density [Gpc⁻³ yr⁻¹ M☉⁻²], one scale for both panels and every z; white is below 1 or empty</div><div class="ramp" id="ramp"></div><div class="ax" id="cax"></div></div>
+  <div class="panels">
+    <section>
+      <div class="ptitle">BNS</div>
+      <div class="fig" id="fb"><svg id="sb" role="img" aria-label="BNS rate density on the M2, M1 plane"></svg></div>
+      <div class="tip" id="tb" aria-live="polite"></div>
+      <div class="key" id="kb"></div>
+      <table id="xb"></table>
+    </section>
+    <section>
+      <div class="ptitle" id="th">BHNS</div>
+      <div class="fig" id="fh"><svg id="sh" role="img" aria-label="BHNS rate density on the M_NS, M_BH plane"></svg></div>
+      <div class="tip" id="tt" aria-live="polite"></div>
+      <div class="key" id="kh"></div>
+      <table id="xh"></table>
+    </section>
+  </div>
+  <ul class="notes">
+    <li>Model A of Broekgaarden et al. (2021), Zenodo 5189849 (BNS) and 5178777 (BHNS), failed CE ejections dropped, cold-stability cut at M_TOV = 2.2 M☉. Each system is weighted by its contribution to the unsmoothed R(z) on the chosen IllustrisTNG S(Z,z) table (TNG100-1, starred, is the fiducial and the paper figure; TNG50-1 and TNG300-1 are the alternatives compared in Section 3d), Planck 2015 cosmology. The colour scale is fixed across z and tables. Cells are 0.02 M☉ in NS mass and about 0.02 dex in M_BH; the half cells on the BNS diagonal use half their area. Same binning as the paper figure.</li>
+    <li>BNS edges (Chen and Gottlieb 2026): M_tot = 1.12, 1.36, 1.43 × M_TOV, and q = 1.2 inside the prompt-collapse region. They do not move with spin. The sbGRB engine is the Gottlieb et al. (2025) hypothesis, contested by Kalinani et al. (2026).</li>
+    <li>BHNS edges: disk mass from the Foucart et al. (2018) remnant minus the Kruger and Foucart (2020) ejecta, at 0.01 and 0.1 M☉ (Gottlieb et al. 2023), and the onset of disruption. Spin is one value for every BH. The 0.01 M☉ edge is a cut, not a measured cutoff, and faint lbGRB is the constant-φ hypothesis of Gottlieb et al. (2024). The fit is calibrated for Q ≤ 7; the table gives the rate share above that.</li>
+    <li>Star formation starts at z = 10, as in the notebook rate curves (Sections 4, 6 and 7). Starting at z = 14 (Levina et al. 2026, used only in Section 7e) leaves z &lt; 2 unchanged to 0.1% and raises R at z = 6 by 7% for BHNS on TNG100-1 (11% on TNG50-1) and under 0.5% for BNS, so read z &gt; 4 with that in mind.</li>
+    <li>Class shares are of the intrinsic rate and assume every engine launches a jet: upper bounds, not observable GRB fractions. GW events are plotted at their low-spin medians.</li>
+  </ul>
+</div>
+<div class="ctl">
+  <button id="play" type="button" aria-pressed="false">Play z</button>
+  <label for="zs">Redshift <input id="zs" type="range" min="0" max="1" step="1" value="0"><output id="zo" for="zs"></output></label>
+  <label for="ss">BH spin (BHNS only) <input id="ss" type="range" min="0" max="1" step="1" value="0"><output id="so" for="ss"></output></label>
+  <div class="boxes" role="group" aria-label="TNG star-formation table" id="boxes"></div>
+</div>
+<script>
+{
+const D = /*DATA*/null;
+const $ = id => document.getElementById(id);
+const pct = x => x == null ? 'n/a' : (100 * x).toFixed(1) + '%';
+const num = x => x == null ? 'n/a' : (x >= 100 ? x.toFixed(0) : x >= 1 ? x.toFixed(1) : x.toPrecision(2));
+const SHORT = {'sbGRB + blue KN':'sbGRB (long-lived NS)','lbGRB + red KN (HMNS)':'lbGRB (HMNS)','lbGRB + red KN (disk)':'lbGRB (disk)','No/faint GRB (BNS)':'No/faint GRB','lbGRB + red KN (BHNS disk)':'lbGRB (disk)','Faint lbGRB (BHNS)':'Faint lbGRB','No GRB':'No GRB'};
+const st = {zi: 0, si: D.spin.indexOf(D.spin_fid), box: D.box_fid};
+// Fields stored per TNG table; setBox points D at the chosen one.
+const BOXED = ['R_bns', 'R_bhns', 'ess_bns', 'ess_bhns', 'cls_bns', 'cls_bhns', 'q7_bhns', 'bns_logd', 'bhns_logd'];
+const RAW = Object.fromEntries(BOXED.map(k => [k, D[k]]));
+const setBox = b => { st.box = b; for (const k of BOXED) D[k] = RAW[k][b]; };
+$('zs').max = D.z.length - 1; $('ss').max = D.spin.length - 1; $('ss').value = st.si;
+const NS = D.ns_edges, BH = D.bh_edges, X0 = 1.22, X1 = 2.24, Y0 = 2.5, Y1 = 25;
+
+// One log colour scale for both panels and every z.
+const all = D.boxes.flatMap(b => [...RAW.bns_logd[b].flat(), ...RAW.bhns_logd[b].flat()]).filter(v => v != null);
+setBox(D.box_fid);
+const LO = Math.log10(D.floor), HI = Math.ceil(all.reduce((a, v) => (v > a ? v : a), -Infinity) * 2) / 2;
+const cmap = D.pal.cmap;
+const colour = lg => lg == null || lg < LO ? null : cmap[Math.min(cmap.length - 1, Math.floor((lg - LO) / (HI - LO) * cmap.length))];
+$('ramp').style.background = `linear-gradient(90deg,${cmap.join(',')})`;
+{
+  let h = '';
+  for (let e = Math.ceil(LO); e <= HI; e++) h += `<span style="left:${100 * (e - LO) / (HI - LO)}%">10<sup>${e}</sup></span>`;
+  $('cax').innerHTML = h;
+}
+
+const M = {l: 50, r: 12, t: 10, b: 42};
+function frame(s, log) {
+  const W = s.clientWidth, H = s.clientHeight, w = W - M.l - M.r, h = H - M.t - M.b;
+  const sx = v => M.l + (v - X0) / (X1 - X0) * w;
+  const sy = log ? v => M.t + h - (Math.log10(v) - Math.log10(Y0)) / (Math.log10(Y1) - Math.log10(Y0)) * h
+                 : v => M.t + h - (v - X0) / (X1 - X0) * h;
+  return {W, H, w, h, sx, sy};
+}
+function axes(f, log, xl, yl) {
+  let g = `<rect x="${M.l}" y="${M.t}" width="${f.w}" height="${f.h}" fill="none" stroke="var(--ink)"/>`;
+  for (let v = 1.3; v <= 2.21; v += 0.1) {
+    const x = f.sx(v);
+    g += `<line x1="${x}" x2="${x}" y1="${M.t + f.h}" y2="${M.t + f.h + 4}" stroke="var(--ink)"/>`;
+    if (f.w > 300 || Math.round(v * 10) % 2 === 0) g += `<text x="${x}" y="${M.t + f.h + 17}" text-anchor="middle">${v.toFixed(1)}</text>`;
+  }
+  const yt = log ? [3, 5, 10, 20] : [1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2];
+  for (const v of yt) {
+    const y = f.sy(v);
+    g += `<line x1="${M.l - 4}" x2="${M.l}" y1="${y}" y2="${y}" stroke="var(--ink)"/>`;
+    if (log || f.h > 300 || Math.round(v * 10) % 2 === 0) g += `<text x="${M.l - 7}" y="${y + 4}" text-anchor="end">${log ? v : v.toFixed(1)}</text>`;
+  }
+  g += `<text x="${M.l + f.w / 2}" y="${f.H - 6}" text-anchor="middle">${xl}</text>`;
+  g += `<text transform="translate(13 ${M.t + f.h / 2}) rotate(-90)" text-anchor="middle">${yl}</text>`;
+  return g;
+}
+function cells(f, occ, lg, yedges, log) {
+  let g = '';
+  occ.forEach(([i, j], k) => {
+    const c = colour(lg[k]);
+    if (!c) return;
+    const x0 = f.sx(NS[i]), x1 = f.sx(NS[i + 1]);
+    const ya = log ? yedges[j] : NS[j], yb = log ? yedges[j + 1] : NS[j + 1];
+    const y1 = f.sy(yb), y0 = f.sy(ya);
+    if (!log && i === j) g += `<path d="M${x0} ${y0}L${x1} ${y1}L${x0} ${y1}Z" fill="${c}" data-k="${k}"/>`;
+    else g += `<rect x="${x0.toFixed(2)}" y="${y1.toFixed(2)}" width="${(x1 - x0 + 0.4).toFixed(2)}" height="${(y0 - y1 + 0.4).toFixed(2)}" fill="${c}" data-k="${k}"/>`;
+  });
+  return g;
+}
+function poly(f, pts, col, dash) {
+  const d = pts.map((p, n) => `${n ? 'L' : 'M'}${f.sx(p[0]).toFixed(1)} ${f.sy(p[1]).toFixed(1)}`).join('');
+  return `<path d="${d}" fill="none" stroke="var(--ink)" stroke-width="3.6"/><path d="${d}" fill="none" stroke="${col}" stroke-width="2.6" stroke-dasharray="${dash}"/>`;
+}
+const DOT = '2 3', DASH = '7 4', DASHDOT = '8 3 2 3';
+
+function drawBNS() {
+  const s = $('sb'), f = frame(s, false), zi = st.zi;
+  const clip = `<clipPath id="cb"><rect x="${M.l}" y="${M.t}" width="${f.w}" height="${f.h}"/></clipPath>`;
+  let g = `<defs>${clip}</defs><g clip-path="url(#cb)">` + cells(f, D.bns_cells, D.bns_logd[zi], null, false);
+  const L = D.bns_lines, C = D.pal.cls;
+  g += poly(f, L.VL, C['No/faint GRB (BNS)'], DOT) + poly(f, L.q, C['No/faint GRB (BNS)'], DOT) + poly(f, L.LS, C['sbGRB + blue KN'], DASHDOT) + poly(f, L.PC, C['lbGRB + red KN (HMNS)'], DASH);
+  g += `<line x1="${f.sx(X0)}" y1="${f.sy(X0)}" x2="${f.sx(X1)}" y2="${f.sy(X1)}" stroke="var(--rule)"/>`;
+  for (const e of D.gw) {
+    const x = f.sx(e.m2), y = f.sy(e.m1);
+    g += `<path transform="translate(${x} ${y})" d="M0-7 2-2.2 7.1-2.2 3 1.1 4.4 6.2 0 3.2 -4.4 6.2 -3 1.1 -7.1-2.2 -2-2.2z" fill="${D.pal.gw}" stroke="var(--ink)" stroke-width=".7"/>`;
+    g += `<text class="lab" x="${f.sx(e.m1 + 0.04)}" y="${y + 4}">${e.name}</text>`;
+  }
+  g += '</g>' + axes(f, false, 'M₂ (M☉), lighter', 'M₁ (M☉), heavier');
+  s.innerHTML = g;
+  const E = D.bns_edges;
+  $('kb').innerHTML = [[C['No/faint GRB (BNS)'], DOT, `${E.k_vl} M_TOV = ${E.VL.toFixed(2)} M☉; q = ${E.q}`], [C['sbGRB + blue KN'], DASHDOT, `${E.k_ls} M_TOV = ${E.LS.toFixed(2)} M☉`], [C['lbGRB + red KN (HMNS)'], DASH, `${E.k_pc} M_TOV = ${E.PC.toFixed(2)} M☉`]]
+    .map(([c, d, t]) => `<span><svg width="28" height="8"><line x1="0" x2="28" y1="4" y2="4" stroke="var(--ink)" stroke-width="3"/><line x1="0" x2="28" y1="4" y2="4" stroke="${c}" stroke-width="2" stroke-dasharray="${d}"/></svg>${t}</span>`).join('')
+    + `<span><svg width="14" height="14" viewBox="-7.5 -7.5 15 15"><path d="M0-7 2-2.2 7.1-2.2 3 1.1 4.4 6.2 0 3.2 -4.4 6.2 -3 1.1 -7.1-2.2 -2-2.2z" fill="${D.pal.gw}" stroke="currentColor" stroke-width=".7"/></svg>GW event (median)</span>`;
+  $('xb').innerHTML = `<tr><th>BNS class</th><th class="n">share of R</th><th class="n">rate</th></tr>` + D.bns_classes.map((k, j) =>
+    `<tr><td><i class="sw${/disk/.test(k) ? ' h' : ''}" style="background-color:${C[k]}"></i>${SHORT[k]}</td><td class="n">${pct(D.cls_bns[zi][j])}</td><td class="n">${num(D.R_bns[zi] * D.cls_bns[zi][j])}</td></tr>`).join('')
+    + `<tr><td>all BNS, N<sub>eff</sub> = ${num(D.ess_bns[zi])}</td><td class="n">100%</td><td class="n">${num(D.R_bns[zi])}</td></tr>`;
+}
+
+function drawBHNS() {
+  const s = $('sh'), f = frame(s, true), zi = st.zi, si = st.si;
+  const clip = `<clipPath id="ch"><rect x="${M.l}" y="${M.t}" width="${f.w}" height="${f.h}"/></clipPath>`;
+  let g = `<defs>${clip}</defs><g clip-path="url(#ch)">` + cells(f, D.bhns_cells, D.bhns_logd[zi], BH, true);
+  const Cn = D.bhns_contours[si], C = D.pal.cls;
+  Cn.onset.forEach(l => { const d = l.map((p, n) => `${n ? 'L' : 'M'}${f.sx(p[0]).toFixed(1)} ${f.sy(p[1]).toFixed(1)}`).join(''); g += `<path d="${d}" fill="none" stroke="var(--ink)" stroke-width="1.8" stroke-dasharray="${DASHDOT}"/>`; });
+  Cn.short.forEach(l => { g += poly(f, l, C['Faint lbGRB (BHNS)'], DOT); });
+  Cn.long.forEach(l => { g += poly(f, l, C['lbGRB + red KN (BHNS disk)'], DASH); });
+  g += '</g>' + axes(f, true, 'M_NS (M☉), lighter', 'M_BH (M☉), heavier');
+  s.innerHTML = g;
+  $('th').textContent = `BHNS, a_BH = ${D.spin[si].toFixed(2)}`;
+  $('kh').innerHTML = [['var(--ink)', DASHDOT, 'M_disk > 0 (disruption onset)'], [C['Faint lbGRB (BHNS)'], DOT, `M_disk = ${D.mdisk[0]} M☉`], [C['lbGRB + red KN (BHNS disk)'], DASH, `M_disk = ${D.mdisk[1]} M☉`]]
+    .map(([c, d, t]) => `<span><svg width="28" height="8"><line x1="0" x2="28" y1="4" y2="4" stroke="var(--ink)" stroke-width="3"/><line x1="0" x2="28" y1="4" y2="4" stroke="${c}" stroke-width="2" stroke-dasharray="${d}"/></svg>${t}</span>`).join('');
+  const cl = D.cls_bhns[si][zi];
+  $('xh').innerHTML = `<tr><th>BHNS class</th><th class="n">share of R</th><th class="n">rate</th></tr>` + D.bhns_classes.map((k, j) =>
+    `<tr><td><i class="sw${/disk/.test(k) ? ' h' : ''}" style="background-color:${C[k]}"></i>${SHORT[k]}</td><td class="n">${pct(cl[j])}</td><td class="n">${num(D.R_bhns[zi] * cl[j])}</td></tr>`).join('')
+    + `<tr><td>all BHNS, N<sub>eff</sub> = ${num(D.ess_bhns[zi])}</td><td class="n">100%</td><td class="n">${num(D.R_bhns[zi])}</td></tr>`
+    + `<tr><td>Q = M_BH/M_NS > 7 (Foucart fit extrapolated)</td><td class="n">${pct(D.q7_bhns[zi])}</td><td class="n"></td></tr>`;
+}
+
+function hover(svgId, tipId, occ, yedges, log) {
+  $(svgId).addEventListener('mousemove', e => {
+    const k = e.target.dataset ? e.target.dataset.k : undefined;
+    if (k === undefined) { $(tipId).textContent = ''; return; }
+    const [i, j] = occ[+k], lgv = (log ? D.bhns_logd : D.bns_logd)[st.zi][+k];
+    const ya = log ? yedges[j] : NS[j], yb = log ? yedges[j + 1] : NS[j + 1];
+    $(tipId).textContent = `${log ? 'M_NS' : 'M₂'} ${NS[i].toFixed(2)} to ${NS[i + 1].toFixed(2)}, ${log ? 'M_BH' : 'M₁'} ${ya.toFixed(2)} to ${yb.toFixed(2)} M☉: ${lgv == null ? 'empty' : num(10 ** lgv) + ' per M☉²'}`;
+  });
+  $(svgId).addEventListener('mouseleave', () => { $(tipId).textContent = ''; });
+}
+hover('sb', 'tb', D.bns_cells, null, false);
+hover('sh', 'tt', D.bhns_cells, BH, true);
+
+function render() {
+  const zi = st.zi;
+  $('zo').textContent = `z = ${D.z[zi].toFixed(1)}  (lookback ${D.t_lb[zi].toFixed(2)} Gyr)`;
+  $('so').textContent = `a_BH = ${D.spin[st.si].toFixed(2)}${D.spin[st.si] === D.spin_fid ? ' (fiducial)' : ''}`;
+  $('now').innerHTML = `<div><b>${num(D.R_bns[zi])}</b><span>R<sub>BNS</sub> [Gpc⁻³ yr⁻¹]</span></div><div><b>${num(D.R_bhns[zi])}</b><span>R<sub>BHNS</sub> [Gpc⁻³ yr⁻¹]</span></div><div><b>z = ${D.z[zi].toFixed(1)}</b><span>${D.t_lb[zi].toFixed(2)} Gyr ago, ${st.box}</span></div>`;
+  $('boxes').innerHTML = '<span>S(Z,z)</span>' + D.boxes.map(b => `<button type="button" data-box="${b}" aria-pressed="${b === st.box}">${b}${b === D.box_fid ? '*' : ''}</button>`).join('');
+  drawBNS(); drawBHNS();
+}
+const ro = new ResizeObserver(() => render());
+ro.observe($('fb'));
+$('zs').addEventListener('input', e => { st.zi = +e.target.value; render(); });
+$('ss').addEventListener('input', e => { st.si = +e.target.value; render(); });
+$('boxes').addEventListener('click', e => { const b = e.target.closest('[data-box]'); if (b) { setBox(b.dataset.box); render(); const n = $('boxes').querySelector(`[data-box="${st.box}"]`); if (n) n.focus(); } });
+let timer = null;
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const stop = () => { clearInterval(timer); timer = null; $('play').textContent = 'Play z'; $('play').setAttribute('aria-pressed', 'false'); };
+$('play').addEventListener('click', () => {
+  if (timer) { stop(); return; }
+  $('play').textContent = 'Pause'; $('play').setAttribute('aria-pressed', 'true');
+  timer = setInterval(() => { st.zi = (st.zi + 1) % D.z.length; $('zs').value = st.zi; render(); if (st.zi === D.z.length - 1) stop(); }, reduce ? 900 : 420);
+});
+render();
+}
+</script>
+</body>
+</html>

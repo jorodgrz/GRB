@@ -1,48 +1,64 @@
-"""Section 7 of grb_main.ipynb: BHNS Merger Rate R(z) with BH Spin Sensitivity.
+"""Section 7 of grb_main.ipynb: BNS and BHNS R(z) per class, two panels.
 
-Smoke-level invariants on ``marginalize_bh_spin`` and on the project's
-fiducial BH-spin choice (``A_BH_FID = 0.5``).
-
-The full integration-plus-marginalisation suite lives in
-``tests/unit/test_phase4_helpers.py::test_marginalize_bh_spin_*``;
-this section file is the thin synthetic wrapper for the figure.
-
-Reference: Kawaguchi et al. (2015), PRD 92, 024014; Foucart et al. (2018), arXiv:1807.00011
-(calibrated for chi in [-0.5, 0.9]).
+Source-level checks on the cell: star formation starts at z = 14 (Levina et
+al. 2026, v2, Secs. II.1 and IV.1.1), the BHNS spin grid stays inside the
+Foucart et al. (2018) calibration range chi in [-0.5, 0.9] (arXiv:1807.00011,
+Sec. 3), the fiducial line is ``A_BH_FID``, every quoted rate is unsmoothed,
+and the misalignment factor touches only the two BHNS GRB classes.
 """
 
 from __future__ import annotations
 
-import inspect
+import ast
+import json
+import os
+import re
 
-import numpy as np
-import pytest
+from grb_physics import A_BH_FID
 
-from grb_classify import classify_bhns
-from grb_rates import marginalize_bh_spin
-
-A_BH_FID = inspect.signature(classify_bhns).parameters["a_BH"].default
-"""Fiducial BH spin pulled from ``classify_bhns(a_BH=0.5)`` rather than
-inlined as a literal, so this section test stays in lockstep with the
-default the figure-generation code uses."""
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+_NB_PATH = os.path.join(_REPO_ROOT, "grb_main.ipynb")
 
 
-def test_marginalize_bh_spin_dict_mode_sums_to_input_when_uniform():
-    rate = {0.0: 1.0, 0.3: 1.0, 0.5: 1.0, 0.7: 1.0, 0.9: 1.0}
-    p_chi = {0.0: 0.2, 0.3: 0.2, 0.5: 0.2, 0.7: 0.2, 0.9: 0.2}
-    out = marginalize_bh_spin(rate, p_chi)
-    assert out == pytest.approx(1.0, rel=1e-12), out
+def _cell_7():
+    with open(_NB_PATH) as fh:
+        nb = json.load(fh)
+    cells = [
+        "".join(c["source"])
+        for c in nb["cells"]
+        if c["cell_type"] == "code" and "rates_09_bns_bhns_vs_z_two_panel" in "".join(c["source"])
+    ]
+    assert len(cells) == 1, f"expected one Section 7 code cell, found {len(cells)}"
+    return cells[0]
 
 
-def test_marginalize_bh_spin_array_mode_with_array_weights():
-    spin_grid = np.array([0.0, 0.3, 0.5, 0.7, 0.9])
-    rate = np.array([0.5, 0.6, 0.7, 0.8, 0.9])
-    weights = np.full_like(spin_grid, 1.0 / spin_grid.size)
-    out = marginalize_bh_spin(rate, weights, spin_grid=spin_grid)
-    assert out == pytest.approx(rate.mean(), rel=1e-12), out
+def test_star_formation_starts_at_z14():
+    src = _cell_7()
+    assert "max_redshift=Z_FIRST_SF_LEVINA26" in src
+    assert "z_first_SF=Z_FIRST_SF_LEVINA26" in src
+    assert "cosmology=PLANCK15" in src
 
 
-def test_a_bh_fid_inside_foucart_calibration_window():
-    """A_BH_FID = 0.5 sits inside Foucart 2018's calibrated chi range
-    [-0.5, 0.9]; the project's reference sweep stays within this band."""
-    assert -0.5 <= A_BH_FID <= 0.9, A_BH_FID
+def test_spin_grid_inside_foucart_calibration_range():
+    m = re.search(r"^_spin_grid\s*=\s*(\[[^\]]*\])", _cell_7(), re.M)
+    assert m, "_spin_grid literal not found"
+    grid = ast.literal_eval(m.group(1))
+    assert all(-0.5 <= a <= 0.9 for a in grid), grid
+    assert A_BH_FID in grid, (A_BH_FID, grid)
+
+
+def test_fiducial_line_is_a_bh_fid():
+    assert "[A_BH_FID]" in _cell_7()
+
+
+def test_quoted_rates_are_unsmoothed():
+    src = _cell_7()
+    n_rate = src.count("compute_merger_rate(")
+    n_raw = src.count("smooth_sigma=0)")
+    assert n_rate >= 4 and n_raw == n_rate, (n_rate, n_raw)
+
+
+def test_misalignment_applied_to_grb_classes_only():
+    src = _cell_7()
+    assert src.count("apply_bhns_misalignment(") == 1
+    assert "_R_bhns_all = compute_merger_rate(" in src

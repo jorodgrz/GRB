@@ -3,8 +3,8 @@
 # Quality gates (every PR):
 #   make lint     -- ruff format check + ruff lint (zero warnings)
 #   make typecheck -- mypy on grb_*.py
-#   make smoke    -- fast pytest subset (no data, no compas pin), under ~5 s
-#   make coverage -- smoke subset + 70 percent coverage floor on grb_*.py
+#   make smoke    -- fast pytest subset (no data, no compas pin), about 1 min
+#   make coverage -- unit + anchors tests, 70 percent coverage floor on grb_*.py
 #   make ci       -- the bundle CI runs on every push and pull request
 #
 # Heavier targets (run locally; manual dispatch in CI):

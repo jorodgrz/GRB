@@ -32,7 +32,7 @@ import h5py
 import numpy as np
 import pytest
 
-from grb_io import failed_ce_shares, load_bhns, load_bns
+from grb_io import load_bhns, load_bns
 
 _COMMIT = "ae577d7a3c384517ea7f08ebb2c79b76406c7ba8"
 _CSV = {
@@ -80,12 +80,16 @@ def test_flag_is_either_star_filling_its_roche_lobe_after_the_ce(
 )
 def test_failed_ce_share_of_model_a(kind, weight_share, w000_share, request):
     path = request.getfixturevalue("bns_a_path" if kind == "BNS" else "bhns_a_path")
-    got_w, got_r = failed_ce_shares(path)
-    assert got_w == pytest.approx(weight_share, abs=1e-4)
-    assert got_r == pytest.approx(w000_share, abs=1e-4)
     loader = load_bns if kind == "BNS" else load_bhns
     d, raw = loader(path), loader(path, drop_failed_ce=False)
-    assert d["failed_ce_frac"] == got_w
+    got_w = d["failed_ce_frac"]
+    assert got_w == pytest.approx(weight_share, abs=1e-4)
+    seed, flag, _, _ = _overflow(path)
+    with h5py.File(path, "r") as f:
+        w000_seed = f["weights_intrinsic/SEED"][...].ravel()
+        w000 = f["weights_intrinsic/w_000"][...].ravel()
+    got_r = float(w000[np.isin(w000_seed, seed[flag])].sum() / w000.sum())
+    assert got_r == pytest.approx(w000_share, abs=1e-4)
     assert d["weights"].sum() == pytest.approx((1.0 - got_w) * raw["weights"].sum(), rel=1e-12)
 
 

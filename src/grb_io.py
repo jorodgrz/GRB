@@ -175,26 +175,6 @@ def _row_selection(f, mh, w, drop_failed_ce, path):
     return mask, failed_ce_frac
 
 
-def failed_ce_shares(path):
-    """Failed-CE share of a file's merging weight and of its ``w_000`` local rate.
-
-    Returns ``(weight_share, w000_share)``.  The second is the fraction of the
-    published Broekgaarden+ 2021 local rate carried by systems the loaders drop.
-    """
-    with h5.File(path, "r") as f:
-        dco = f["doubleCompactObjects"]
-        w = dco["weight"][...].squeeze()
-        mh = dco["mergesInHubbleTimeFlag"][...].squeeze()
-        dco_seed = dco["seed" if "seed" in dco else "m_randomSeed"][...].squeeze()
-        _, weight_share = _row_selection(f, mh, w, True, path)
-        failed = _failed_ce_ejection(f, dco_seed, path)
-        wi = f["weights_intrinsic"]
-        w000_seed = wi["SEED"][...].squeeze()
-        w000 = wi["w_000"][...].squeeze()
-    w000_share = float(w000[np.isin(w000_seed, dco_seed[failed])].sum() / w000.sum())
-    return weight_share, w000_share
-
-
 def _validate_loader_dict(out, n_merging, path):
     """Assert all per-system arrays in a loader dict have length ``n_merging``.
 
@@ -853,137 +833,6 @@ OBSERVED_GW_EVENTS = {
 }
 
 
-# Observed NSBH GW events for annotation on the Section 1 BHNS mass
-# plane.  Published medians with 90% CRs on the individual component masses
-# (Abbott et al. 2021, ApJL 915, L5, arXiv:2106.15163, Table 2).  Table 2
-# has two columns per event, differing only in the prior on the secondary
-# spin: low spin (chi2 < 0.05) and high spin (chi2 < 0.99).  The paper
-# quotes the high-spin column throughout its text and abstract (Sec. 4),
-# and that is the column pinned here.  The two events are used only as
-# figure annotations on the BHNS panel; anything quantitative should use
-# the full posteriors from GWOSC.
-OBSERVED_NSBH_EVENTS = {
-    "GW200105": {
-        # Table 2, high-spin (chi2 < 0.99): m1 = 8.9 +1.2 -1.5,
-        # m2 = 1.9 +0.3 -0.2.
-        "M_BH": 8.9,
-        "M_NS": 1.9,
-        "M_BH_lo": 7.4,
-        "M_BH_hi": 10.1,
-        "M_NS_lo": 1.7,
-        "M_NS_hi": 2.2,
-        "reference": (
-            "Median with 90% CR, secondary-spin prior chi2 < 0.99, from "
-            "Abbott et al. 2021, ApJL 915, L5, Table 2 (GW200105_162426)."
-        ),
-    },
-    "GW200115": {
-        # Table 2, high-spin (chi2 < 0.99): m1 = 5.7 +1.8 -2.1,
-        # m2 = 1.5 +0.7 -0.3.
-        "M_BH": 5.7,
-        "M_NS": 1.5,
-        "M_BH_lo": 3.6,
-        "M_BH_hi": 7.5,
-        "M_NS_lo": 1.2,
-        "M_NS_hi": 2.2,
-        "reference": (
-            "Median with 90% CR, secondary-spin prior chi2 < 0.99, from "
-            "Abbott et al. 2021, ApJL 915, L5, Table 2 (GW200115_042309)."
-        ),
-    },
-}
-
-
-# Galactic field BNS that merge within a Hubble time and have both masses
-# measured, with the newest published timing masses (compilation checked at
-# https://www3.mpifr-bonn.mpg.de/staff/pfreire/NS_masses.html, 2026 Nov. 1).  M1
-# is the heavier star, which is not always the recycled pulsar.  T_c is the
-# value quoted in the cited paper for J1856-0039, J1946+2052, J1757-1854,
-# J0653+0443 and J1913+1102; for J1756-2251, J0737-3039, B1534+12, J0509+3801
-# and B1913+16 the papers quote none, and T_c is Peters (1964) at the listed
-# masses with each paper's orbital period and eccentricity.
-#
-# Left out: J1906+0746, whose companion may be a massive white dwarf
-# (Vleeschower et al. 2026, arXiv:2602.05947); B2127+11C, in a globular cluster,
-# so formed dynamically, which COMPAS does not model; J1208-5936 and J1846-0513,
-# which merge in time but have only a precise total mass.
-GALACTIC_MERGING_BNS = {
-    "J1856-0039": {
-        "M1": 1.304,
-        "M2": 1.185,
-        "M_tot": 2.48841,
-        "T_c_Gyr": 0.082,
-        "reference": "Yang et al. 2026, PRL 137, 121401",
-    },
-    "J1946+2052": {
-        "M1": 1.2838,
-        "M2": 1.2480,
-        "M_tot": 2.531858,
-        "T_c_Gyr": 0.046,
-        "reference": "Meng et al. 2025, A&A 704, A153",
-    },
-    "J1756-2251": {
-        "M1": 1.341,
-        "M2": 1.230,
-        "M_tot": 2.56999,
-        "T_c_Gyr": 1.65,
-        "reference": "Ferdman et al. 2014, MNRAS 443, 2183",
-    },
-    "J0737-3039": {
-        "M1": 1.338185,
-        "M2": 1.248868,
-        "M_tot": 2.587052,
-        "T_c_Gyr": 0.086,
-        "reference": "Kramer et al. 2021, PRX 11, 041050",
-    },
-    "B1534+12": {
-        "M1": 1.3455,
-        "M2": 1.3330,
-        "M_tot": 2.678463,
-        "T_c_Gyr": 2.73,
-        "reference": "Fonseca et al. 2014, ApJ 787, 82",
-    },
-    "J1757-1854": {
-        "M1": 1.3945,
-        "M2": 1.3384,
-        "M_tot": 2.7328884,
-        "T_c_Gyr": 0.076,
-        "reference": "Singha et al. 2026, arXiv:2606.23926, accepted by MNRAS",
-    },
-    "J0509+3801": {
-        "M1": 1.412,
-        "M2": 1.399,
-        "M_tot": 2.81071,
-        "T_c_Gyr": 0.57,
-        "reference": "McEwen et al. 2024, ApJ 962, 167",
-    },
-    "J0653+0443": {
-        "M1": 1.44,
-        "M2": 1.38,
-        "M_tot": 2.814,
-        "T_c_Gyr": 2.54,
-        "reference": "Yang et al. 2026, arXiv:2610.29838, accepted by Nature Physics",
-    },
-    "B1913+16": {
-        "M1": 1.438,
-        "M2": 1.390,
-        "M_tot": 2.828378,
-        "T_c_Gyr": 0.301,
-        "reference": (
-            "Weisberg and Huang 2016, ApJ 829, 55 (M1, M2); M_tot from Weisberg, "
-            "Nice and Taylor 2010, ApJ 722, 1030"
-        ),
-    },
-    "J1913+1102": {
-        "M1": 1.599,
-        "M2": 1.290,
-        "M_tot": 2.88948,
-        "T_c_Gyr": 0.47,
-        "reference": "Miao et al. 2026, arXiv:2606.19276",
-    },
-}
-
-
 # ═══════════════════════════════════════════════════════════════════════════
 # Broekgaarden+ 2021 model-variation grid
 # ═══════════════════════════════════════════════════════════════════════════
@@ -1235,6 +1084,45 @@ BROEKGAARDEN22_PAPER_II_LETTERS: dict[str, str] = {
     "fWR5": "T",
 }
 
+# Abbreviated label of each paper II model, keyed by the paper II letter, in
+# the notation of Broekgaarden et al. (2022), arXiv:2112.05763, Table 1, second
+# column ("Label").  alpha is the CE efficiency, m_NS the maximum NS mass and
+# sigma the 1D rms core-collapse kick.  Mathtext, for figure tick labels.
+BROEKGAARDEN22_PAPER_II_LABELS: dict[str, str] = {
+    "A": "fiducial",
+    "B": r"$\beta=0.25$",
+    "C": r"$\beta=0.5$",
+    "D": r"$\beta=0.75$",
+    "E": "unstable case BB",
+    "F": "E + K",
+    "G": r"$\alpha_{\rm CE}=0.1$",
+    "H": r"$\alpha_{\rm CE}=0.5$",
+    "I": r"$\alpha_{\rm CE}=2$",
+    "J": r"$\alpha_{\rm CE}=10$",
+    "K": "optimistic CE",
+    "L": "rapid SN",
+    "M": r"$m_{\rm NS}=2\,M_\odot$",
+    "N": r"$m_{\rm NS}=3\,M_\odot$",
+    "O": "no PISN",
+    "P": r"$\sigma=100$ km s$^{-1}$",
+    "Q": r"$\sigma=30$ km s$^{-1}$",
+    "R": r"$v_{\rm k,BH}=0$",
+    "S": r"$f_{\rm WR}=0.1$",
+    "T": r"$f_{\rm WR}=5$",
+}
+
+# Assumption each model varies, grouped as in the Table 1 caption of
+# Broekgaarden et al. (2022): B to F mass transfer (F also takes K's
+# optimistic CE), G to K common envelope, L to R supernova, S and T
+# Wolf-Rayet winds.  Insertion order is the figure order.
+BROEKGAARDEN22_PAPER_II_GROUPS: dict[str, list[str]] = {
+    "fiducial": ["A"],
+    "mass transfer": ["B", "C", "D", "E", "F"],
+    "common envelope": ["G", "H", "I", "J", "K"],
+    "supernova": ["L", "M", "N", "O", "P", "Q", "R"],
+    "Wolf-Rayet winds": ["S", "T"],
+}
+
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Export helpers
@@ -1271,35 +1159,6 @@ _RLOF_COLUMNS = {
     "K1": "type1Prev",
     "K2": "type2Prev",
 }
-
-
-def first_rlof_stability(path):
-    """First mass transfer of each DCO row, with the exponents that decide its stability.
-
-    Returns arrays aligned with ``doubleCompactObjects``: whether star 1 was the donor
-    (``star1``), whether the episode became a CE (``ce``), the Hurley types before it
-    (``K1``, ``K2``), the Roche-lobe exponent (``zeta_rl``, COMPAS
-    ``zetaRLOFanalytical``), and star 1's exponent (``zeta_star1``, ``zetaSoberman1``).
-    The public files hold only merging systems, so this describes those alone.
-    """
-    with h5.File(path, "r") as f:
-        seed = f["doubleCompactObjects"]["seed"][...].squeeze()
-        g = f["RLOF"]
-        rlof_seed = g["randomSeed"][...].squeeze()
-        rows = np.flatnonzero(g["eventCounter"][...].squeeze() == 0)
-        u_seed, first = np.unique(rlof_seed[rows], return_index=True)
-        pos = np.clip(np.searchsorted(u_seed, seed), 0, u_seed.size - 1)
-        if not np.array_equal(u_seed[pos], seed):
-            raise ValueError(f"{os.path.basename(path)}: a DCO seed has no first RLOF row.")
-        row = rows[first[pos]]
-        return {
-            "star1": g["flagRLOF1"][...].squeeze().astype(bool)[row],
-            "ce": g["flagCEE"][...].squeeze().astype(bool)[row],
-            "K1": g["type1Prev"][...].squeeze()[row],
-            "K2": g["type2Prev"][...].squeeze()[row],
-            "zeta_rl": g["zetaRLOFanalytical"][...].squeeze()[row],
-            "zeta_star1": g["zetaSoberman1"][...].squeeze()[row],
-        }
 
 
 def _first_two_rlof(f, dco_seed, path):

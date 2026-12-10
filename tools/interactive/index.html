@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Merger GRB explorers</title>
+<meta name="claude:search" content="Two interactive figures in tabs: GRB class and formation channel shares of the merger rate across 20 COMPAS population-synthesis models, and the binary neutron star and black hole neutron star mass plane with engine-class edges. Sliders move redshift, BH spin and the star-formation table.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600&family=Space+Grotesk:wght@600&display=swap" rel="stylesheet">
+<style>
+/* VOICE quiet shell around two journal figures
+   IDEA a tabbed folder holding the composition and mass plane explorers
+   PICTURE the chosen explorer, full height under a slim tab strip
+   COLOUR the explorers' own white ground and black ink, no extra hue
+   TYPE Space Grotesk 600 name + Inter tabs; LAYOUT one strip, then the page */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121316);--ink:light-dark(#111111,#ececec);--soft:light-dark(#5b5b5b,#a9a9a9);--rule:light-dark(#d9d9d9,#3a3b40)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;padding:8px max(3vw,12px);border-bottom:1px solid var(--rule)}
+header b{font:600 16px/1 "Space Grotesk",Inter,sans-serif}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav a{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:999px;color:var(--soft);text-decoration:none;font-weight:500;border:1px solid transparent}
+nav a:hover{color:var(--ink)}
+nav a[aria-current=page]{color:var(--bg);background:var(--ink)}
+nav a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+main{flex:1;position:relative}
+iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:var(--bg)}
+iframe[hidden]{display:none}
+</style>
+</head>
+<body>
+<header>
+  <b>Merger GRB explorers</b>
+  <nav aria-label="Figure">
+    <a href="#composition" data-tab="composition">Class and channel shares, 20 models</a>
+    <a href="#mass-plane" data-tab="mass-plane">Mass plane, Model A</a>
+  </nav>
+</header>
+<main>
+  <iframe id="composition" title="Class and channel shares across 20 COMPAS models" data-src="composition.html" hidden></iframe>
+  <iframe id="mass-plane" title="Model A mass plane" data-src="mass_plane.html" hidden></iframe>
+</main>
+<script>
+{
+  const tabs = ['composition', 'mass-plane'];
+  // Each explorer loads on first visit only, so opening the site fetches one page, not both.
+  const show = () => {
+    const t = tabs.includes(location.hash.slice(1)) ? location.hash.slice(1) : tabs[0];
+    for (const id of tabs) {
+      const f = document.getElementById(id), on = id === t;
+      if (on && !f.src) f.src = f.dataset.src;
+      f.hidden = !on;
+      document.querySelector(`nav a[data-tab="${id}"]`).setAttribute('aria-current', on ? 'page' : 'false');
+    }
+  };
+  addEventListener('hashchange', show);
+  show();
+}
+</script>
+</body>
+</html>

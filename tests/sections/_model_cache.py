@@ -1,11 +1,11 @@
-"""Shared per-model load + cosmic-integration cache for the Section 6 / 6b / 7 / 7b tests.
+"""Shared per-model load + cosmic-integration cache for the Section 6 and 7 tests.
 
 The cache reproduces the science path of ``grb_main.ipynb`` end to end, so a
 test built on it is testing what the notebook actually computes:
 
 - raw COMPAS gravitational masses, with no quantile remap;
 - the cold-stability cut ``m_i <= M_TOV`` applied before any classifier sees
-  the sample (Section 0), which is what makes the class fractions fractions of
+  the sample (the setup cell), which is what makes the class fractions fractions of
   a valid partition;
 - the run-configuration star-forming mass ``simulation_star_forming_mass()``,
   one number for both populations and every model, rather than a per-population
@@ -66,7 +66,6 @@ def get_model(letter: str) -> Dict[str, Any]:
 
     - ``letter``            : Broekgaarden+ 2021 model letter
     - ``bns`` / ``bhns``    : loader dicts, raw masses, cold-stability cut applied
-    - ``bhns_ch``           : BHNS loaded with formation-channel columns, same cut
     - ``ns_max``            : embedded HDF5 attribute (2.0 / 2.5 / 3.0)
     - ``redshifts``, ``times``, ``time_first_SF`` : cosmology grid
     - ``sfr``               : Levina+ 2026 TNG100-1 SFR(z)
@@ -107,7 +106,6 @@ def get_model(letter: str) -> Dict[str, Any]:
     from grb_io import (
         METALLICITY_GRID,
         filter_systems,
-        load_bhns_with_channels,
         load_bhns_with_kicks,
         load_bns_with_channels,
         read_expected_local_rate,
@@ -123,10 +121,6 @@ def get_model(letter: str) -> Dict[str, Any]:
 
     bns = load_bns_with_channels(path=bns_path, expected_model=letter)
     bhns = load_bhns_with_kicks(path=bhns_path, expected_model=letter)
-    # Second BHNS load with formation-channel columns; needed by Section 7b
-    # (per-class per-channel R(z)) and any other per-channel BHNS work.
-    # Same physical sample as `bhns`, only the parsed columns differ.
-    bhns_ch = load_bhns_with_channels(path=bhns_path, expected_model=letter)
 
     # Anchors are read before the cut: read_expected_local_rate sums w_000 over
     # every row in the file, so it covers the uncut population.  They are
@@ -134,7 +128,7 @@ def get_model(letter: str) -> Dict[str, Any]:
     w000_bns = read_expected_local_rate(bns_path)
     w000_bhns = read_expected_local_rate(bhns_path)
 
-    # Cold-stability cut, Section 0 of the notebook.  COMPAS types a remnant as
+    # Cold-stability cut, as in the notebook setup cell.  COMPAS types a remnant as
     # an NS up to its own run-time M_NS_max (2.5 for Model A), which is above
     # the cold-stability limit M_TOV = 2.2 (Raaijmakers+ 2021).  classify_bns_2024
     # tests only M_tot and q, never the components, so a super-M_TOV "NS" left in
@@ -145,21 +139,8 @@ def get_model(letter: str) -> Dict[str, Any]:
     bns = filter_systems(bns, cold_stable_ns_mask(bns["m1"], bns["m2"], m_tov=M_TOV))
     keep_bhns = cold_stable_bhns_mask(bhns["M_BH"], bhns["M_NS"], m_tov=M_TOV)
     bhns = filter_systems(bhns, keep_bhns)
-    bhns_ch = filter_systems(
-        bhns_ch, cold_stable_bhns_mask(bhns_ch["M_BH"], bhns_ch["M_NS"], m_tov=M_TOV)
-    )
     dropped_bns = 1.0 - bns["weights"].sum() / w_full_bns
     dropped_bhns = 1.0 - bhns["weights"].sum() / w_full_bhns
-
-    # bhns and bhns_ch must be the same underlying sample; the shared
-    # columns are bit-identical because both loaders filter on
-    # mergesInHubbleTimeFlag and stream the same HDF5, and the cut above is a
-    # deterministic function of (M_BH, M_NS).  This is a cheap invariant on the cache
-    # contract.
-    for _k in ("weights", "metallicity", "delay_time", "M_BH", "M_NS"):
-        assert np.array_equal(bhns[_k], bhns_ch[_k]), (
-            f"bhns and bhns_ch disagree on {_k!r}; _model_cache must load both from the same HDF5."
-        )
 
     redshifts, _, times, time_first_SF, _, _ = fci.calculate_redshift_related_params(
         max_redshift=10.0, redshift_step=0.01, cosmology=Planck15
@@ -213,7 +194,6 @@ def get_model(letter: str) -> Dict[str, Any]:
         "letter": letter,
         "bns": bns,
         "bhns": bhns,
-        "bhns_ch": bhns_ch,
         "ns_max": bns["ns_max"],
         "redshifts": redshifts,
         "times": times,

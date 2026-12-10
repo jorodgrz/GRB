@@ -2,7 +2,7 @@
 
 [![tests](https://github.com/jorodgrz/GRB/actions/workflows/pytest.yml/badge.svg)](https://github.com/jorodgrz/GRB/actions/workflows/pytest.yml)
 
-Population-level predictions for merger-driven short and long GRBs. The pipeline applies the Gottlieb et al. (2023, 2024) classification frameworks to COMPAS binary population synthesis (Broekgaarden et al. 2021, the full 20-model grid), then follows each class through cosmic rate integration (on the IllustrisTNG TNG100-1 metallicity-dependent star formation history), beaming, GW and short-GRB rate comparisons, and host-galaxy offsets.
+Population-level predictions for merger-driven short and long GRBs. The pipeline applies the Gottlieb et al. (2023, 2024) classification frameworks, with the BNS thresholds of Chen and Gottlieb (2026), to COMPAS binary population synthesis (Broekgaarden et al. 2021, the full 20-model grid), then follows each class through cosmic rate integration (on the IllustrisTNG TNG100-1 metallicity-dependent star formation history), beaming, GW and short-GRB rate comparisons, and host-galaxy offsets.
 
 ## Setup
 
@@ -64,7 +64,7 @@ The downloader chains `tools/embed_model_metadata.py`, which writes `model`, `ns
 
 The six `grb_*.py` modules live in `src/` but import as flat modules (`import grb_physics`): `src/` is placed on the path via `pyproject.toml` (`pythonpath = ["src"]`), `tests/conftest.py`, and the first import cell of each notebook.
 
-`plots/` is tracked: figures as PDF and PNG, plus the Section 6c, 8c and 11 caches (`.npz`, `.csv`). The Section 6d and 7c per-model rate caches are gitignored and rebuilt on demand (about four minutes each). `data/`, `COMPAS/`, `papers/`, `demos/`, `council/` and `TNG_S(Z,z)/` are not tracked.
+`plots/` is tracked: the 11 paper figures as PDF and PNG in five topic folders (`01_classification/`, `02_population/`, `04_rates/`, `05_delay_times/`, `06_offsets/`, listed in `plots/INDEX.md` by `tools/sort_plots.py`), plus the Section 6c and 11 scan caches in `plots/cache/` and the Section 11 summary and LVK event statistics in `plots/tables/`. `data/`, `COMPAS/`, `papers/`, `demos/`, `council/` and `TNG_S(Z,z)/` are not tracked.
 
 ### `grb_main.ipynb` sections
 
@@ -73,32 +73,32 @@ An unnumbered setup cell loads Model A, applies the cold-stability cut and sets 
 | Section | Content |
 |---|---|
 | 1 | Mass plane, BNS and BHNS, with class boundaries |
-| 3, 3b | Delay-time distributions per class (per dex in $t_\mathrm{delay}$), and split by formation channel ($\mathrm{d}p/\mathrm{d}t$) |
+| 3 | Delay-time distributions per class (per dex in $t_\mathrm{delay}$) |
 | 3c | sbGRB + blue KN delay-time distribution across the 20-model grid against published short-GRB DTD fits |
-| 4, 4c | Cosmic-integration setup; predicted LVK detection counts |
-| 4d, 4e | TNG $\mathcal{S}(Z,z)$ tables against the Levina et al. (2026) fits: rates, and the TNG100-1 map |
+| 3f | sbGRB channels I and IV with the population DTD along the $\alpha_\mathrm{CE}$ sequence |
+| 4 | Cosmic-integration setup and the $w_{000}$ audit (no figure) |
 | 5 | Formation efficiency $\eta(Z)$ per class |
-| 6, 6b | BNS $\mathcal{R}(z)$ per class, and split by formation channel |
 | 6c | Beamed sbGRB + blue KN rate against Swift/BAT short GRBs, Du et al. (2025), Pracchia and Salafia (2026) and LVK GWTC-5.0 |
-| 6d | BNS $\mathcal{R}(z)$ per class across the 20-model grid |
-| 7, 7b, 7c | BHNS $\mathcal{R}(z)$ with BH-spin sweep; split by formation channel; across the 20-model grid |
-| 7d, 7e | Merger-rate-weighted BNS $M_\mathrm{tot}$ and BHNS $M_\mathrm{BH}$ distributions by class; their redshift evolution across the three TNG boxes |
-| 8, 8a, 8b, 8c | Projected host offsets, in kpc and in host effective radii, against BRIGHT and kilonova-selected samples; free-drift check; delay-time host routing (table only); free drift across the 20-model grid |
-| 11 | Full 20-model grid scan: file validation and cached scan (11.0, 11.0b); BNS and BHNS class versus channel composition with $\mathcal{R}(z=0)$ against LVK (11.1, 11.1b); HMNS split-factor sweep (11.7, table) |
+| 7 | BNS and BHNS $\mathcal{R}(z)$ per class, two panels, BHNS band over BH spin |
+| 8 | Projected host offsets, in kpc and in host effective radii, against BRIGHT and kilonova-selected samples |
+| 11 | Full 20-model grid scan: file validation and cached scan (11.0, 11.0b); BNS and BHNS class versus channel composition with $\mathcal{R}(z=0)$ against LVK, one two-row figure (11.1, 11.1b) |
 | 12 | Classification scheme decision tree |
 
-There are no Sections 2, 4b, 9, 10 or 11.2 to 11.6.
+The notebook keeps only the 11 paper figures; section numbers keep their old values, so the gaps are intentional.
 
 ## Classification
 
-**BNS, Gottlieb (2024) four-class hybrid** (`classify_bns_2024`). $M_\mathrm{TOV} = 2.2\,M_\odot$ (Raaijmakers et al. 2021). $M_\mathrm{thresh} = k\,M_\mathrm{TOV}$ with $k = 1.27$, so $M_\mathrm{thresh} \approx 2.79\,M_\odot$; this is a fiducial chosen so that $M_\mathrm{thresh} \approx 2.8\,M_\odot$ (Gottlieb 2023), and it sits inside the $k \in [1.259, 1.514]$ spanned by the 23-EOS base sample of Bauswein et al. (2020) Table I. Mass ratio $q \equiv M_1 / M_2 \geq 1$, $q_\mathrm{thresh} = 1.2$. The long-lived / short-lived HMNS split at $1.2\,M_\mathrm{TOV} \approx 2.64\,M_\odot$ is a code heuristic (motivated by Margalit and Metzger 2017), not a Gottlieb (2024) number; it is the `hmns_factor` kwarg and Section 11.7 sweeps it. For EOS sweeps pass `k_thresh` so both thresholds move with $M_\mathrm{TOV}$.
+**BNS, Chen and Gottlieb (2026) five-class scheme** (`classify_bns`, fiducial `BNS_SCHEME_DEFAULT = "chen_gottlieb26"`). The remnant lifetime is set by $M_\mathrm{tot} / M_\mathrm{TOV}$, with thresholds $k_\mathrm{VL} = 1.12$, $k_\mathrm{LS} = 1.36$, $k_\mathrm{PC} = 1.43$ from the fiducial row of their Table 1 (posterior medians from GWTC-4 merger rates against the observed short and kilonova long GRB rates, [arXiv:2506.18151](https://arxiv.org/abs/2506.18151)), and $q_\mathrm{low} = 1.2$ (their Sec. 2). $M_\mathrm{TOV} = 2.2\,M_\odot$ (Raaijmakers et al. 2021; their own posterior is $2.21^{+0.18}_{-0.13}$), so the edges sit at 2.46, 2.99 and $3.15\,M_\odot$. Perna et al. (2025, PRD 111, 063015, Fig. 5) find the long / short-lived split at 1.3 to $1.4\,M_\mathrm{TOV}$ independently in 273 CoRe numerical-relativity runs. The figures draw four classes: `bns_display_classes` joins the two no/faint-GRB outcomes (very long-lived NS, and prompt collapse with $q < 1.2$) as `BNS_NO_GRB`. Chen and Gottlieb count these as no GRB or a low-luminosity one and leave them out of their rate comparison, hence the name No/faint GRB. Their prompt-collapse disk window is $1.2 \le q \le 3$; the upper edge cannot bind for BNS here ($q \le 2.33$). Section 11.7 sweeps each threshold over its 68 percent interval. The engine behind the sbGRB class (a long-lived neutron star) is the Gottlieb et al. (2025) hypothesis; Kalinani et al. (2026) find that a black hole formed after a 25 to 50 ms delayed collapse launches a jet compatible with a short GRB, while a non-collapsing remnant's outflow is much denser and slower. The mass edges do not depend on which.
 
 | Class | Condition |
 |---|---|
-| sbGRB + blue KN | $M_\mathrm{tot} < 1.2\,M_\mathrm{TOV}$ |
-| lbGRB + red KN (HMNS) | $1.2\,M_\mathrm{TOV} \leq M_\mathrm{tot} < M_\mathrm{thresh}$ |
-| lbGRB + red KN (disk) | $M_\mathrm{tot} \geq M_\mathrm{thresh}$, $q \geq q_\mathrm{thresh}$ |
-| Faint lbGRB | $M_\mathrm{tot} \geq M_\mathrm{thresh}$, $q < q_\mathrm{thresh}$ |
+| No/faint GRB (very long-lived NS) | $M_\mathrm{tot} < k_\mathrm{VL}\,M_\mathrm{TOV}$ |
+| sbGRB + blue KN | $k_\mathrm{VL}\,M_\mathrm{TOV} \leq M_\mathrm{tot} < k_\mathrm{LS}\,M_\mathrm{TOV}$ |
+| lbGRB + red KN (HMNS) | $k_\mathrm{LS}\,M_\mathrm{TOV} \leq M_\mathrm{tot} < k_\mathrm{PC}\,M_\mathrm{TOV}$ |
+| lbGRB + red KN (disk) | $M_\mathrm{tot} \geq k_\mathrm{PC}\,M_\mathrm{TOV}$, $q \geq q_\mathrm{low}$ |
+| No/faint GRB (prompt collapse) | $M_\mathrm{tot} \geq k_\mathrm{PC}\,M_\mathrm{TOV}$, $q < q_\mathrm{low}$ |
+
+The superseded Gottlieb (2024) four-class hybrid stays available as `classify_bns(..., scheme="gottlieb24")` (`classify_bns_2024`: split at $1.2\,M_\mathrm{TOV}$, $M_\mathrm{thresh} = 1.27\,M_\mathrm{TOV}$, Faint lbGRB for $q < 1.2$) and is the comparison row of Section 11.7.
 
 **BHNS, disk mass** (`classify_bhns`). $M_\mathrm{disk} = M_\mathrm{rem}^\mathrm{Foucart\,2018} - M_\mathrm{dyn}^\mathrm{KF\,2020}$ at fiducial BH spin $\chi_\mathrm{BH} = 0.5$ (`A_BH_FID`). Class names follow the Gottlieb 2024 hybrid; disk-mass thresholds are Gottlieb 2023 Sec. 4 / Fig. 6. The Foucart et al. (2018) fit is calibrated for $Q = M_\mathrm{BH}/M_\mathrm{NS} \in [1, 7]$; on Model A after the cold-stability cut 23.8 percent of the BHNS weight has $Q > 7$, so those disk masses and class assignments are extrapolations.
 
@@ -171,14 +171,14 @@ Every entry below is cited in `src/`, `grb_main.ipynb` or a test. arXiv identifi
 - Foucart et al. (2019), [arXiv:1903.09166](https://arxiv.org/abs/1903.09166), PRD 99, 103025
 - Fragos et al. (2010), [arXiv:1001.1107](https://arxiv.org/abs/1001.1107), ApJL 719, L79
 - Fryer et al. (2012), [arXiv:1110.1726](https://arxiv.org/abs/1110.1726), ApJ 749, 91
-- Fuller and Ma (2019), [arXiv:1907.03714](https://arxiv.org/abs/1907.03714), ApJL 881, L1
-- Gehrels (1986), ApJ 303, 336
 - Gerosa et al. (2018), [arXiv:1808.02491](https://arxiv.org/abs/1808.02491), PRD 98, 084036
 - Ghirlanda et al. (2016), [arXiv:1607.07875](https://arxiv.org/abs/1607.07875), A&A 594, A84
+- Chen and Gottlieb (2026), [arXiv:2506.18151](https://arxiv.org/abs/2506.18151), ApJ accepted
 - Gottlieb et al. (2023), [arXiv:2309.00038](https://arxiv.org/abs/2309.00038), ApJL 958, L33
 - Gottlieb et al. (2025), [arXiv:2411.13657](https://arxiv.org/abs/2411.13657), ApJ 984, 77 (posted 2024; the code cites it as Gottlieb 2024 for the four-class hybrid and Gottlieb 2025 for the HMNS disk-wind fraction and lifetime)
 - Hernquist (1990), [ADS 1990ApJ...356..359H](https://ui.adsabs.harvard.edu/abs/1990ApJ...356..359H)
 - Hurley, Tout, and Pols (2002), [arXiv:astro-ph/0201220](https://arxiv.org/abs/astro-ph/0201220), MNRAS 329, 897 (BSE; $\zeta_\mathrm{ad}$)
+- Kalinani et al. (2026), [arXiv:2505.09426](https://arxiv.org/abs/2505.09426), ApJL (jet after delayed collapse)
 - Kawaguchi et al. (2015), [arXiv:1506.05473](https://arxiv.org/abs/1506.05473), PRD 92, 024014 (BH spin misalignment)
 - Kish (1965), *Survey Sampling*, Wiley (effective sample size $n_\mathrm{eff} = (\sum w)^2 / \sum w^2$)
 - Koppel, Bovard, and Rezzolla (2019), [arXiv:1901.09977](https://arxiv.org/abs/1901.09977), ApJL 872, L16
@@ -186,6 +186,7 @@ Every entry below is cited in `src/`, `grb_main.ipynb` or a test. arXiv identifi
 - Kruger and Foucart (2020), [arXiv:2002.07728](https://arxiv.org/abs/2002.07728), PRD 101, 103002
 - Lattimer and Prakash (2001), [arXiv:astro-ph/0002232](https://arxiv.org/abs/astro-ph/0002232), ApJ 550, 426
 - Levan et al. (2024), [arXiv:2307.02098](https://arxiv.org/abs/2307.02098), Nature 626, 737
+- Levan et al. (2026), [arXiv:2607.26133](https://arxiv.org/abs/2607.26133), submitted to MNRAS (long and short merger GRB rates)
 - Levina et al. (2026), [arXiv:2601.20202](https://arxiv.org/abs/2601.20202)
 - Madau and Dickinson (2014), [arXiv:1403.0007](https://arxiv.org/abs/1403.0007), ARA&A 52, 415
 - Madau and Fragos (2017), [arXiv:1606.07887](https://arxiv.org/abs/1606.07887), ApJ 840, 39
@@ -195,6 +196,7 @@ Every entry below is cited in `src/`, `grb_main.ipynb` or a test. arXiv identifi
 - Navarro, Frenk, and White (1997), [arXiv:astro-ph/9611107](https://arxiv.org/abs/astro-ph/9611107), ApJ 490, 493
 - Neijssel et al. (2019), [arXiv:1906.08136](https://arxiv.org/abs/1906.08136), MNRAS 490, 3740
 - Pais, Piran, Kiuchi, and Shibata (2024), [arXiv:2407.19002](https://arxiv.org/abs/2407.19002), ApJ 976, 35 (BNS jet breakout; cited as Pais et al. 2025 in the code)
+- Perna, Gottlieb, Shukla, and Radice (2025), [arXiv:2412.07846](https://arxiv.org/abs/2412.07846), PRD 111, 063015
 - Patton and Sukhbold (2020), [arXiv:2005.03055](https://arxiv.org/abs/2005.03055), MNRAS 499, 2803
 - Planck Collaboration / Ade et al. (2016), [arXiv:1502.01589](https://arxiv.org/abs/1502.01589), A&A 594, A13
 - Pracchia and Salafia (2026), [arXiv:2601.03861](https://arxiv.org/abs/2601.03861), A&A 710, A267 (short-GRB delay times and $\mathcal{R}(z)$)
@@ -209,6 +211,7 @@ Every entry below is cited in `src/`, `grb_main.ipynb` or a test. arXiv identifi
 - Wanderman and Piran (2015), [arXiv:1405.5878](https://arxiv.org/abs/1405.5878), MNRAS 448, 3026
 - Webbink (1984), [ADS 1984ApJ...277..355W](https://ui.adsabs.harvard.edu/abs/1984ApJ...277..355W) (CE $\alpha$-formalism)
 - Xu and Li (2010), [arXiv:1004.4957](https://arxiv.org/abs/1004.4957), ApJ 716, 114 ($\lambda_\mathrm{CE}$)
+- Yang et al. (2026), [arXiv:2609.20787](https://arxiv.org/abs/2609.20787), resubmitted to ApJ (supernova-less long GRB rate)
 
 ## License
 

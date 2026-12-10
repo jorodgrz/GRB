@@ -13,13 +13,11 @@ import numpy as np
 import pytest
 
 from grb_physics import (
-    EOS_MODELS,
     K_THRESH_DEFAULT,
     M_THRESH,
     M_TOV,
     _compactness,
     bhns_dynamical_ejecta,
-    chirp_mass,
     foucart_disk_mass,
     foucart_remnant_mass,
     ns_baryon_mass,
@@ -148,14 +146,6 @@ def test_M_THRESH_equals_K_times_M_TOV():
     assert M_THRESH == pytest.approx(K_THRESH_DEFAULT * M_TOV, rel=1e-12)
 
 
-def test_eos_models_carry_M_crit_R_1p4_M_TOV():
-    """EOS_MODELS must populate the three sweep parameters used downstream."""
-    for name, eos in EOS_MODELS.items():
-        for key in ("M_crit", "R_1p4", "M_TOV"):
-            assert key in eos, f"EOS_MODELS[{name!r}] missing {key!r}"
-            assert eos[key] > 0
-
-
 # ─────────────────────────────────────────────────────────────────────
 # Data-bound tests (skipped if data/ empty)
 # ─────────────────────────────────────────────────────────────────────
@@ -211,57 +201,6 @@ def test_stroopwafel_local_rate_vs_broekgaarden_table3(bns_a_path):
         f"suspect compas_python_utils weight extraction or HDF5 "
         f"column drift."
     )
-
-
-# ─────────────────────────────────────────────────────────────────────
-# Chirp mass: Peters (1964) PRD 136, B1224 -- definition
-# ─────────────────────────────────────────────────────────────────────
-def test_chirp_mass_equal_mass_identity():
-    """For m1 = m2 = m, M_chirp = m * (1/2)**(1/5).
-
-    Peters (1964) defines M_chirp = (m1 m2)**(3/5) / (m1 + m2)**(1/5);
-    setting m1 = m2 = m gives (m^2)**(3/5) / (2m)**(1/5)
-    = m / 2**(1/5) = m * (1/2)**(1/5) ~ 0.8706 m.  Anchors the helper
-    to the closed-form algebra.
-    """
-    m = 1.4
-    expected = m * (0.5) ** 0.2
-    assert chirp_mass(m, m) == pytest.approx(expected, rel=1e-12)
-    np.testing.assert_allclose(
-        chirp_mass(np.array([m, 2 * m]), np.array([m, 2 * m])),
-        np.array([expected, 2 * expected]),
-        rtol=1e-12,
-        atol=0,
-    )
-
-
-def test_chirp_mass_ordering_invariance():
-    """``chirp_mass`` is symmetric in (m1, m2): swap-invariant.
-
-    The ``m1 >= m2`` invariant is enforced at load time in
-    ``grb_io.load_bns`` / ``load_bhns``, but chirp mass is a derived
-    quantity that must be order-agnostic so the helper does not
-    silently shift if a future caller violates the ordering.
-    """
-    rng = np.random.default_rng(0)
-    m1 = rng.uniform(0.8, 2.5, size=64)
-    m2 = rng.uniform(0.8, 2.5, size=64)
-    np.testing.assert_allclose(chirp_mass(m1, m2), chirp_mass(m2, m1), rtol=1e-15, atol=0)
-
-
-def test_chirp_mass_scalar_array_parity():
-    """Scalar and array-of-one inputs must agree to machine precision.
-
-    Vectorisation parity guard for the ``np.asarray`` cast inside
-    ``chirp_mass``.
-    """
-    m1, m2 = 1.35, 1.30
-    s = float(chirp_mass(m1, m2))
-    a = chirp_mass(np.array([m1]), np.array([m2]))
-    assert a.shape == (1,)
-    assert s == pytest.approx(float(a[0]), rel=1e-15)
-    expected = (m1 * m2) ** 0.6 / (m1 + m2) ** 0.2
-    assert s == pytest.approx(expected, rel=1e-15)
 
 
 # ─────────────────────────────────────────────────────────────────────

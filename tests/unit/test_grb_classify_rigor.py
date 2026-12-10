@@ -26,7 +26,6 @@ import pytest
 
 from grb_classify import (
     GRID_CLASS_LABELS,
-    bns_boundary_lines,
     channel_class_crosstab,
     classify_bhns,
     classify_bns_2024,
@@ -190,78 +189,6 @@ def test_classify_bns_2024_vectorisation_parity():
             out_loop[k].append(bool(cell[k]))
     for k in out_vec:
         np.testing.assert_array_equal(out_vec[k], np.asarray(out_loop[k], dtype=bool))
-
-
-# ---------------------------------------------------------------------------
-# bns_boundary_lines: m1_lim clip, empty-curve edge, k_thresh
-# ---------------------------------------------------------------------------
-def test_bns_boundary_lines_m1_lim_clipping():
-    """``m1_lim = (lo, hi)`` clips every returned curve to ``[lo, hi]``.
-
-    Pinning the optional vertical clip is what lets Section 1's plot
-    code drop the per-curve clipping algebra.
-    """
-    m2 = np.linspace(1.10, 2.10, 200)
-    lo, hi = 1.5, 2.0
-    bdy = bns_boundary_lines(m2, m1_lim=(lo, hi))
-    for key, (m2_arr, m1_arr) in bdy.items():
-        assert (m1_arr >= lo - 1e-12).all(), (key, m1_arr.min())
-        assert (m1_arr <= hi + 1e-12).all(), (key, m1_arr.max())
-        assert (m1_arr >= m2_arr - 1e-12).all(), (key, "m1 >= m2 leak")
-
-
-def test_bns_boundary_lines_m_tot_and_hmns_empty_when_m2_above_threshold():
-    """When ``m2 > m_thresh`` everywhere, ``M_tot`` and ``HMNS`` curves are empty.
-
-    The ``M_tot`` curve traces ``m1 = m_thresh - m2`` which goes
-    negative once ``m2 > m_thresh``; the ``HMNS`` curve traces
-    ``m1 = hmns_split - m2`` which is even smaller.  Both are clipped
-    by the ``m1 >= m2`` guard inside ``_clip``.  The ``q`` curve is
-    unaffected: ``m1 = q_thresh * m2`` always satisfies ``m1 >= m2``
-    for ``q_thresh >= 1``.
-    """
-    m2 = np.linspace(2.85, 3.20, 10)  # all above default M_THRESH ~ 2.794
-    bdy = bns_boundary_lines(m2)
-    assert bdy["M_tot"][0].size == 0
-    assert bdy["HMNS"][0].size == 0
-    assert bdy["q"][0].size == m2.size
-
-
-def test_bns_boundary_lines_q_stops_where_it_stops_separating_classes():
-    """The q line is drawn only under prompt collapse.
-
-    Below ``M_thresh`` both sides of ``q = q_thresh`` are the same HMNS class,
-    so the classifier must not change across the part of the line that was
-    removed, and must change across the part that remains.
-    """
-    m2 = np.linspace(1.25, 2.2, 500)
-    m2_q, m1_q = bns_boundary_lines(m2)["q"]
-    assert m1_q.size > 0
-    assert (m1_q + m2_q >= M_THRESH).all()
-    assert m2_q.min() == pytest.approx(M_THRESH / (1.0 + Q_THRESH_BNS), abs=0.01)
-
-    def _class_across(m2_at):
-        below = classify_bns_2024(np.array([Q_THRESH_BNS * m2_at - 0.002]), np.array([m2_at]))
-        above = classify_bns_2024(np.array([Q_THRESH_BNS * m2_at + 0.002]), np.array([m2_at]))
-        return (
-            [k for k, v in below.items() if v[0]],
-            [k for k, v in above.items() if v[0]],
-        )
-
-    removed_below, removed_above = _class_across(1.255)
-    assert removed_below == removed_above == ["lbGRB + red KN (HMNS)"]
-    kept_below, kept_above = _class_across(1.40)
-    assert kept_below == ["Faint lbGRB"]
-    assert kept_above == ["lbGRB + red KN (disk)"]
-
-
-def test_bns_boundary_lines_k_thresh_override():
-    """``k_thresh`` with ``m_tov`` shifts the ``M_tot`` curve to ``k_thresh * m_tov``."""
-    m2 = np.linspace(0.5, 1.5, 50)
-    bdy = bns_boundary_lines(m2, m_tov=2.0, m_thresh=None, k_thresh=1.30)
-    m2_mt, m1_mt = bdy["M_tot"]
-    assert m1_mt.size > 0
-    np.testing.assert_allclose(m2_mt + m1_mt, 1.30 * 2.0, atol=1e-12)
 
 
 # ---------------------------------------------------------------------------
@@ -513,12 +440,12 @@ def test_GRID_CLASS_LABELS_covers_classify_grid_outputs():
     assert set(GRID_CLASS_LABELS.keys()) == {1, 2, 3, 4, 5, 6}
     bns_labels = {GRID_CLASS_LABELS[i] for i in (1, 2, 3, 4)}
     bhns_labels = {GRID_CLASS_LABELS[i] for i in (5, 6)}
-    # BNS taxonomy line-up: every classify_bns_2024 key must appear in
-    # the BNS label slice (modulo the "(BNS)" qualifier for class 1).
+    # BNS taxonomy line-up: the four bns_display_classes keys (Chen and
+    # Gottlieb 2026), with "(HMNS)" / "(BNS disk)" display qualifiers.
     expected_bns = {
-        "Faint lbGRB (BNS)",
+        "No/faint GRB (BNS)",
         "lbGRB + red KN (HMNS)",
-        "sbGRB + blue KN (HMNS)",
+        "sbGRB + blue KN (long-lived NS)",
         "lbGRB + red KN (BNS disk)",
     }
     assert bns_labels == expected_bns, (bns_labels, expected_bns)

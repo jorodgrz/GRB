@@ -829,18 +829,6 @@ def test_loaders_drop_failed_ce_ejections_and_report_their_weight(tmp_path):
     assert d["drop_failed_ce"] and not raw["drop_failed_ce"]
 
 
-def test_failed_ce_shares_reports_weight_and_w000(tmp_path):
-    from grb_io import failed_ce_shares
-
-    path = tmp_path / "failed_ce_shares.h5"
-    _write_failed_ce_file(path, ce_seed=[1, 4], ce_flag=[True, True])
-    w = np.linspace(0.1, 1.0, 6)
-    w000 = np.arange(1.0, 7.0)
-    weight_share, w000_share = failed_ce_shares(str(path))
-    assert weight_share == pytest.approx(w[1] / w[:4].sum())
-    assert w000_share == pytest.approx((w000[1] + w000[4]) / w000.sum())
-
-
 def test_failed_ce_join_raises_on_missing_group_or_unknown_seed(tmp_path):
     from grb_io import load_bns
 

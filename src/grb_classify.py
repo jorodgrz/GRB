@@ -1,7 +1,8 @@
 """
 GRB and kilonova classification for compact binary mergers.
 
-Implements the Gottlieb et al. (2024) hybrid four-class BNS scheme, the BHNS
+Implements the Gottlieb et al. (2024) hybrid four-class BNS scheme, its later
+five-class form with fitted thresholds (Chen and Gottlieb 2026), the BHNS
 disk-mass classifier (Foucart 2018 + Gottlieb 2023 disk thresholds, relabelled
 to the 2024 hybrid taxonomy), and Broekgaarden-style formation channel
 classification.
@@ -12,10 +13,14 @@ import numpy as np
 from grb_physics import (
     A_BH_FID,
     HMNS_FACTOR_DEFAULT,
+    K_LS_CG26,
+    K_PC_CG26,
+    K_VL_CG26,
     M_THRESH,
     M_TOV,
     MDISK_LONG,
     MDISK_SHORT,
+    Q_LOW_CG26,
     Q_THRESH_BNS,
     foucart_disk_mass,
 )
@@ -123,32 +128,126 @@ def classify_bns_2024(
     }
 
 
-def bns_boundary_lines(
+def classify_bns_chen_gottlieb(
+    m1,
     m2,
     m_tov=M_TOV,
-    m_thresh=M_THRESH,
-    q_thresh=Q_THRESH_BNS,
-    hmns_factor=HMNS_FACTOR_DEFAULT,
-    k_thresh=None,
+    k_vl=K_VL_CG26,
+    k_ls=K_LS_CG26,
+    k_pc=K_PC_CG26,
+    q_low=Q_LOW_CG26,
+):
+    """Five-class BNS scheme of Chen and Gottlieb (2026, arXiv:2506.18151v2, Sec. 2).
+
+    The later form of the Gottlieb et al. (2024) picture: remnant lifetime set
+    by M_tot / M_TOV, with the thresholds fitted to GW and GRB rates.
+
+    Classes
+    -------
+    'No/faint GRB (very long-lived NS)' : M_tot < k_vl M_TOV.  Stable or uniformly
+        rotating remnant, t >> 1 s; its spin-down energy is not seen.
+    'sbGRB + blue KN' : k_vl M_TOV <= M_tot < k_ls M_TOV.  Collapse on the
+        viscous time, hundreds of ms.
+    'lbGRB + red KN (HMNS)' : k_ls M_TOV <= M_tot < k_pc M_TOV.  Collapse in
+        about 10 ms after enriching the disk.
+    'lbGRB + red KN (disk)' : M_tot >= k_pc M_TOV and q >= q_low.
+    'No/faint GRB (prompt collapse)' : M_tot >= k_pc M_TOV and q < q_low.  Near-equal
+        masses leave no disk.  Chen and Gottlieb count these as no GRB or a
+        low-luminosity one; Gottlieb et al. (2024) Fig. 3 drew a faint band.
+
+    Their disk window is q_low <= q <= q_high = 3.  q_high is not applied:
+    after the cold-stability cut (both masses <= M_TOV), M_tot >= k_pc M_TOV
+    forces m_light >= (k_pc - 1) M_TOV, so q <= 1 / 0.43 = 2.33.
+
+    The k values are posterior medians, not physics constants; the
+    ``K_CG26_SIGMA`` intervals in ``grb_physics`` give the sensitivity range.
+    """
+    if not 1.0 < k_vl < k_ls < k_pc:
+        raise ValueError(
+            f"Chen and Gottlieb (2026) require 1 < k_vl < k_ls < k_pc; got "
+            f"k_vl={k_vl}, k_ls={k_ls}, k_pc={k_pc}"
+        )
+    m1, m2 = np.asarray(m1), np.asarray(m2)
+    m_heavy = np.maximum(m1, m2)
+    m_light = np.minimum(m1, m2)
+    M_tot = m_heavy + m_light
+    q = m_heavy / m_light
+    prompt = M_tot >= k_pc * m_tov
+    return {
+        "No/faint GRB (very long-lived NS)": M_tot < k_vl * m_tov,
+        "sbGRB + blue KN": (M_tot >= k_vl * m_tov) & (M_tot < k_ls * m_tov),
+        "lbGRB + red KN (HMNS)": (M_tot >= k_ls * m_tov) & ~prompt,
+        "lbGRB + red KN (disk)": prompt & (q >= q_low),
+        "No/faint GRB (prompt collapse)": prompt & (q < q_low),
+    }
+
+
+BNS_SCHEMES = {
+    "gottlieb24": classify_bns_2024,
+    "chen_gottlieb26": classify_bns_chen_gottlieb,
+}
+
+BNS_SCHEME_DEFAULT = "chen_gottlieb26"
+"""Fiducial BNS scheme.  Chen and Gottlieb (2026) supersede the 1.2 M_TOV split
+of Gottlieb et al. (2024), which Perna et al. (2025, Fig. 4) find "largely
+inconsistent" with the observed long/short merger-GRB ratio.  Cache stamps
+carry this name, so changing it forces the per-model scans to rerun."""
+
+BNS_NO_GRB = "No/faint GRB (BNS)"
+"""Display class for the two Chen and Gottlieb (2026) outcomes outside their rate
+comparison, which they count as no GRB or a low-luminosity one (Sec. 2)."""
+
+BNS_DISPLAY_CLASSES = (
+    "sbGRB + blue KN",
+    "lbGRB + red KN (HMNS)",
+    "lbGRB + red KN (disk)",
+    BNS_NO_GRB,
+)
+"""The four BNS classes the figures draw, in plotting order."""
+
+
+def classify_bns(m1, m2, scheme=BNS_SCHEME_DEFAULT, **kwargs):
+    """BNS class masks under a named scheme (``BNS_SCHEMES``); kwargs pass through."""
+    try:
+        fn = BNS_SCHEMES[scheme]
+    except KeyError:
+        raise ValueError(
+            f"unknown BNS scheme {scheme!r}; choose from {sorted(BNS_SCHEMES)}"
+        ) from None
+    return fn(m1, m2, **kwargs)
+
+
+def bns_display_classes(m1, m2, **kwargs):
+    """The four plotted BNS classes (``BNS_DISPLAY_CLASSES``) under the fiducial scheme.
+
+    The very long-lived and prompt-collapse no/faint-GRB outcomes share one mask,
+    ``BNS_NO_GRB``; the light/heavy split stays available from ``classify_bns``.
+    """
+    c = classify_bns_chen_gottlieb(m1, m2, **kwargs)
+    return {
+        "sbGRB + blue KN": c["sbGRB + blue KN"],
+        "lbGRB + red KN (HMNS)": c["lbGRB + red KN (HMNS)"],
+        "lbGRB + red KN (disk)": c["lbGRB + red KN (disk)"],
+        BNS_NO_GRB: c["No/faint GRB (very long-lived NS)"] | c["No/faint GRB (prompt collapse)"],
+    }
+
+
+def bns_boundary_lines_chen_gottlieb(
+    m2,
+    m_tov=M_TOV,
+    k_vl=K_VL_CG26,
+    k_ls=K_LS_CG26,
+    k_pc=K_PC_CG26,
+    q_low=Q_LOW_CG26,
     m1_lim=None,
 ):
-    """Compute the three Gottlieb (2024) BNS boundary curves on (M2, M1).
+    """Chen and Gottlieb (2026) BNS class edges on (M2, M1), clipped to m1 >= m2.
 
-    Each line is parameterised by ``m2`` and clipped to the physically
-    valid region ``m1 >= m2``.  Optional ``m1_lim = (m1_lo, m1_hi)``
-    additionally clips to the figure's vertical range so callers do not
-    need to repeat the masking algebra.
-
-    Returns
-    -------
-    {'M_tot':   (m2_arr, m1_arr) for prompt-collapse boundary M_tot = M_thresh,
-     'HMNS':    (m2_arr, m1_arr) for HMNS-lifetime split M_tot = hmns_factor * M_TOV,
-     'q':       (m2_arr, m1_arr) for mass-ratio boundary m1 = q_thresh * m2,
-                only where m1 + m2 >= M_thresh}
+    Returns {'VL': M_tot = k_vl M_TOV, 'LS': M_tot = k_ls M_TOV,
+    'PC': M_tot = k_pc M_TOV, 'q': m1 = q_low m2 above k_pc M_TOV}, each a
+    (m2_arr, m1_arr) pair.  ``m1_lim = (lo, hi)`` also clips to the plot range.
     """
     m2 = np.asarray(m2, dtype=float)
-    m_thresh = _resolve_m_thresh(m_tov, m_thresh, k_thresh)
-    hmns_split = hmns_factor * m_tov
 
     def _clip(m1, keep=True):
         ok = (m1 >= m2) & keep
@@ -157,13 +256,13 @@ def bns_boundary_lines(
             ok &= (m1 >= lo) & (m1 <= hi)
         return m2[ok], m1[ok]
 
-    # q separates classes only under prompt collapse; below M_thresh both sides
-    # of the line are the same HMNS class, so drawing it there would be false.
-    m1_q = q_thresh * m2
+    # q splits classes only under prompt collapse, so the line stops at k_pc.
+    m1_q = q_low * m2
     return {
-        "M_tot": _clip(m_thresh - m2),
-        "HMNS": _clip(hmns_split - m2),
-        "q": _clip(m1_q, keep=m1_q + m2 >= m_thresh),
+        "VL": _clip(k_vl * m_tov - m2),
+        "LS": _clip(k_ls * m_tov - m2),
+        "PC": _clip(k_pc * m_tov - m2),
+        "q": _clip(m1_q, keep=m1_q + m2 >= k_pc * m_tov),
     }
 
 
@@ -173,12 +272,21 @@ def bns_boundary_lines(
 def classify_bhns(
     M_BH, M_NS, a_BH=A_BH_FID, md_short=MDISK_SHORT, md_long=MDISK_LONG, **foucart_kw
 ):
-    """Classify BHNS mergers by Foucart disk mass under the Gottlieb 2024 hybrid.
+    """Classify BHNS mergers by Foucart et al. (2018) disk mass.
 
-    Disk-mass thresholds (0.01, 0.1 Msun) are Gottlieb (2023) Sec. 4.1;
-    the class names follow the Gottlieb (2024) engine + ejecta hybrid so they
-    line up with ``GRID_CLASS_LABELS`` entries 5 and 6 and with the BNS labels
-    returned by ``classify_bns_2024``.
+    The disk masses (0.01, 0.1 Msun) are the light and massive disks of
+    Gottlieb et al. (2023, v2) Sec. 4.1; the class names follow the Gottlieb
+    et al. (2024) engine + ejecta labels and match ``GRID_CLASS_LABELS``
+    entries 5 and 6.
+
+    Only the massive-disk class is a firm lbGRB prediction.  The faint class
+    reads lighter disks as fainter lbGRBs, the constant-phi case Gottlieb et
+    al. (2024, v2) Sec. 2.3.1 favour (about 100 times fainter at 1e-3 Msun,
+    same duration); Chen and Gottlieb (2026, v2) Secs. 1 and 2 leave such
+    low-luminosity bursts out of their scheme.  Under constant Phi, Gottlieb
+    et al. (2023) Sec. 4.1 would instead let disks below 0.01 Msun power
+    sbGRB-like jets.  Brightness falls smoothly with disk mass, so neither
+    edge is a physical cutoff.
 
     Returns
     -------
@@ -199,19 +307,20 @@ def classify_bhns(
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-# Class numbering (Gottlieb 2024 hybrid)
+# Class numbering (Chen and Gottlieb 2026 BNS, Gottlieb 2024 BHNS)
 # ═══════════════════════════════════════════════════════════════════════════
 GRID_CLASS_LABELS = {
-    1: "Faint lbGRB (BNS)",
+    1: "No/faint GRB (BNS)",
     2: "lbGRB + red KN (HMNS)",
-    3: "sbGRB + blue KN (HMNS)",
+    3: "sbGRB + blue KN (long-lived NS)",
     4: "lbGRB + red KN (BNS disk)",
     5: "Faint lbGRB (BHNS)",
     6: "lbGRB + red KN (BHNS disk)",
 }
 """Integer class -> display label, the numbering of the Section 12 decision
-tree.  Classes 1 to 4 are BNS (``classify_bns_2024``), 5 and 6 BHNS
-(``classify_bhns``); BHNS with no GRB carries no number."""
+tree.  Classes 1 to 4 are the BNS display classes (``bns_display_classes``,
+Chen and Gottlieb 2026), 5 and 6 BHNS (``classify_bhns``); BHNS with no GRB
+carries no number."""
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -289,18 +398,18 @@ def classify_formation_channels(*, mt1_star1, mt1_CE, mt1_K1, mt1_K2, mt2_star2,
 # Channel-by-class joint contingency
 # ═══════════════════════════════════════════════════════════════════════════
 def channel_class_crosstab(channel_masks, class_masks, weights, normalise=None):
-    """STROOPWAFEL-weighted 5x4 (channel x GRB class) contingency table.
+    """STROOPWAFEL-weighted (channel x GRB class) contingency table.
 
-    Combines ``classify_formation_channels`` (Broekgaarden I to V) and
-    ``classify_bns_2024`` (Gottlieb 4-class) into a single matrix
-    showing which formation channels feed which GRB class.
+    Combines ``classify_formation_channels`` (Broekgaarden I to V) with a
+    class-mask dict (``bns_display_classes`` or ``classify_bhns``) into one
+    matrix showing which formation channels feed which GRB class.
 
     Parameters
     ----------
     channel_masks : dict[str, 1-D bool array]
         Output of ``classify_formation_channels`` (5 keys, length N).
     class_masks : dict[str, 1-D bool array]
-        4-key Gottlieb output (e.g. from ``classify_bns_2024``).
+        Boolean class masks, e.g. from ``bns_display_classes``.
         Non-mask keys like ``'M_disk'`` from ``classify_bhns`` are
         ignored automatically.
     weights : 1-D array, shape (N,)

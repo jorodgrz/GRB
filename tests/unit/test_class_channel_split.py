@@ -1,23 +1,17 @@
-"""Unit invariants for the Section 6b / 7b per-class per-channel splits.
+"""Unit invariants for per-class per-channel R(z) splits.
 
-The two notebook cells run a Cartesian-product split of the Gottlieb
-GRB class masks and the Broekgaarden formation-channel masks, with an
-empty-cell short-circuit and a "drop all-zero channels from the legend"
-filter on top.  This file tests those building blocks on synthetic
-input so a regression trips on every PR via ``make smoke``, instead of
+The Section 11 channel shares of R(z=0) rest on splitting the sample by
+GRB class and formation channel and running ``compute_merger_rate`` per
+cell, with an empty-cell short-circuit.  This file tests those building
+blocks on synthetic input so a regression trips on every PR via ``make smoke``, instead of
 only when the notebook is executed end to end.
 
-Five helpers under test:
+Four helpers under test:
 
 1. additivity over channels per class (tripwire A);
 2. additivity over classes per channel (tripwire B);
 3. the ``if not m.any(): zeros`` short-circuit for empty cells;
-4. the ``CH_PLOT`` legend filter, ``[ch for ch in keys if any(...)]``;
-5. ``apply_bhns_misalignment`` commutes with the channel split.
-
-The integration-level versions (with live Model A + COMPAS + MSSFR)
-live in ``tests/sections/test_section_06b_bns_class_channel.py`` and
-``tests/sections/test_section_07b_bhns_class_channel.py``.
+4. ``apply_bhns_misalignment`` commutes with the channel split.
 """
 
 from __future__ import annotations
@@ -81,7 +75,7 @@ def _rate_inputs(seed: int = 0):
 
 
 def _per_cell_rate(cl_mask, ch_mask, inputs):
-    """Inline the Section 6b / 7b cell pattern for one (class, channel) cell.
+    """The per-cell rate pattern for one (class, channel) cell.
 
     Mirrors the cell verbatim:
 
@@ -110,9 +104,7 @@ def _per_cell_rate(cl_mask, ch_mask, inputs):
 def test_class_channel_split_partition_synthetic():
     """sum_ch per class == per-class total, sum_cl per channel == per-channel total.
 
-    Promotes the in-cell ``assert np.allclose(...)`` tripwires (Section 6b
-    cells ~line 32 and ~line 39) to a pytest-level invariant on a
-    synthetic 3 x 3 contingency table.  ``compute_merger_rate`` is a pure
+    Pins the partition invariant on a synthetic 3 x 3 contingency table.  ``compute_merger_rate`` is a pure
     additive accumulator over its ``COMPAS_*`` axis, so disjoint masks
     that union to the full sample must produce rates that add to the
     all-sample rate at machine precision.
@@ -211,7 +203,7 @@ def test_class_channel_empty_cell_short_circuits_to_zero():
 def test_class_channel_all_cells_nonnegative():
     """Every (class, channel) R(z) curve is non-negative at every z.
 
-    The y-axis of both 7c and 8d figures is log-scaled, so a negative
+    The rate figures use log y-axes, so a negative
     value (e.g. from a future smoothing pathology or a wrong sign in
     apply_bhns_misalignment) would silently drop a curve out of view.
     Random 3 x 3 contingency over 60 synthetic systems; ``smooth_sigma=0``
@@ -233,47 +225,12 @@ def test_class_channel_all_cells_nonnegative():
 
 
 # ─────────────────────────────────────────────────────────────────────
-# 4. CH_PLOT legend filter (drops all-zero channels, preserves order)
-# ─────────────────────────────────────────────────────────────────────
-def test_ch_plot_filter_drops_only_all_zero_channels():
-    """The Section 6b / 7b ``CH_PLOT`` list comprehension.
-
-    The cells filter the legend down to channels with at least one
-    nonzero curve in any class via
-
-        [ch for ch in CH_KEYS if any(R[cl][ch].max() > 0 for cl in CL)]
-
-    Asserts that (i) an all-zero channel is dropped, (ii) channels with
-    at least one nonzero class curve are kept, and (iii) the surviving
-    order matches the input order so the legend ordering stays stable
-    across notebook runs.
-    """
-    z = np.linspace(0.0, 10.0, 50)
-    R_by_cell = {
-        "cl_a": {"I": np.ones_like(z), "II": np.zeros_like(z), "IV": 0.5 * np.ones_like(z)},
-        "cl_b": {"I": 2 * np.ones_like(z), "II": np.zeros_like(z), "IV": np.zeros_like(z)},
-    }
-    keys = ["I", "II", "IV"]
-    classes = ["cl_a", "cl_b"]
-
-    survivors = [ch for ch in keys if any(R_by_cell[cl][ch].max() > 0 for cl in classes)]
-    assert survivors == ["I", "IV"]
-
-    # Edge case: every channel zero -> empty legend (cell still renders
-    # the dotted per-class total).
-    R_zero = {cl: {ch: np.zeros_like(z) for ch in keys} for cl in classes}
-    empty = [ch for ch in keys if any(R_zero[cl][ch].max() > 0 for cl in classes)]
-    assert empty == []
-
-
-# ─────────────────────────────────────────────────────────────────────
-# 5. apply_bhns_misalignment commutes with the channel split
+# 4. apply_bhns_misalignment commutes with the channel split
 # ─────────────────────────────────────────────────────────────────────
 def test_misalignment_commutes_with_channel_split():
     """Scalar misalignment factor commutes with the (class, channel) sum.
 
-    Section 7b applies ``apply_bhns_misalignment`` per cell (cell line
-    ~2580) and the in-cell tripwire then asserts
+    Applying ``apply_bhns_misalignment`` per cell must satisfy
 
         sum_ch apply_bhns_misalignment(R_intrinsic_cell)
         == apply_bhns_misalignment(sum_ch R_intrinsic_cell)

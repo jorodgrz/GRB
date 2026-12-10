@@ -15,21 +15,14 @@ lambda artefact, flagged and drawn faded but never cut, since it holds
 21 percent of the BNS weight and supplies most of the local rate the later
 sections integrate.
 
-``N_MIN`` / ``ESS_MIN`` below mirror the ``ETA_GATE_*`` heuristics that
-``formation_efficiency_binned`` still exposes through ``ok``.  The figure
-does not use them; the tests that reference them use them to select
-well-sampled bins for shape checks, which is a different question from how
-the figure renders.
-
-These tests pin the per-bin reductions the figure consumes and verify the
-logic on the real Model A sample, so a refactor that re-enables the
-cross-gap stackplot interpolation, leaves a curve with an empty bin, or
-goes back to deleting bins on metallicity grounds will fail loudly.
+These tests pin the per-point reductions the figure consumes and check them
+on the real Model A sample, so a refactor that leaves a curve with an
+unexpected empty point or goes back to deleting points on metallicity
+grounds fails loudly.
 
 Reference: Broekgaarden et al. (2021), arXiv:2103.02608 Sec. 4
 (formation efficiency definition); Gottlieb et al. (2024),
-arXiv:2411.13657 (four-class scheme used here); Kish (1965), Survey
-Sampling, Wiley, Sec. 1.6 (effective sample size).
+arXiv:2411.13657 (four-class scheme used here).
 """
 
 from __future__ import annotations
@@ -37,7 +30,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from grb_classify import classify_bhns, classify_bns_2024
+from grb_classify import bns_display_classes, classify_bhns
 from grb_io import METALLICITY_GRID, filter_systems, load_bhns, load_bns
 from grb_physics import (
     M_TOV,
@@ -51,96 +44,29 @@ from grb_rates import (
 )
 
 Z_SUN = 0.0142
-N_MIN = 50
-ESS_MIN = 10.0
 from grb_physics import A_BH_FID  # noqa: E402  (single source of truth)
 
 
-# ─────────────────────────────────────────────────────────────────────
-# Helpers mirroring the notebook cell's masking pipeline.  These let
-# the tests exercise the artifact-suppression rules without re-executing
-# the notebook.
-# ─────────────────────────────────────────────────────────────────────
-def _bin_stats(Z_systems, w_systems, grid):
-    """Per-bin (N_raw, Kish ESS) tuple.  Mirrors the helper in cell 16."""
-    Z_s = np.asarray(Z_systems, dtype=float)
-    w_s = np.asarray(w_systems, dtype=float)
-    idx = np.searchsorted(grid, Z_s, side="left")
-    in_grid = (idx < len(grid)) & np.isclose(Z_s, grid[np.clip(idx, 0, len(grid) - 1)])
-    idx = idx[in_grid]
-    w_s = w_s[in_grid]
-    N = np.bincount(idx, minlength=len(grid))
-    Sw = np.bincount(idx, weights=w_s, minlength=len(grid)).astype(float)
-    Sw2 = np.bincount(idx, weights=w_s * w_s, minlength=len(grid)).astype(float)
-    with np.errstate(invalid="ignore", divide="ignore"):
-        ess = np.where(Sw2 > 0, Sw * Sw / Sw2, 0.0)
-    return N, ess
-
-
-def _contiguous_runs(mask):
-    """Yield (start, stop) for each True run in a 1-D boolean mask.
-
-    Mirrors the helper used by the notebook stackplot to ensure
-    matplotlib never draws a band across a masked region.
-    """
-    m = np.asarray(mask, dtype=bool)
-    if not m.any():
-        return []
-    edges = np.diff(m.astype(np.int8), prepend=0, append=0)
-    starts = np.flatnonzero(edges == 1)
-    stops = np.flatnonzero(edges == -1)
-    return list(zip(starts.tolist(), stops.tolist()))
-
-
-def _ok_bin(Z_systems, w_systems, grid):
-    """Notebook precision gate: N >= 50 AND ESS >= 10.
-
-    Metallicity plays no part.  Section 5 bins the whole 53-point grid and
-    flags the Broekgaarden+ 2022 CE-lambda range instead of cutting it, so a
-    Z ceiling folded in here would no longer mirror the notebook.
-    """
-    N, ess = _bin_stats(Z_systems, w_systems, grid)
-    return (N >= N_MIN) & (ess >= ESS_MIN)
-
-
-# ─────────────────────────────────────────────────────────────────────
-# New tests.
-# ─────────────────────────────────────────────────────────────────────
 def test_section_5_bins_the_whole_grid_and_only_flags_the_artefact():
-    """Every native metallicity is binned; the CE-lambda range is flagged, not cut.
+    """Every native metallicity is kept; the CE-lambda range is flagged, not cut.
 
-    Section 5 runs ``Z_max=None`` so no grid point is dropped, and reads the
-    artefact range off ``artifact`` rather than off ``ok``.  Cutting at Zsun
-    instead would silently drop seven grid points carrying 13 percent of the
-    BNS weight, and folding ``Z_cut`` into ``ok`` would drop a further fifth.
-    ``LOGZ_MAX_PHYSICAL`` survives only as the solar guide line on the axis.
+    Cutting at Zsun instead would drop seven grid points carrying 13 percent of
+    the BNS weight, and cutting at the CE-lambda step a further fifth.
     """
-    from grb_rates import formation_efficiency_binned
-
     grid = np.asarray(METALLICITY_GRID, dtype=float)
     grid = grid[np.concatenate(([True], np.diff(grid) != 0))]
-    n_per_bin = 10 * N_MIN
-    Z_all = np.repeat(grid, n_per_bin)
-    w_all = np.ones_like(Z_all)
-
+    Z_all = np.repeat(grid, 500)
     res = formation_efficiency_binned(
         grid,
         Z_all,
-        w_all,
+        np.ones_like(Z_all),
         mean_mass_evolved=1e9,
-        n_bins=18,
-        Z_max=None,
         Z_cut=Z_CE_LAMBDA_BIFURCATION,
-        n_min=N_MIN,
-        ess_min=ESS_MIN,
     )
-    assert int(res["n_raw"]["total"].sum()) == Z_all.size, (
-        "binning lost systems: Z_max must stay None so the whole grid is covered"
-    )
-    assert res["Z_hi"].max() == pytest.approx(grid.max())
-    assert res["ok"]["total"].all(), "a uniformly sampled grid must clear the precision gate"
-    np.testing.assert_array_equal(res["artifact"], res["Z_hi"] >= Z_CE_LAMBDA_BIFURCATION)
-    assert res["artifact"].any() and not res["artifact"].all()
+    assert int(res["n_raw"]["total"].sum()) == Z_all.size, "binning lost systems"
+    assert res["Z"].size == grid.size == 53
+    np.testing.assert_array_equal(res["artifact"], grid >= Z_CE_LAMBDA_BIFURCATION)
+    assert int(res["artifact"].sum()) == 10
 
 
 @pytest.mark.requires_data
@@ -161,19 +87,13 @@ def test_section_5_draws_every_bin_ungated_on_modelA(bns_a_path, bhns_a_path):
     The sample here is the notebook's: raw COMPAS masses with the
     cold-stability cut, no Alsing remap, which is the fiducial treatment.
     """
-    from grb_io import filter_systems
-    from grb_physics import M_TOV, cold_stable_bhns_mask, cold_stable_ns_mask
-    from grb_rates import formation_efficiency_binned
-
     grid = np.asarray(METALLICITY_GRID, dtype=float)
     grid = grid[np.concatenate(([True], np.diff(grid) != 0))]
-    # The notebook's ETA_KW + ETA_N_BINS: whole grid at native resolution,
-    # one point per simulated metallicity, gate switched off.
-    eta_kw = dict(n_bins=grid.size, Z_max=None, Z_cut=Z_CE_LAMBDA_BIFURCATION, n_min=0, ess_min=0.0)
+    eta_kw = dict(Z_cut=Z_CE_LAMBDA_BIFURCATION)
 
     bns = load_bns(bns_a_path, expected_model="A", expected_ns_max=2.5)
     bns = filter_systems(bns, cold_stable_ns_mask(bns["m1"], bns["m2"], m_tov=M_TOV))
-    cls = classify_bns_2024(bns["m1"], bns["m2"])
+    cls = bns_display_classes(bns["m1"], bns["m2"])
     res_bns = formation_efficiency_binned(
         grid, bns["metallicity"], bns["weights"], dict(cls), mean_mass_evolved=1e9, **eta_kw
     )
@@ -192,14 +112,19 @@ def test_section_5_draws_every_bin_ungated_on_modelA(bns_a_path, bhns_a_path):
 
     for label, res in (("BNS", res_bns), ("BHNS", res_bhns)):
         for key, n in res["n_raw"].items():
-            assert n.size == grid.size
-        assert res["ok"]["total"].all(), "gate must be off in the Section 5 config"
+            assert n.size == grid.size, (label, key)
 
-    # Three BNS curves are populated at every simulated metallicity; the disk
-    # class is empty at three points near Z/Zsun = 0.01.
+    # Under the Chen and Gottlieb (2026) classes sbGRB + blue KN is populated at
+    # every simulated metallicity; the heavier classes are empty at the lowest Z.
+    expect_empty = {
+        "sbGRB + blue KN": 0,
+        "lbGRB + red KN (HMNS)": 5,
+        "lbGRB + red KN (disk)": 10,
+        "No/faint GRB (BNS)": 10,
+    }
     for key, n in res_bns["n_raw"].items():
         n_empty = int((n == 0).sum())
-        assert n_empty == (3 if key == "lbGRB + red KN (disk)" else 0), (key, n_empty)
+        assert n_empty == expect_empty.get(key, 0), (key, n_empty)
 
     # BHNS does have gaps.  They are allowed, but only where the caption says
     # they are: above solar, inside the CE-lambda band, on the collapsed tail.
@@ -214,35 +139,9 @@ def test_section_5_draws_every_bin_ungated_on_modelA(bns_a_path, bhns_a_path):
 
     # Thinnest points.  The disk class is the one with empty metallicities.
     assert min(int(n.min()) for k, n in res_bns["n_raw"].items() if k != "total") == 0
-    assert int(res_bns["n_raw"]["sbGRB + blue KN"].min()) == 13
+    assert int(res_bns["n_raw"]["sbGRB + blue KN"].min()) == 30
     assert int(res_bns["n_raw"]["total"].min()) == 31
     assert int(res_bhns["n_raw"]["total"].min()) == 1
-
-
-def test_no_stackplot_segment_crosses_masked_bin():
-    """Per-run stackplot helper splits at every masked bin.
-
-    Regression for the bug where ``stackplot([Z[sel]], [frac[:, sel]])``
-    linearly interpolated across deleted bins and drew a fictitious
-    slanted band at the right edge of the BNS / BHNS panels.  The
-    refactored cell iterates contiguous runs of ``True`` in ``ok_bin``
-    instead, so a single ``False`` always splits the output into
-    distinct segments.
-    """
-    mask = np.array([True, True, False, True, True, True, False, True, True])
-    runs = _contiguous_runs(mask)
-
-    assert runs == [(0, 2), (3, 6), (7, 9)], (
-        f"_contiguous_runs returned {runs}; expected three disjoint runs"
-    )
-    for start, stop in runs:
-        assert np.all(mask[start:stop]), f"run [{start}, {stop}) crosses a False entry in the mask"
-
-    edge_case_all = _contiguous_runs(np.array([True, True, True]))
-    assert edge_case_all == [(0, 3)]
-
-    edge_case_none = _contiguous_runs(np.array([False, False, False]))
-    assert edge_case_none == []
 
 
 @pytest.mark.requires_data
@@ -352,7 +251,7 @@ def test_total_efficiency_absolute_scale_on_modelA(bns_a_path, bhns_a_path):
        peak Broekgaarden et al. (2021) quote in their Sec. 3.3.  The
        curve is drawn on the native grid, so the peak sits on a simulated
        metallicity and cannot be displaced by a binning choice.
-    2. The peak heights, 9.5e-6 (BHNS) and 4.1e-6 (BNS) mergers per Msun,
+    2. The peak heights, 9.4e-6 (BHNS) and 2.8e-6 (BNS) mergers per Msun,
        which are the values Section 5 states in prose.
 
     A drift here means the star-forming-mass normalisation, the
@@ -361,13 +260,7 @@ def test_total_efficiency_absolute_scale_on_modelA(bns_a_path, bhns_a_path):
     """
     grid = METALLICITY_GRID[np.concatenate(([True], np.diff(METALLICITY_GRID) != 0))]
     m_sf = simulation_star_forming_mass(n_metallicities=grid.size)
-    eta_kw = dict(
-        Z_max=None,
-        Z_cut=Z_CE_LAMBDA_BIFURCATION,
-        n_min=0,
-        ess_min=0.0,
-        n_bins=grid.size,
-    )
+    eta_kw = dict(Z_cut=Z_CE_LAMBDA_BIFURCATION)
 
     def _total_eta(data, mask):
         data = filter_systems(data, mask)
@@ -402,12 +295,12 @@ def test_total_efficiency_absolute_scale_on_modelA(bns_a_path, bhns_a_path):
     # CE lambda step at Z = 0.0105, not at low metallicity.
     assert z_bns == pytest.approx(0.01269, rel=1e-3)
 
-    # Peak heights, 5 percent regression band on the values Section 5 quotes.
-    assert eta_bhns == pytest.approx(9.5e-6, rel=0.05), (
-        f"BHNS peak eta = {eta_bhns:.4g} /Msun drifted from the 9.5e-6 "
+    # Peak heights, 2 percent regression band on the values Section 5 quotes.
+    assert eta_bhns == pytest.approx(9.4e-6, rel=0.02), (
+        f"BHNS peak eta = {eta_bhns:.4g} /Msun drifted from the 9.4e-6 "
         f"Section 5 quotes.  Check simulation_star_forming_mass, the "
         f"equal-mass-per-grid-point split, and the cold-stability cut."
     )
-    assert eta_bns == pytest.approx(2.8e-6, rel=0.05), (
+    assert eta_bns == pytest.approx(2.8e-6, rel=0.02), (
         f"BNS peak eta = {eta_bns:.4g} /Msun drifted from the 2.8e-6 Section 5 quotes."
     )

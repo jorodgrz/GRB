@@ -61,9 +61,6 @@ C_OBS_GW: str = tc.bright.cyan
 """Observed GW event markers on the Section 1 mass planes (light cyan).  It
 sits on the blue side of the yellow-to-brown density map at every level."""
 
-C_ON_MAP: str = tc.bright.blue
-"""Lines and labels drawn on top of the density map.  Blue is far from every
-level of the yellow-to-brown map and still reads where the map is empty."""
 
 C_GUIDE: str = tc.bright.grey
 """Guide lines and secondary annotations (grey)."""
@@ -74,10 +71,6 @@ C_TEXT: str = tc.high_contrast.black
 C_BOX_EDGE: str = tc.pale.pale_grey
 """Edges of annotation and legend boxes."""
 
-C_TNG_TABLE: str = tc.vibrant.orange
-"""IllustrisTNG S(Z, z) simulation table in the Section 4e marginals
-(orange, solid), against the black dashed Levina+ 2026 fit, as in their
-Fig. 3."""
 
 C_POPULATION_DTD: str = tc.high_contrast.black
 """Whole-class delay-time distribution over its channel curves in Section 3f
@@ -122,18 +115,18 @@ this panel also draws.  The two Maoz and Nakar populations share one colour:
 they are one fit, told apart by marker fill."""
 
 
-# Canonical display labels, keyed by the classify_bns_2024 / classify_bhns
+# Canonical display labels, keyed by the bns_display_classes / classify_bhns
 # output strings so a figure looks up its legend text by the same key it uses
 # to index the mask dict.  Values match grb_classify.GRID_CLASS_LABELS so every
 # panel names the seven classes identically; kept as literals here (not imported
-# from grb_classify) so the plotting layer stays free of the classifier module,
-# following MODEL_GRID_FAMILY_ORDER.  Drift is caught by
+# from grb_classify) so the plotting layer stays free of the classifier module.
+# Drift is caught by
 # tests/unit/test_palette_and_rcparams.py.
 CLASS_LABELS: dict[str, str] = {
-    "sbGRB + blue KN": "sbGRB + blue KN (HMNS)",
+    "sbGRB + blue KN": "sbGRB + blue KN (long-lived NS)",
     "lbGRB + red KN (HMNS)": "lbGRB + red KN (HMNS)",
     "lbGRB + red KN (disk)": "lbGRB + red KN (BNS disk)",
-    "Faint lbGRB": "Faint lbGRB (BNS)",
+    "No/faint GRB (BNS)": "No/faint GRB (BNS)",
     "lbGRB + red KN (BHNS disk)": "lbGRB + red KN (BHNS disk)",
     "Faint lbGRB (BHNS)": "Faint lbGRB (BHNS)",
     "No GRB": "No GRB",
@@ -145,7 +138,7 @@ CLASS_LABELS_SHORT: dict[str, str] = {
     "sbGRB + blue KN": "sbGRB\n+ blue KN",
     "lbGRB + red KN (HMNS)": "lbGRB\n(HMNS)",
     "lbGRB + red KN (disk)": "lbGRB\n(BNS disk)",
-    "Faint lbGRB": "Faint lbGRB\n(BNS)",
+    "No/faint GRB (BNS)": "No/faint GRB\n(BNS)",
     "lbGRB + red KN (BHNS disk)": "lbGRB\n(BHNS disk)",
     "Faint lbGRB (BHNS)": "Faint lbGRB\n(BHNS)",
     "No GRB": "No GRB",
@@ -181,30 +174,21 @@ CHANNEL_PALETTE: dict[str, str] = {
     "V": C_CHANNEL_V,
 }
 
+# Channels I and IV in the Section 3f sequence figure.  The muted indigo and
+# wine are both dark, so with the black population curve they merged there, and
+# in the index panel they sat close to the muted literature colours.  Tol's
+# vibrant set spreads them in lightness (cyan 71, red 46) and in hue: at least
+# dE 23.9 between the two and black, and at least 10.7 between either and any
+# literature colour, in every vision type.
+C_SEQ_CHANNEL_I: str = tc.vibrant.cyan
+C_SEQ_CHANNEL_IV: str = tc.vibrant.red
 
-# Physics-knob families of the Broekgaarden+ 2021 grid, in the order the
-# 20-model figures group the variations.  Mirrors the ``family`` field of
-# ``grb_io.BROEKGAARDEN21_MODELS``; kept here so the plotting layer does not
-# import the loader module.
-MODEL_GRID_FAMILY_ORDER: list[str] = [
-    "fiducial",
-    "alpha_ce",
-    "mt_efficiency",
-    "case_bb",
-    "ce_survival",
-    "sn_engine",
-    "ns_mass_cap",
-    "pisn",
-    "sn_kick",
-    "bh_kick",
-    "wr_winds",
-]
 
 # One colour per model of the 20-model grid.  Model A keeps ``C_MODEL_A``: it
 # is the fiducial and is drawn heavier than the rest.  The other 19 are Tol's
 # discrete rainbow at 19 colours, which is his scheme for more categories than
-# a qualitative set holds.  They are handed out in ``MODEL_GRID_FAMILY_ORDER``,
-# so one physics knob occupies one stretch of the rainbow.
+# a qualitative set holds.  They are handed out family by family in
+# ``_MODEL_GRID_ORDER``, so one physics knob occupies one stretch of the rainbow.
 #
 # Smallest pairwise CIELab distance over the 20, pinned by
 # tests/unit/test_palette_and_rcparams.py: normal 12.1, deuteranopia 8.9,
@@ -228,10 +212,6 @@ MODEL_GRID_COLORS: dict[str, str] = {
     **{suffix: to_hex(_RAINBOW_19(i)).upper() for i, suffix in enumerate(_MODEL_GRID_ORDER)},
 }
 
-
-DTD_CHANNEL_LINES: dict[str, tuple] = {"cosmic": ("-", 1.3), "grid": ((0, (3, 1.5)), 0.8)}
-"""Channel curves in the Section 3 sequence figures, as (linestyle, width).  Each
-pattern means one thing across a figure: plain dashes are only the grid-Z channels."""
 
 DTD_POPULATION_LINES: dict[str, tuple] = {
     "cosmic": ((0, (7, 2, 1, 2)), 0.55),
@@ -379,45 +359,23 @@ def draw_dtd_window_indices(
             ax.plot(xj, fit["alpha"], marker, ms=3.2, mfc=face, mec=edge, mew=mew, zorder=3)
 
 
-TNG_BOX_COLORS: dict[str, str] = {
-    "TNG50-1": tc.high_contrast.yellow,
-    "TNG100-1": tc.high_contrast.blue,
-    "TNG300-1": tc.high_contrast.red,
-}
-"""One colour per IllustrisTNG box, Tol's high-contrast triplet.  The fiducial
-TNG100-1 takes the blue."""
+_MASS_PLANE_CMAP_LOW: float = 0.08
+"""Fraction of ``iridescent`` cut from its near-white end by ``mass_plane_cmap``."""
 
 
-CMAP_DENSITY_NAME: str = "tol.YlOrBr"
-"""Sequential map for densities, registered with matplotlib by ``tol_colors``."""
+def mass_plane_cmap() -> LinearSegmentedColormap:
+    """Tol's ``iridescent`` for the Figure 1 rate-density maps, pale end cut.
 
-_DENSITY_CMAP_LOW: float = 0.15
-"""Fraction of ``YlOrBr`` cut from its pale end by ``density_cmap``."""
-
-
-def density_cmap() -> LinearSegmentedColormap:
-    """Tol's ``YlOrBr`` without its near-white end, for maps on a white page.
-
-    The full map starts at an off-white that cannot be told from an empty
-    cell.  Starting at ``_DENSITY_CMAP_LOW`` makes the faintest filled cell a
-    visible yellow.  Values under the norm, and masked cells, are white.
+    Cream through blue to dark violet.  On the mass plane it separates the
+    faint cells from the ECSN column better than ``YlOrBr``, whose orange
+    and brown ends merge.  Under the norm and masked cells are white.
     """
-    base = tc.YlOrBr
     cmap = LinearSegmentedColormap.from_list(
-        "tol.YlOrBr_page", base(np.linspace(_DENSITY_CMAP_LOW, 1.0, 256))
+        "tol.iridescent_page", tc.iridescent(np.linspace(_MASS_PLANE_CMAP_LOW, 1.0, 256))
     )
     cmap.set_under(C_BACKGROUND)
     cmap.set_bad(C_BACKGROUND)
     return cmap
-
-
-def ordered_line_colors(n: int) -> list[tuple[float, float, float, float]]:
-    """``n`` colours for curves of an ordered quantity, darkest first.
-
-    Samples Tol's ``YlOrBr`` from its dark end down to a mid orange, so the
-    last curve still reads on white.
-    """
-    return [tuple(c) for c in tc.YlOrBr(np.linspace(1.0, 0.45, n))]
 
 
 def model_grid_colors(
@@ -464,6 +422,11 @@ APJ_RCPARAMS: dict[str, object] = {
     "xtick.minor.visible": True,
     "ytick.minor.visible": True,
     "savefig.bbox": "tight",
+    # TrueType (Type 42) embedding instead of matplotlib's default Type 3:
+    # journal production and PDF editors handle Type 42 text, and the glyphs
+    # stay selectable and searchable.
+    "pdf.fonttype": 42,
+    "ps.fonttype": 42,
     # Curves drawn without an explicit colour cycle through Tol's bright set.
     "axes.prop_cycle": cycler(color=list(tc.bright)),
 }
@@ -555,200 +518,63 @@ def weighted_kde_direct_per_dex(
     return out / (wt.sum() * norm)
 
 
-def dpdt_share_gyr(
-    t: ArrayLike,
-    w: ArrayLike,
-    mask: ArrayLike,
-    x_lo: float,
-    x_hi: float,
-    bw_dex: float,
-) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
-    """KDE dp/dt of the ``mask`` subset in Gyr^-1, normalised by the weight of all of ``w``.
-
-    Delays and range are in Myr, and the returned time is in Gyr.  Because the
-    normalisation is the whole sample, subset curves add up to the whole-sample
-    curve and their heights carry each subset's share.
-    """
-    t = np.asarray(t, dtype=float)
-    w = np.asarray(w, dtype=float)
-    mask = np.asarray(mask, dtype=bool)
-    x, p = weighted_kde_per_dex(t[mask], w[mask], x_lo, x_hi, bw_dex)
-    x_gyr = x / 1e3
-    return x_gyr, p * w[mask].sum() / w.sum() / (x_gyr * np.log(10.0))
-
-
-def plot_gated_curve(
+def plot_flagged_curve(
     ax,
     x,
     y,
-    ok,
     color,
     ls="-",
     label=None,
     lw=1.1,
     ms=2.5,
     marker="o",
-    yerr=None,
-    n_raw=None,
-    y_ul=None,
     artifact=None,
     faded_alpha=0.35,
     alpha=1.0,
 ):
-    """Draw ``y(x)`` over a quality gate, showing every bin the sample has.
+    """Draw ``y(x)`` with a marker per point, fading the flagged points.
 
-    The gate (``ok``) sets how a bin is drawn, never whether it appears.
-    Four states, matching what ``grb_rates.formation_efficiency_binned``
-    returns:
-
-    ``ok``
-        filled marker joined by a solid line, the well-measured curve.
-        ``marker`` sets the shape, which is how two curves sharing a
-        colour stay separable once the points are dense enough to hide
-        the linestyle.
-    ``~ok`` with ``n_raw > 0``
-        measured but imprecise: open marker with no connecting line, so it
-        reads as a point estimate rather than as part of the curve.
-        ``yerr`` is optional and adds a 1-sigma bar to that marker; without
-        it the open marker carries the sample-support statement alone.  It
-        may be a 1-D symmetric bar or a ``(2, N)`` [lower, upper] pair; on a
-        log ordinate the asymmetric form is the honest one for a bin holding
-        a few systems, since the symmetric bar reaches below zero.
-    ``n_raw == 0``
-        the subset produces nothing in this bin, which a log ordinate
-        cannot show as a value.  Drawn as a downward-arrow upper limit at
-        ``y_ul`` so an exact zero is distinguishable from an unmeasured bin.
-    ``artifact``
-        bins the caller has flagged as simulation artefact rather than
-        physics.  Rendered at ``faded_alpha`` in whichever of the three
-        states above applies, keeping the curve's own linestyle, so the
-        reader sees the values and their provenance at once without two
-        same-coloured classes merging.  The segment joining a flagged point
-        to an unflagged neighbour is drawn in the faded style, so a step at
-        the flag boundary reads as a step rather than as a gap in the data.
-        ``alpha`` scales the whole curve, for a reference envelope that
-        should not compete with the classes.
-
-    Passing only the original arguments reproduces the plain gated curve.
-    Returns the Line2D list of the main curve, so the caller's legend
-    handling is unchanged.
+    ``artifact`` marks points the caller attributes to the simulation rather
+    than to physics (Section 5: the Broekgaarden+ 2022 common-envelope lambda
+    range).  They keep the curve's linestyle and marker and are drawn at
+    ``faded_alpha``, so the values stay visible with their provenance and two
+    classes that share a colour stay apart.  ``alpha`` scales the whole curve,
+    for a reference envelope that should not compete with the classes.
+    Non-positive or non-finite ``y`` is left as a gap, since a log ordinate
+    cannot draw it.  Returns the Line2D list of the unflagged curve.
     """
     x = np.asarray(x, dtype=float)
     y = np.asarray(y, dtype=float)
-    ok = np.asarray(ok, dtype=bool)
-    art = np.zeros_like(ok) if artifact is None else np.asarray(artifact, dtype=bool)
-    n = None if n_raw is None else np.asarray(n_raw)
+    art = np.zeros(x.size, dtype=bool) if artifact is None else np.asarray(artifact, dtype=bool)
 
     drawable = np.isfinite(y) & (y > 0)
-    solid = ok & drawable & ~art
-    faded = ok & drawable & art
+    solid = drawable & ~art
+    faded = drawable & art
+    style = dict(color=color, ls=ls, lw=lw)
 
     handle = ax.plot(
-        x,
-        np.where(solid, y, np.nan),
-        color=color,
-        ls=ls,
-        lw=lw,
-        marker=marker,
-        ms=ms,
-        alpha=alpha,
-        label=label,
+        x, np.where(solid, y, np.nan), marker=marker, ms=ms, alpha=alpha, label=label, **style
     )
     if faded.any():
-        # Keep the caller's linestyle here.  Overriding it with a dash made
-        # two curves that share a colour and differ only by linestyle (the
-        # two lbGRB + red KN classes) collapse onto each other inside the
-        # flagged range, which on the Section 5 panel is a fifth of the BNS
-        # weight.  Provenance is carried by the alpha and by the caller's
-        # shaded band instead.
         ax.plot(
             x,
             np.where(faded, y, np.nan),
-            color=color,
-            ls=ls,
-            lw=lw,
             marker=marker,
             ms=ms,
             alpha=faded_alpha * alpha,
             zorder=1,
+            **style,
         )
-
-        # The solid and faded runs are two separate series, so the one segment
-        # that spans the state change belongs to neither and the curve reads as
-        # broken right at the flag boundary.  On the Section 5 panel that is
-        # the CE-lambda step itself, the feature the shaded band exists to
-        # show, and a gap there reads as missing data rather than as a jump.
-        # Bridge each crossing with a line-only segment in the faded style;
-        # NaN separators keep it to one artist however many crossings there
-        # are, and no marker is drawn so neither endpoint is doubled.
+        # The two runs are separate series, so the segment spanning the flag
+        # boundary belongs to neither and the curve would break exactly at the
+        # CE-lambda step, which then reads as missing data rather than a jump.
+        # Bridge each crossing with one line-only artist (NaN separated), so
+        # no endpoint marker is doubled.
         cross = np.flatnonzero((solid[:-1] & faded[1:]) | (faded[:-1] & solid[1:]))
         if cross.size:
             xb = np.full(3 * cross.size, np.nan)
             yb = np.full(3 * cross.size, np.nan)
             xb[0::3], xb[1::3] = x[cross], x[cross + 1]
             yb[0::3], yb[1::3] = y[cross], y[cross + 1]
-            ax.plot(
-                xb,
-                yb,
-                color=color,
-                ls=ls,
-                lw=lw,
-                alpha=faded_alpha * alpha,
-                zorder=1,
-            )
-
-    # Measured but below the precision gate.  Drawn whether or not the caller
-    # supplies an uncertainty: the open marker is a statement about how many
-    # systems back the bin, which stands on its own.
-    if n is not None:
-        # A (2, N) yerr is the asymmetric [lower, upper] pair; a 1-D yerr is
-        # the symmetric bar.  Matplotlib wants the asymmetric form as (2, k)
-        # after the subset, so index the columns rather than the rows.
-        err = None if yerr is None else np.asarray(yerr, dtype=float)
-        thin = (~ok) & drawable & (n > 0)
-        for sub, a in ((thin & ~art, alpha), (thin & art, faded_alpha * alpha)):
-            if not sub.any():
-                continue
-            if err is None:
-                bar = None
-            else:
-                bar = err[:, sub] if err.ndim == 2 else err[sub]
-            ax.errorbar(
-                x[sub],
-                y[sub],
-                yerr=bar,
-                fmt=marker,
-                ms=ms,
-                mfc="none",
-                mec=color,
-                ecolor=color,
-                elinewidth=0.7,
-                capsize=1.5,
-                ls="none",
-                alpha=a,
-                zorder=1,
-            )
-
-    # Exact zeros, as upper limits.
-    if y_ul is not None and n is not None:
-        ul = np.asarray(y_ul, dtype=float)
-        empty = (n == 0) & np.isfinite(ul) & (ul > 0)
-        for sub, a in ((empty & ~art, alpha), (empty & art, faded_alpha * alpha)):
-            if not sub.any():
-                continue
-            container = ax.errorbar(
-                x[sub],
-                ul[sub],
-                yerr=ul[sub] * 0.30,
-                uplims=True,
-                fmt="none",
-                ecolor=color,
-                elinewidth=0.7,
-                alpha=a,
-                zorder=1,
-            )
-            # matplotlib draws the uplims caret at the default marker size,
-            # which swamps the data markers on a crowded panel.
-            for cap in container.lines[1]:
-                cap.set_markersize(ms * 1.6)
+            ax.plot(xb, yb, alpha=faded_alpha * alpha, zorder=1, **style)
     return handle

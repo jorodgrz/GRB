@@ -1,17 +1,16 @@
 """Behaviour and edge-case tests for ``grb_rates``.
 
 Complements ``tests/unit/test_rates.py`` (compute_merger_rate /
-detected_rate / calibrate_mean_mass_evolved / Wanderman-Piran /
+calibrate_mean_mass_evolved / Wanderman-Piran /
 Kroupa / Kish / beaming round-trips),
-``tests/unit/test_phase4_helpers.py`` (marginalize_bh_spin /
-observed_frame_rate / compute_eos_sensitivity / beamed_class_comparison),
+``tests/unit/test_phase4_helpers.py`` (channel_class_crosstab, LVK rates),
 ``tests/unit/test_beaming.py`` (beaming + CLASS_THETA_J),
 ``tests/sections/test_section_05_metallicity_efficiency.py``
 (formation_efficiency real-data), and the literature-anchor block in
 ``tests/anchors/test_literature_anchors.py``.
 
 This file fills the gaps: the legacy ``marginalize`` helper,
-``apply_bhns_misalignment``, ``frac4``, ``rate_label``,
+``apply_bhns_misalignment``, ``frac4``,
 ``mcrit_sweep``, edge cases of the FCI wrappers, default behaviour of
 ``beamed_class_comparison``, and schema integrity of the two
 published reference dicts (`OBSERVED_SGRB_RATES`,
@@ -60,34 +59,6 @@ def test_apply_bhns_misalignment_custom_factor_overrides_default():
         rate * 0.3,
         rtol=1e-12,
     )
-
-
-# ---------------------------------------------------------------------------
-# rate_label
-# ---------------------------------------------------------------------------
-def test_rate_label_integer_format_for_values_above_one():
-    """``rate_label(val)`` uses thousand-separator integer format when ``val >= 1``."""
-    from grb_rates import rate_label
-
-    assert rate_label(123.4) == "123"
-    # Use a non-half value to avoid banker's rounding (Python's :,.0f
-    # rounds 1234.5 to 1,234, not 1,235).
-    assert rate_label(1234.7) == "1,235"
-
-
-def test_rate_label_two_decimal_format_for_values_below_one():
-    """``rate_label(val)`` uses two-decimal format when ``val < 1``."""
-    from grb_rates import rate_label
-
-    assert rate_label(0.05) == "0.05"
-    assert rate_label(0.5) == "0.50"
-
-
-def test_rate_label_boundary_at_one_uses_integer_format():
-    """At exactly ``val == 1.0`` the ``>=`` branch fires and gives integer format."""
-    from grb_rates import rate_label
-
-    assert rate_label(1.0) == "1"
 
 
 # ---------------------------------------------------------------------------
@@ -253,144 +224,39 @@ def _binned_inputs(n_sys=20000, seed=0):
 
 
 def test_formation_efficiency_binned_is_additive_over_disjoint_masks():
-    """Class curves sum to the total bin by bin (one shared denominator)."""
+    """Class curves sum to the total point by point (one shared denominator)."""
     from grb_rates import formation_efficiency_binned
 
     grid, Z, w = _binned_inputs()
     a = np.arange(Z.size) % 3 == 0
     masks = {"a": a, "b": ~a}
-    res = formation_efficiency_binned(grid, Z, w, masks, mean_mass_evolved=1e9, n_bins=15)
+    res = formation_efficiency_binned(grid, Z, w, masks, mean_mass_evolved=1e9)
     np.testing.assert_allclose(res["eta"]["a"] + res["eta"]["b"], res["eta"]["total"], rtol=1e-12)
+    np.testing.assert_array_equal(res["n_raw"]["a"] + res["n_raw"]["b"], res["n_raw"]["total"])
 
 
-def test_formation_efficiency_binned_is_independent_of_the_bin_count():
-    """eta is intensive: pooling more grid points per bin must not move it.
-
-    A denominator that did not pool alongside the numerator would scale with
-    the number of native points in each coarse bin.
-    """
+def test_formation_efficiency_binned_is_weight_over_per_point_mass():
+    """eta(Z_i) = sum w at Z_i / (M_SF / n_grid) on a log-uniform grid."""
     from grb_rates import formation_efficiency_binned
 
     grid, Z, w = _binned_inputs()
-    # One system per grid point per unit weight makes eta flat, so the two
-    # binnings are directly comparable without interpolating.
-    Z_flat = np.repeat(grid, 40)
-    w_flat = np.ones(Z_flat.size)
-    a = formation_efficiency_binned(grid, Z_flat, w_flat, mean_mass_evolved=1e9, n_bins=10)
-    b = formation_efficiency_binned(grid, Z_flat, w_flat, mean_mass_evolved=1e9, n_bins=53)
-    np.testing.assert_allclose(a["eta"]["total"].mean(), b["eta"]["total"].mean(), rtol=1e-12)
+    res = formation_efficiency_binned(grid, Z, w, mean_mass_evolved=1e9)
+    expect = np.array([w[Z == z].sum() for z in grid]) / (1e9 / grid.size)
+    np.testing.assert_allclose(res["eta"]["total"], expect, rtol=1e-9)
+    np.testing.assert_array_equal(res["Z"], grid)
+    assert int(res["n_raw"]["total"].sum()) == Z.size
 
 
-def test_formation_efficiency_binned_gates_on_count_and_ess_only():
-    """``ok`` is the precision gate; ``Z_cut`` flags and never rejects.
-
-    Keeping the two separate is what lets a caller draw the artefact range
-    rather than crop it, so a regression that folds ``Z_cut`` back into ``ok``
-    would silently delete a fifth of the BNS sample from the figure again.
-    """
+def test_formation_efficiency_binned_flags_the_artefact_and_never_drops_it():
+    """``Z_cut`` flags grid points at or above it; every point keeps its eta."""
     from grb_rates import formation_efficiency_binned
 
     grid, Z, w = _binned_inputs()
-    kw = dict(mean_mass_evolved=1e9, n_bins=15)
-
-    open_gate = formation_efficiency_binned(grid, Z, w, n_min=0, ess_min=0.0, **kw)
-    assert open_gate["ok"]["total"].all()
-    assert not open_gate["artifact"].any(), "no Z_cut given, so nothing is flagged"
-
-    assert not formation_efficiency_binned(grid, Z, w, ess_min=1e12, **kw)["ok"]["total"].any()
-
-    cut = formation_efficiency_binned(grid, Z, w, Z_cut=0.0105, n_min=0, ess_min=0.0, **kw)
-    np.testing.assert_array_equal(cut["artifact"], cut["Z_hi"] >= 0.0105)
-    assert cut["ok"]["total"].all(), "Z_cut must not touch the precision gate"
-
-
-def test_formation_efficiency_binned_error_is_the_weighted_poisson_sigma():
-    """``eta_err`` is sqrt(sum w^2)/M_SF, so eta/eta_err is sqrt(Kish ESS)."""
-    from grb_rates import formation_efficiency_binned
-
-    grid, Z, w = _binned_inputs()
-    res = formation_efficiency_binned(grid, Z, w, mean_mass_evolved=1e9, n_bins=15)
-    eta, err, ess = (res[k]["total"] for k in ("eta", "eta_err", "ess"))
-    live = eta > 0
-    np.testing.assert_allclose(eta[live] / err[live], np.sqrt(ess[live]), rtol=1e-12)
-
-
-def test_formation_efficiency_binned_poisson_bars_stay_above_zero():
-    """The asymmetric bars never reach the axis, and converge to ``eta_err``.
-
-    A log ordinate cannot draw the lower half of a symmetric +/- 100 per
-    cent bar, which is what sqrt(sum w^2) gives a bin holding one system.
-    The Poisson pair has to stay strictly inside (0, eta) on the low side
-    while still collapsing onto the Gaussian sigma once a bin is well
-    populated.
-    """
-    from grb_rates import formation_efficiency_binned
-
-    grid, Z, w = _binned_inputs()
-    res = formation_efficiency_binned(grid, Z, w, mean_mass_evolved=1e9, n_bins=15)
-    eta, err, lo, hi, ess = (
-        res[k]["total"] for k in ("eta", "eta_err", "eta_err_lo", "eta_err_hi", "ess")
-    )
-    live = eta > 0
-    assert (lo[live] < eta[live]).all(), "a bar foot would land on or below zero"
-    assert (lo[live] > 0).all() and (hi[live] > 0).all()
-    assert (hi[live] >= lo[live]).all(), "Poisson bars are skewed upward"
-    # Well-populated bins: both halves agree with sqrt(sum w^2) to a few
-    # per cent, so the change is a small-N refinement and not a rescaling.
-    fat = live & (ess > 100)
-    assert fat.any()
-    np.testing.assert_allclose(lo[fat], err[fat], rtol=0.05)
-    np.testing.assert_allclose(hi[fat], err[fat], rtol=0.05)
-
-    # A single-system bin is the case that motivated the change.
-    one = np.array([grid[0]])
-    thin = formation_efficiency_binned(
-        grid,
-        np.concatenate([Z, one]),
-        np.concatenate([w, [w[0]]]),
-        {"one": np.concatenate([np.zeros(Z.size, bool), [True]])},
-        mean_mass_evolved=1e9,
-        n_bins=15,
-    )
-    k = np.argmax(thin["n_raw"]["one"] == 1)
-    assert thin["n_raw"]["one"][k] == 1
-    assert 0.0 < thin["eta"]["one"][k] - thin["eta_err_lo"]["one"][k]
-    assert thin["eta_err_hi"]["one"][k] > thin["eta_err_lo"]["one"][k]
-
-
-def test_formation_efficiency_binned_upper_limit_marks_the_empty_bins():
-    """``eta_ul`` is finite exactly where a subset has no systems at all.
-
-    An empty bin is a stronger statement than an imprecise one, and a log
-    ordinate cannot draw the zero, so it is returned as a Gehrels (1986)
-    one-sigma bound instead of being indistinguishable from missing data.
-    """
-    from grb_rates import GEHRELS86_UL_ZERO_COUNTS, formation_efficiency_binned
-
-    grid, Z, w = _binned_inputs()
-    low = Z < np.median(Z)
-    res = formation_efficiency_binned(grid, Z, w, {"low": low}, mean_mass_evolved=1e9, n_bins=15)
-    n, ul, eta = (res[k]["low"] for k in ("n_raw", "eta_ul", "eta"))
-    np.testing.assert_array_equal(np.isfinite(ul), n == 0)
-    assert (n == 0).any(), "the split has to leave at least one empty bin to test"
-    np.testing.assert_array_equal(eta[n == 0], 0.0)
-    assert (ul[n == 0] > 0).all()
-    assert GEHRELS86_UL_ZERO_COUNTS == pytest.approx(1.841)
-
-
-def test_formation_efficiency_binned_states_are_a_partition():
-    """Every bin of every curve is drawn, imprecise, or empty; never nothing."""
-    from grb_rates import formation_efficiency_binned
-
-    grid, Z, w = _binned_inputs()
-    a = np.arange(Z.size) % 7 == 0
-    res = formation_efficiency_binned(
-        grid, Z, w, {"a": a, "b": ~a}, mean_mass_evolved=1e9, n_bins=15
-    )
-    for key in ("total", "a", "b"):
-        ok, n = res["ok"][key], res["n_raw"][key]
-        drawn, thin, empty = ok & (n > 0), (~ok) & (n > 0), n == 0
-        assert (drawn.astype(int) + thin + empty == 1).all(), key
+    plain = formation_efficiency_binned(grid, Z, w, mean_mass_evolved=1e9)
+    assert not plain["artifact"].any(), "no Z_cut given, so nothing is flagged"
+    cut = formation_efficiency_binned(grid, Z, w, mean_mass_evolved=1e9, Z_cut=0.0105)
+    np.testing.assert_array_equal(cut["artifact"], grid >= 0.0105)
+    np.testing.assert_array_equal(cut["eta"]["total"], plain["eta"]["total"])
 
 
 def test_formation_efficiency_binned_rejects_off_grid_metallicities():

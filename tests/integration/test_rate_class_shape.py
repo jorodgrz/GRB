@@ -1,6 +1,6 @@
 """Validation tests for the per-class BNS rate curve shape.
 
-Section 7 of ``grb_main.ipynb`` produces ``plots/rate_bns_by_class.{pdf,png}``,
+Section 7 of ``grb_main.ipynb`` produces ``plots/04_rates/rates_01_bns_vs_z_by_class.{pdf,png}``,
 where the cyan ``sbGRB + blue KN`` channel exhibits a peak near z ~ 1.5, a
 ~10x dip near z ~ 4-5, and a recovery near z ~ 7.  The author's caption
 attributes this to low-Z formation-channel dominance for the lightest BNS
@@ -65,7 +65,7 @@ def _build_setup(bns_a_path):
     # matches COMPAS FastCosmicIntegration TNG-consistent default).
     assert abs(Planck15.H0.value - 67.74) < 0.01
 
-    from grb_classify import classify_bns_2024
+    from grb_classify import bns_display_classes
     from grb_io import METALLICITY_GRID, filter_systems, load_bns, read_expected_local_rate
     from grb_physics import M_TOV, cold_stable_ns_mask
 
@@ -82,7 +82,7 @@ def _build_setup(bns_a_path):
     w = bns["weights"]
     Z_grid = np.unique(Z)
 
-    cls = classify_bns_2024(m1, m2)
+    cls = bns_display_classes(m1, m2)
     mask = cls["sbGRB + blue KN"]
     assert mask.any(), "sbGRB + blue KN class is empty on BNS A; setup is broken"
 
@@ -292,7 +292,7 @@ def test_sbGRB_rate_dip_redshift_binning_invariant(bns_a_path):
     (``smooth_sigma * redshift_step = 0.30``): ``smooth_sigma=30`` at
     ``dz=0.01`` (the production setting) and ``smooth_sigma=60`` at
     ``dz=0.005``.  This is the same low-pass the cyan plot in
-    ``plots/rate_bns_by_class`` actually applies.
+    ``plots/04_rates/rates_01_bns_vs_z_by_class`` actually applies.
     """
     setup = _build_setup(bns_a_path)
 

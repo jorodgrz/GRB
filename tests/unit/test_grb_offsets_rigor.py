@@ -2,13 +2,13 @@
 
 Complements ``tests/sections/test_section_08_offsets.py`` (smoke
 tests on Hernquist closed forms), ``tests/unit/test_phase4_helpers.py``
-(vectorised-vs-legacy KS, mixed-hosts regression, offset_cdf_by_class),
+(zero-kick and unbound limits of the vectorised integrator),
 and the literature-anchor block in
 ``tests/anchors/test_literature_anchors.py`` (Hernquist 1990 Eq. 38,
 host-model parameters, observed-offset arrays).  This file fills the
 gaps: per-function bodies, dispatch branches inside the analytic and
 vectorised orbit integrators, the public ``compute_offset*`` and
-``assign_host_by_delay`` partitions, and ``weighted_offset_cdf``
+``host_weight_by_delay`` partitions, and ``weighted_offset_cdf``
 filtering.
 
 References cited inline per test: Hernquist (1990) ApJ 356, 359
@@ -855,55 +855,6 @@ def test_verlet_energy_error_is_second_order_convergent():
 # ---------------------------------------------------------------------------
 def _unused_import_guard():  # pragma: no cover
     _ = warnings
-
-
-def test_published_kn_offsets_recover_from_angular_measurements():
-    """Skobe's kpc column should follow from theta x scale under their WMAP9.
-
-    Seven of the nine reproduce to better than 0.5 percent, which confirms we
-    read the physical column and not the host-normalised one.  The two
-    lowest-redshift events (170817A, 230307A) are excluded: their host
-    distances are not redshift-only inferences, which is exactly why the
-    project rescales the published kpc rather than reconverting from angle.
-    """
-    from grb_offsets import (
-        CATALOG_COSMOLOGY,
-        OBSERVED_LGRB_KN_NAMES,
-        OBSERVED_LGRB_KN_OFFSETS_ARCSEC,
-        OBSERVED_LGRB_KN_OFFSETS_KPC_WMAP9,
-        OBSERVED_LGRB_KN_REDSHIFTS,
-        OBSERVED_SGRB_KN_NAMES,
-        OBSERVED_SGRB_KN_OFFSETS_ARCSEC,
-        OBSERVED_SGRB_KN_OFFSETS_KPC_WMAP9,
-        OBSERVED_SGRB_KN_REDSHIFTS,
-    )
-
-    peculiar_velocity_dominated = {"170817A", "230307A"}
-    checked = 0
-    for names, arcsec, redshifts, published in [
-        (
-            OBSERVED_SGRB_KN_NAMES,
-            OBSERVED_SGRB_KN_OFFSETS_ARCSEC,
-            OBSERVED_SGRB_KN_REDSHIFTS,
-            OBSERVED_SGRB_KN_OFFSETS_KPC_WMAP9,
-        ),
-        (
-            OBSERVED_LGRB_KN_NAMES,
-            OBSERVED_LGRB_KN_OFFSETS_ARCSEC,
-            OBSERVED_LGRB_KN_REDSHIFTS,
-            OBSERVED_LGRB_KN_OFFSETS_KPC_WMAP9,
-        ),
-    ]:
-        scale = kpc_per_arcsec(redshifts, cosmology=CATALOG_COSMOLOGY)
-        for name, theta, sc, kpc in zip(names, arcsec, scale, published):
-            if name in peculiar_velocity_dominated:
-                continue
-            assert theta * sc == pytest.approx(kpc, rel=5e-3), (
-                f"{name}: {theta} arcsec x {sc} kpc/arcsec = {theta * sc}, "
-                f"but Table 2 publishes {kpc} kpc."
-            )
-            checked += 1
-    assert checked == 7
 
 
 # ---------------------------------------------------------------------------
