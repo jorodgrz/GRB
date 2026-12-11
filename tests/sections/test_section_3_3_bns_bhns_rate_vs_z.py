@@ -1,4 +1,4 @@
-"""Section 7 of grb_main.ipynb: BNS and BHNS R(z) per class, two panels.
+"""Section 3.3 of grb_main.ipynb: BNS and BHNS R(z) per class, two panels.
 
 Source-level checks on the cell: star formation starts at z = 14 (Levina et
 al. 2026, v2, Secs. II.1 and IV.1.1), the BHNS spin grid stays inside the
@@ -14,7 +14,7 @@ import json
 import os
 import re
 
-from grb_physics import A_BH_FID
+from grb_classification import A_BH_FID
 
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 _NB_PATH = os.path.join(_REPO_ROOT, "grb_main.ipynb")
@@ -28,7 +28,7 @@ def _cell_7():
         for c in nb["cells"]
         if c["cell_type"] == "code" and "rates_09_bns_bhns_vs_z_two_panel" in "".join(c["source"])
     ]
-    assert len(cells) == 1, f"expected one Section 7 code cell, found {len(cells)}"
+    assert len(cells) == 1, f"expected one Section 3.3 code cell, found {len(cells)}"
     return cells[0]
 
 
@@ -36,7 +36,7 @@ def test_star_formation_starts_at_z14():
     src = _cell_7()
     assert "max_redshift=Z_FIRST_SF_LEVINA26" in src
     assert "z_first_SF=Z_FIRST_SF_LEVINA26" in src
-    assert "cosmology=PLANCK15" in src
+    assert "cosmology=COSMOLOGY" in src
 
 
 def test_spin_grid_inside_foucart_calibration_range():

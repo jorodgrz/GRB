@@ -23,11 +23,10 @@ Pure module-level invariants over `grb_*.py`. No `data/`, no
 
 | File | Covers |
 |---|---|
-| `test_grb_{classify,io,offsets,physics,rates}_rigor.py` | Behaviour and edge cases of each module |
+| `test_grb_{classify,io,offsets,physics,rates}_rigor.py` | Behaviour and edge cases of each module; `classify` and `physics` cover `grb_classification` and the channel code in `grb_population` |
 | `test_physics.py` | Foucart 2018, Kruger and Foucart 2020 |
 | `test_bns_scheme_chen_gottlieb.py` | Edge cases of the Chen and Gottlieb (2026) BNS scheme and its display classes |
 | `test_isco.py` | `r_isco` against Bardeen et al. (1972) |
-| `test_classify_asserts.py` | Runtime asserts in `grb_classify` (`m_thresh`, `k_thresh`) |
 | `test_class_channel_split.py` | Per-class per-channel split invariants |
 | `test_grb_io.py` | Loaders against synthetic HDF5 |
 | `test_tng_sfrd.py` | TNG S(Z,z) tables as cosmic-integration input |
@@ -47,19 +46,20 @@ Thin smoke tests aligned with the figures in
 
 | Section | File | Notebook figure |
 |---|---|---|
-| 1 | `test_section_01_mass_plane.py` | Mass plane, BNS and BHNS |
-| 3 | `test_section_03_delay_times.py` | Delay-time distributions by class |
-| 3c | `test_section_03c_sbgrb_delay_grid.py` | sbGRB delay times across the 20 models |
-| 3f | `test_section_03f_sbgrb_channels_alpha_ce.py` | sbGRB channels along the alpha_CE sequence |
-| 4 | `test_section_04_mssfr.py` | Cosmic-integration setup |
-| 5 | `test_section_05_metallicity_efficiency.py` | eta(Z) per class |
-| 6 | `test_section_06_lvk_rate_comparison.py` | BNS R(z=0) per class, against LVK |
-| 6, 7 | `test_section_06_07_rate_quote_smoothing.py` | Quoted R(z=0) come from unsmoothed arrays |
-| 6c | `test_section_06c_sbgrb_vs_swift.py` | sbGRB rate against Swift, Du, P&S, LVK |
-| 7 | `test_section_07_bhns_spin.py`, `test_section_07_lvk_rate_comparison.py` | BNS and BHNS R(z) per class (two panels, spin band); BHNS against LVK |
-| 8 | `test_section_08_offsets.py` | Integrated host offsets |
-| 11 | `test_section_11_model_grid_scan.py` | 20-model grid scan |
-| 12 | `test_section_12_classification_scheme.py` | Classification decision tree |
+| 1.1 | `test_section_1_1_population.py` | Load, failed-CE drop, cold-stability cut |
+| 2.1 | `test_section_2_1_classes.py` | Class assignment and weighted shares |
+| 2.2 | `test_section_2_2_decision_tree.py` | Classification decision tree |
+| 2.3 | `test_section_2_3_mass_plane.py` | Mass plane, BNS and BHNS |
+| 3 | `test_section_3_rate_quote_smoothing.py` | Quoted R(z=0) come from unsmoothed arrays |
+| 3.1 | `test_section_3_1_mssfr.py` | Cosmic-integration setup |
+| 3.2 | `test_section_3_2_metallicity_efficiency.py` | eta(Z) per class |
+| 3.3 | `test_section_3_3_bns_bhns_rate_vs_z.py`, `test_section_3_3_bns_lvk_rate_comparison.py`, `test_section_3_3_bhns_lvk_rate_comparison.py` | R(z) per class (two panels, spin band); BNS and BHNS R(z=0) against LVK |
+| 3.4 | `test_section_3_4_model_grid_scan.py` | 20-model grid scan |
+| 3.5 | `test_section_3_5_sbgrb_vs_swift.py` | sbGRB rate against Swift, Du, P&S, LVK |
+| 4.1 | `test_section_4_1_delay_times.py` | Delay-time distributions by class |
+| 4.2 | `test_section_4_2_sbgrb_delay_grid.py` | sbGRB delay times across the 20 models |
+| 4.3 | `test_section_4_3_sbgrb_channels_alpha_ce.py` | sbGRB channels along the alpha_CE sequence |
+| 5 | `test_section_5_offsets.py` | Integrated host offsets (5.1 kpc, 5.2 host-normalised) |
 
 `_model_cache.py` is a shared helper (per-model rate cache), not a test file.
 
@@ -91,7 +91,7 @@ Runs locally via `make test`; in CI only on manual `workflow_dispatch`.
 | `test_notebook_output_vs_literature.py` | Notebook outputs against published bands |
 | `test_offset_tail_provenance.py` | Origin of the wide offset tail |
 | `test_rate_class_shape.py` | R(z) shape on real Model A data |
-| `test_section_01_mass_plane_realdata.py` | Section 1 panels on real data |
+| `test_section_2_3_mass_plane_realdata.py` | Section 2.3 panels on real data |
 | `test_sspc_cross_check.py` | R(z) against an independent SSPC convolution |
 
 ## Markers
@@ -114,7 +114,7 @@ Defined in [pyproject.toml](../pyproject.toml) under
 ```bash
 make smoke                                 # fast PR set
 make coverage                              # unit + anchors with 70 percent floor
-pytest -m section_5                        # Section 5 tests only
+pytest -m section_5                        # Section 5 (offsets) tests only
 pytest -m "unit and not slow"              # all fast unit tests
 pytest tests/integration/ -m requires_data # data-bound integration only
 ```

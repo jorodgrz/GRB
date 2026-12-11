@@ -1,4 +1,4 @@
-"""Section 12 of grb_main.ipynb: the classification decision tree.
+"""Section 2.2 of grb_main.ipynb: the classification decision tree.
 
 The figure is a schematic with no COMPAS data, so the risk is drift between
 what the boxes say and what the classifiers do.  These tests pin:
@@ -12,7 +12,7 @@ what the boxes say and what the classifiers do.  These tests pin:
   ``classify_bns_chen_gottlieb`` / ``bns_display_classes`` /
   ``classify_bhns``, with the closed side of each interval as the column
   text draws it;
-- the caption's claim that q_high = 3 never binds after the cold-stability
+- the claim that q_high = 3 never binds after the cold-stability
   cut (q <= 1 / (k_3 - 1) = 2.33);
 - that every box title resolves through ``GRID_CLASS_LABELS`` ->
   ``CLASS_LABELS`` -> ``CLASS_LABELS_SHORT``, as the cell builds it.
@@ -26,22 +26,20 @@ import os
 import numpy as np
 import pytest
 
-from grb_classify import (
+from grb_classification import (
     BNS_NO_GRB,
     GRID_CLASS_LABELS,
+    K_LS_CG26,
+    K_PC_CG26,
+    K_VL_CG26,
+    MDISK_LONG,
+    MDISK_SHORT,
+    Q_LOW_CG26,
     bns_display_classes,
     classify_bhns,
     classify_bns_chen_gottlieb,
 )
-from grb_physics import (
-    K_LS_CG26,
-    K_PC_CG26,
-    K_VL_CG26,
-    M_TOV,
-    MDISK_LONG,
-    MDISK_SHORT,
-    Q_LOW_CG26,
-)
+from grb_constants import M_TOV
 from grb_plot_style import CLASS_LABELS, CLASS_LABELS_SHORT
 
 _THIS_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -59,7 +57,7 @@ def _cell_12():
         for c in nb["cells"]
         if c["cell_type"] == "code" and "classification_01_decision_tree" in "".join(c["source"])
     ]
-    assert len(cells) == 1, f"expected one Section 12 code cell, found {len(cells)}"
+    assert len(cells) == 1, f"expected one Section 2.2 code cell, found {len(cells)}"
     return cells[0]
 
 

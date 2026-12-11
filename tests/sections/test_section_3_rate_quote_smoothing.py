@@ -8,7 +8,7 @@ BHNS 84 -> 115 Gpc^-3 yr^-1).  The calibration anchor was already
 guarded (``calibrate_mean_mass_evolved`` passes ``smooth_sigma=0``);
 this module pins the same contract for every notebook cell that prints
 or tabulates an R(z=0) value, so the quoted local rates and the
-Section 11 per-model bars (also ``smooth_sigma=0``) cannot drift apart.
+Section 3.4 per-model bars (also ``smooth_sigma=0``) cannot drift apart.
 
 Source-level checks on ``grb_main.ipynb``; no data files needed.
 """

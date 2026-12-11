@@ -259,7 +259,7 @@ def test_mass_ordering_invariant(compas_file):
         out = load_bns(path=compas_file)
         assert (out["m1"] >= out["m2"]).all(), (
             f"{name}: load_bns default did not enforce m1 >= m2; "
-            f"downstream classifiers in grb_classify.py rely on this "
+            f"downstream classifiers in grb_classification.py rely on this "
             f"invariant."
         )
         assert out["population"] == "BNS"
@@ -315,8 +315,8 @@ def test_channel_seed_join_recovers_misaligned_model(compas_file):
     columns aligned to the merging DCO subset, finite, with the five
     Broekgaarden channels forming a weight-complete partition.
     """
-    from grb_classify import FORMATION_CHANNEL_INPUTS, classify_formation_channels
     from grb_io import load_bns_with_channels
+    from grb_population import FORMATION_CHANNEL_INPUTS, classify_formation_channels
 
     out = load_bns_with_channels(path=compas_file, expected_model="L")
     n = out["n_merging"]

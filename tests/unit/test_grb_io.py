@@ -345,9 +345,9 @@ def test_match_sn_to_dco_warns_on_unmatched(synthetic_kicks_unmatched_path):
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Loader return-dict carries `model` and `ns_max` (Section 11 prereq)
+# Loader return-dict carries `model` and `ns_max` (Section 3.4 prereq)
 # ─────────────────────────────────────────────────────────────────────
-# The Section 11 grid scan of grb_main.ipynb iterates over all 20
+# The Section 3.4 grid scan of grb_main.ipynb iterates over all 20
 # Broekgaarden+ 2021 models and feeds bns['ns_max'] straight into classify_grid.
 # These tests pin (a) the round-trip from the embedded HDF5 attribute
 # to the loader output dict and (b) the model-substitution defense on

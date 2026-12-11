@@ -1,6 +1,6 @@
 """Unit invariants for per-class per-channel R(z) splits.
 
-The Section 11 channel shares of R(z=0) rest on splitting the sample by
+The Section 3.4 channel shares of R(z=0) rest on splitting the sample by
 GRB class and formation channel and running ``compute_merger_rate`` per
 cell, with an empty-cell short-circuit.  This file tests those building
 blocks on synthetic input so a regression trips on every PR via ``make smoke``, instead of
@@ -19,8 +19,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from grb_physics import MISALIGNMENT_SYSTEMATIC_FACTOR
-from grb_rates import apply_bhns_misalignment
+from grb_rates import MISALIGNMENT_SYSTEMATIC_FACTOR, apply_bhns_misalignment
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -236,7 +235,7 @@ def test_misalignment_commutes_with_channel_split():
         == apply_bhns_misalignment(sum_ch R_intrinsic_cell)
 
     which only holds because the misalignment correction is a scalar
-    multiplier (see ``grb_physics.MISALIGNMENT_SYSTEMATIC_FACTOR``).  This test pins the
+    multiplier (see ``grb_rates.MISALIGNMENT_SYSTEMATIC_FACTOR``).  This test pins the
     commutativity in isolation, so a future change that makes the
     correction redshift- or mass-dependent will trip here before it
     silently breaks the per-cell decomposition.

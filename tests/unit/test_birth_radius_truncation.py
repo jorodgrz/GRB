@@ -1,6 +1,6 @@
 """Confining births to a finite radius must renormalise, not clip.
 
-``r_birth_max_re`` is the Section 8 birth-profile edge: the fiducial scatters
+``r_birth_max_re`` is the Section 5 birth-profile edge: the fiducial scatters
 binaries along the full Hernquist stellar light, which reaches hundreds of kpc,
 and the alternative confines them to the star-forming body.  The cut has to
 reshape the distribution inside the cut rather than pile the rejected draws onto

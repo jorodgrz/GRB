@@ -5,18 +5,21 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from grb_classify import (
+from grb_classification import (
     BNS_DISPLAY_CLASSES,
     BNS_NO_GRB,
     BNS_SCHEME_DEFAULT,
     BNS_SCHEMES,
+    K_LS_CG26,
+    K_PC_CG26,
+    K_VL_CG26,
+    Q_LOW_CG26,
     bns_boundary_lines_chen_gottlieb,
     bns_display_classes,
     classify_bns,
-    classify_bns_2024,
     classify_bns_chen_gottlieb,
 )
-from grb_physics import K_LS_CG26, K_PC_CG26, K_VL_CG26, M_TOV, Q_LOW_CG26
+from grb_constants import M_TOV
 
 
 def _masses(M_tot, q):
@@ -76,21 +79,6 @@ def test_unordered_thresholds_raise(k_vl, k_ls, k_pc):
         classify_bns_chen_gottlieb([1.3], [1.3], k_vl=k_vl, k_ls=k_ls, k_pc=k_pc)
 
 
-def test_dispatcher_defaults_to_chen_gottlieb_and_rejects_unknown_names():
-    m1, m2 = _masses([2.5, 2.7, 2.9, 3.3], [1.0, 1.1, 1.3, 1.05])
-    assert BNS_SCHEME_DEFAULT == "chen_gottlieb26"
-    ref = classify_bns_chen_gottlieb(m1, m2)
-    got = classify_bns(m1, m2)
-    assert got.keys() == ref.keys()
-    for k in ref:
-        np.testing.assert_array_equal(got[k], ref[k])
-    old = classify_bns(m1, m2, scheme="gottlieb24")
-    assert old.keys() == classify_bns_2024(m1, m2).keys()
-    assert set(BNS_SCHEMES) == {"gottlieb24", "chen_gottlieb26"}
-    with pytest.raises(ValueError, match="unknown BNS scheme"):
-        classify_bns(m1, m2, scheme="perna25")
-
-
 def test_display_classes_merge_both_no_grb_outcomes_and_partition():
     rng = np.random.default_rng(1)
     m1 = rng.uniform(1.1, 2.2, 5000)
@@ -114,3 +102,16 @@ def test_boundary_lines_sit_on_the_class_edges():
         assert (y >= x).all()
     xq, yq = b["q"]
     assert np.allclose(yq, Q_LOW_CG26 * xq) and (xq + yq >= K_PC_CG26 * M_TOV).all()
+
+
+def test_dispatcher_defaults_to_chen_gottlieb_and_rejects_unknown_names():
+    m1, m2 = np.array([1.4, 1.9]), np.array([1.3, 1.5])
+    assert BNS_SCHEME_DEFAULT == "chen_gottlieb26"
+    assert set(BNS_SCHEMES) == {"chen_gottlieb26"}
+    default = classify_bns(m1, m2)
+    direct = classify_bns_chen_gottlieb(m1, m2)
+    assert default.keys() == direct.keys()
+    for key in direct:
+        np.testing.assert_array_equal(default[key], direct[key])
+    with pytest.raises(ValueError, match="unknown BNS scheme"):
+        classify_bns(m1, m2, scheme="no_such_scheme")

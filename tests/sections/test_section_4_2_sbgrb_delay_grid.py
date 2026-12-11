@@ -1,6 +1,6 @@
-"""Section 3c: sbGRB + blue KN delay times across the 20-model grid.
+"""Section 4.2: sbGRB + blue KN delay times across the 20-model grid.
 
-The fitted indices are what the caption quotes, so the real-data test pins
+The fitted indices are what the cell prints, so the real-data test pins
 them: Model A under both weightings, the range and median over the 19
 summarised models (E excluded at ESS 43), F as the one model steeper than
 t^-2, the two shallower than t^-1, and the per-decade curvature of Model A.
@@ -35,12 +35,12 @@ def _cell_3c():
         nb = json.load(fh)
     cells = ["".join(c["source"]) for c in nb["cells"] if c["cell_type"] == "code"]
     hits = [s for s in cells if "delay_times_04_sbgrb_20models_vs_literature" in s]
-    assert len(hits) == 1, "expected exactly one Section 3c code cell"
+    assert len(hits) == 1, "expected exactly one Section 4.2 code cell"
     return hits[0]
 
 
 @pytest.mark.unit
-def test_section_3c_cell_fits_from_the_dpdt_maximum():
+def test_section_4_2_cell_fits_from_the_dpdt_maximum():
     src = _cell_3c()
     assert "weighted_kde_per_dex" in src
     assert "KDE_BW_DEX = 0.04" in src
@@ -48,21 +48,21 @@ def test_section_3c_cell_fits_from_the_dpdt_maximum():
     assert "np.argmax(_d / _x)" in src, "start at the dp/dt maximum, not the per-dex one"
     assert "T_FIT_HI_MYR = T_DELAY_MAX_MYR" in src, "fit support matches the literature lines"
     assert "errorbar" not in src, "model indices are drawn without bars"
-    assert "np.polyfit" not in src, "3c fits the unbinned sample, not bins"
+    assert "np.polyfit" not in src, "4.2 fits the unbinned sample, not bins"
     assert "cold_stable_ns_mask" in src
     assert "(mathrm{Gyr})" in src.replace("\\", ""), "abscissa is in Gyr"
     assert "mathrm{Gyr}^{-1}" in src.replace("\\", ""), "ordinate is dp/dt in Gyr^-1"
-    assert "SGRB_DTD_POWERLAW_LITERATURE" in src, "literature comes from grb_rates"
+    assert "SGRB_DTD_POWERLAW_LITERATURE" in src, "literature comes from grb_delay_times"
     assert "cosmic_sf_mass_fraction_per_grid_point" in src
     assert "ax_a" not in src, "the indices are printed, not drawn"
-    # Middle panel: published tau_min on the top panel's time axis, read from grb_rates.
+    # Middle panel: published tau_min on the top panel's time axis, read from grb_delay_times.
     assert "ax_m.sharex(ax_c)" in src
     assert "'tau_min_range_Gyr' in _r" in src and "'tau_min_max_Gyr' in _r" in src
     assert "Published $\\tau_\\mathrm{min}$" in src
 
 
 @pytest.mark.unit
-def test_section_3c_omits_model_f_from_the_curves_only():
+def test_section_4_2_omits_model_f_from_the_curves_only():
     """F (paper-I key EH) is left off the dp/dt panel but is still fitted.
 
     The curve loop runs over the omission list, the fits over every model, and
@@ -80,9 +80,10 @@ def test_section_3c_omits_model_f_from_the_curves_only():
 
 
 def _load_sb():
-    from grb_classify import classify_bns
+    from grb_classification import classify_bns
+    from grb_constants import M_TOV
     from grb_io import ALL_MODEL_SUFFIXES, filter_systems, load_bns
-    from grb_physics import M_TOV, cold_stable_ns_mask
+    from grb_population import cold_stable_ns_mask
 
     out = {}
     for s in ALL_MODEL_SUFFIXES:
@@ -104,7 +105,7 @@ def _peak(t, w):
 
 
 def _fit(t, w):
-    from grb_rates import powerlaw_index_mle
+    from grb_delay_times import powerlaw_index_mle
 
     t_pk = _peak(t, w)
     return t_pk, powerlaw_index_mle(t, w, t_pk, T_FIT_HI_MYR)[0]
@@ -112,7 +113,7 @@ def _fit(t, w):
 
 @pytest.mark.requires_data
 @pytest.mark.slow
-def test_section_3c_every_model_has_complete_delay_times():
+def test_section_4_2_every_model_has_complete_delay_times():
     for s, (t, w) in _load_sb().items():
         assert t.size > 0, s
         assert np.all(np.isfinite(t) & (t > 0)), s
@@ -122,7 +123,7 @@ def test_section_3c_every_model_has_complete_delay_times():
 
 @pytest.mark.requires_data
 @pytest.mark.slow
-def test_section_3c_fitted_indices_match_caption():
+def test_section_4_2_fitted_indices_are_pinned():
     r = {s: _fit(t, w) for s, (t, w) in _load_sb().items()}
     assert all(np.isfinite(a) for _, a in r.values()), "every model is fitted"
     a = {s: x[1] for s, x in r.items() if s not in NOT_SUMMARISED}
@@ -149,7 +150,7 @@ def test_section_3c_fitted_indices_match_caption():
 
 
 def _alpha_scipy(t, w, t_lo, t_hi=T_FIT_HI_MYR):
-    """Weighted truncated power-law MLE written out, without grb_rates."""
+    """Weighted truncated power-law MLE written out, without grb_delay_times."""
     from scipy.optimize import minimize_scalar
 
     s = (t >= t_lo) & (t <= t_hi)
@@ -164,16 +165,17 @@ def _alpha_scipy(t, w, t_lo, t_hi=T_FIT_HI_MYR):
 
 @pytest.mark.requires_data
 @pytest.mark.slow
-def test_section_3c_indices_reproduced_by_an_independent_likelihood():
+def test_section_4_2_indices_reproduced_by_an_independent_likelihood():
     """A, B and the two shallowest (H, J) indices, refitted with scipy.
 
     Paper-I keys F and alpha10 print as paper-II H and J.  Peaks and indices are
-    the Section 3c table values; the tolerances cover one step of the KDE grid,
+    the Section 4.2 table values; the tolerances cover one step of the KDE grid,
     which moves B's weight above the peak by 0.001.
     """
-    from grb_classify import classify_bns
+    from grb_classification import classify_bns
+    from grb_constants import M_TOV
     from grb_io import filter_systems, load_bns
-    from grb_physics import M_TOV, cold_stable_ns_mask
+    from grb_population import cold_stable_ns_mask
 
     expected = {
         "A": (41.9, 0.873, -1.322),
@@ -197,10 +199,10 @@ def test_section_3c_indices_reproduced_by_an_independent_likelihood():
 
 @pytest.mark.requires_data
 @pytest.mark.slow
-def test_section_3c_model_a_tail_curves():
-    """The caption's curvature statement: the decade after the peak is steeper
+def test_section_4_2_model_a_tail_curves():
+    """The pinned curvature statement: the decade after the peak is steeper
     than the 0.1 to 14.1 Gyr tail, so the peak-start index sits between them."""
-    from grb_rates import powerlaw_index_mle
+    from grb_delay_times import powerlaw_index_mle
 
     t, w = _load_sb()["A"]
     t_pk, a = _fit(t, w)
@@ -214,15 +216,13 @@ def test_section_3c_model_a_tail_curves():
 @pytest.mark.requires_data
 @pytest.mark.requires_compas
 @pytest.mark.slow
-def test_section_3c_every_model_shallower_than_ps26_and_zevin():
-    """The caption's comparison: every summarised index apart from F's, under
+def test_section_4_2_every_model_shallower_than_ps26_and_zevin():
+    """The pinned comparison: every summarised index apart from F's, under
     either metallicity weighting, is shallower than the PS26 90 percent
     intervals and the Zevin range, and Model A's cosmic-Z index is -1.14 on
     the TNG100-1 table (-1.13 and -1.15 on TNG50-1 and TNG300-1)."""
+    from grb_delay_times import SGRB_DTD_POWERLAW_LITERATURE as lit
     from grb_io import METALLICITY_GRID
-    from grb_rates import (
-        SGRB_DTD_POWERLAW_LITERATURE as lit,
-    )
     from grb_rates import cosmic_sf_mass_fraction_per_grid_point
 
     grid = METALLICITY_GRID[np.concatenate(([True], np.diff(METALLICITY_GRID) != 0))]
@@ -256,7 +256,7 @@ def test_section_3c_every_model_shallower_than_ps26_and_zevin():
             a300 = _fit(t, w * F_box["TNG300-1"][k] * grid.size)[1]
             assert a50 == pytest.approx(-1.127, abs=0.002)
             assert a300 == pytest.approx(-1.150, abs=0.002)
-        if s == "EH":  # paper-II F, steeper than everything (caption)
+        if s == "EH":  # paper-II F, steeper than everything
             assert c < steepest_allowed
             continue
         grid_a.append(_fit(t, w)[1])
@@ -267,9 +267,10 @@ def test_section_3c_every_model_shallower_than_ps26_and_zevin():
 
 
 def _load_Z(s):
-    from grb_classify import classify_bns
+    from grb_classification import classify_bns
+    from grb_constants import M_TOV
     from grb_io import filter_systems, load_bns
-    from grb_physics import M_TOV, cold_stable_ns_mask
+    from grb_population import cold_stable_ns_mask
 
     b = load_bns(os.path.join(_DATA, f"COMPASCompactOutput_BNS_{s}.h5"), expected_model=s)
     b = filter_systems(b, cold_stable_ns_mask(b["m1"], b["m2"], m_tov=M_TOV))
@@ -277,7 +278,7 @@ def _load_Z(s):
 
 
 @pytest.mark.unit
-def test_section_3c_cell_runs_the_ps26_forward_model():
+def test_section_4_2_cell_runs_the_ps26_forward_model():
     src = _cell_3c()
     assert "fit_pracchia_salafia_2026_powerlaw" in src and "sfr_delay_convolution_shape" in src
     assert "np.logspace(np.log10(0.005), np.log10(3.0)" in src, "tau_min grid follows PS26 prior"
@@ -287,16 +288,12 @@ def test_section_3c_cell_runs_the_ps26_forward_model():
 @pytest.mark.requires_data
 @pytest.mark.requires_compas
 @pytest.mark.slow
-def test_section_3c_ps26_framework_returns_model_tail_index_for_model_a():
+def test_section_4_2_ps26_framework_returns_model_tail_index_for_model_a():
     """Under Madau and Fragos star formation, PS26's power law recovers Model A's
     tail index; under the TNG100-1 SFR the models use, it is shallower still.
     The templates use Madau and Fragos in both cases, as PS26 do."""
-    from grb_rates import (
-        fit_pracchia_salafia_2026_powerlaw,
-        madau_fragos_2017_sfr,
-        sfr_delay_convolution_shape,
-        tng_sfr_callable,
-    )
+    from grb_delay_times import fit_pracchia_salafia_2026_powerlaw, sfr_delay_convolution_shape
+    from grb_rates import madau_fragos_2017_sfr, tng_sfr_callable
 
     mf_sfr = madau_fragos_2017_sfr
     t, w = _load_sb()["A"]

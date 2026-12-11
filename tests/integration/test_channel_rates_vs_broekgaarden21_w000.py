@@ -33,13 +33,13 @@ import h5py
 import numpy as np
 import pytest
 
-from grb_classify import FORMATION_CHANNEL_INPUTS, classify_formation_channels
 from grb_io import (
     ALL_MODEL_SUFFIXES,
     METALLICITY_GRID,
     load_bhns_with_channels,
     load_bns_with_channels,
 )
+from grb_population import FORMATION_CHANNEL_INPUTS, classify_formation_channels
 
 _REDSHIFT_STEP = 0.001
 _TOTAL_RATIO = (0.96, 1.01)

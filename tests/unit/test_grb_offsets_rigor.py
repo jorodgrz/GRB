@@ -1,6 +1,6 @@
 """Behaviour and edge-case tests for ``grb_offsets``.
 
-Complements ``tests/sections/test_section_08_offsets.py`` (smoke
+Complements ``tests/sections/test_section_5_offsets.py`` (smoke
 tests on Hernquist closed forms), ``tests/unit/test_phase4_helpers.py``
 (zero-kick and unbound limits of the vectorised integrator),
 and the literature-anchor block in
@@ -57,8 +57,8 @@ def test_kpc_per_arcsec_matches_astropy():
     from astropy import units
     from astropy.cosmology import FlatLambdaCDM
 
+    from grb_constants import COSMOLOGY
     from grb_offsets import CATALOG_COSMOLOGY
-    from grb_physics import COSMOLOGY
 
     for cosmo in (COSMOLOGY, CATALOG_COSMOLOGY, FlatLambdaCDM(H0=70.0, Om0=0.3)):
         for z in [0.0098, 0.065, 0.1341, 0.356, 0.554, 1.0, 2.5]:
@@ -343,7 +343,7 @@ def test_classical_ad_pvalues_track_the_band_for_a_wide_tailed_model():
 
     Gold keeps almost none of BRIGHT's widest bursts, so a tail-heavy model is
     least consistent there and most consistent with the uncertainty-broadened
-    edge.  That ordering is what Section 8 reports, and it is the reason a single
+    edge.  That ordering is what Section 5 reports, and it is the reason a single
     p-value against the middle curve is misleading.
     """
     rng = np.random.default_rng(3)
@@ -508,7 +508,7 @@ def test_verlet_energy_error_is_bounded_not_secular():
     Integrating an eccentric bound orbit for 3x as many periods must not grow
     the energy error more than mildly: a non-symplectic scheme (e.g. RK4 at the
     same step size) drifts linearly with orbit count, which would bias the
-    delay-time-dependent offset the Section 8 figure reads.  This pins the
+    delay-time-dependent offset the Section 5 figure reads.  This pins the
     reason the integrator is symplectic.
     """
     from grb_offsets import (

@@ -1,6 +1,6 @@
-"""Real-data audit for Section 1 of ``grb_main.ipynb`` (BNS + BHNS mass-plane panels).
+"""Real-data audit for Section 2.3 of ``grb_main.ipynb`` (BNS + BHNS mass-plane panels).
 
-The two Section 1 panels are the project's headline figures: the
+The two Section 2.3 panels are the project's headline figures: the
 Gottlieb (2024) classifier underlay on the (M2, M1) BNS plane and on
 the (M_NS, M_BH) BHNS plane, with a STROOPWAFEL-weighted 2D mass
 histogram on top.  The tests in this file lock the
@@ -34,23 +34,17 @@ import h5py as h5
 import numpy as np
 import pytest
 
-from grb_classify import (
-    bns_display_classes,
-    classify_bhns,
-)
+from grb_classification import bns_display_classes, classify_bhns
+from grb_constants import M_TOV
 from grb_io import (
     filter_systems,
     load_bhns_with_channels,
     load_bns_with_channels,
 )
-from grb_physics import (
-    M_TOV,
-    cold_stable_bhns_mask,
-    cold_stable_ns_mask,
-)
+from grb_population import cold_stable_bhns_mask, cold_stable_ns_mask
 
 # ─────────────────────────────────────────────────────────────────────
-# Section 1 panel extents (must match the literals in ``grb_main.ipynb``).
+# Section 2.3 panel extents (must match the literals in ``grb_main.ipynb``).
 # Duplicated here so a regression in the notebook breaks this test
 # rather than silently shifting the panel limits.
 # ─────────────────────────────────────────────────────────────────────
@@ -73,7 +67,7 @@ _BHNS_CLASS_KEYS = [
 
 @pytest.fixture(scope="module")
 def bns_modelA_fiducial(bns_a_path):
-    """Section 0's fiducial BNS sample: raw COMPAS masses + cold-stability cut."""
+    """Section 1.1's fiducial BNS sample: raw COMPAS masses + cold-stability cut."""
     bns = load_bns_with_channels(path=bns_a_path)
     bns = filter_systems(bns, cold_stable_ns_mask(bns["m1"], bns["m2"], m_tov=M_TOV))
     return {
@@ -87,7 +81,7 @@ def bns_modelA_fiducial(bns_a_path):
 
 @pytest.fixture(scope="module")
 def bhns_modelA_fiducial(bhns_a_path):
-    """Section 0's fiducial BHNS sample: raw M_NS + cold-stability cut on the NS."""
+    """Section 1.1's fiducial BHNS sample: raw M_NS + cold-stability cut on the NS."""
     bhns = load_bhns_with_channels(path=bhns_a_path)
     bhns = filter_systems(bhns, cold_stable_bhns_mask(bhns["M_BH"], bhns["M_NS"], m_tov=M_TOV))
     return {
@@ -106,12 +100,9 @@ def bhns_modelA_fiducial(bhns_a_path):
 def test_bns_a_metadata_matches_modelA(bns_a_path):
     """``load_bns_with_channels`` with ``expected_model='A'`` accepts Model A HDF5.
 
-    Section 0 of ``grb_main.ipynb`` does not currently pass
-    ``expected_model='A'`` / ``expected_ns_max=2.5`` to its loader
-    calls.  This test exercises the kwarg-validation path the loader
-    already supports; together with the notebook patch in the same
-    PR (``notebook_followup`` todo), Section 0 will fail loudly on a
-    drift between the embedded HDF5 attribute and the figure caption.
+    Section 1.1 of ``grb_main.ipynb`` passes ``expected_model='A'`` and
+    ``expected_ns_max=2.5`` to its loaders, so a file whose embedded HDF5
+    attributes drift from Model A fails loudly.  This exercises that path.
     """
     out = load_bns_with_channels(path=bns_a_path, expected_model="A", expected_ns_max=_NS_MAX_BNS)
     # When the HDF5 carries the embedded ``model`` attribute (set by
@@ -153,9 +144,9 @@ def test_bns_a_wrong_expected_model_raises(bns_a_path):
 
 @pytest.mark.requires_data
 def test_bns_cut_enforces_m_tov_and_preserves_mass_ordering(bns_modelA_fiducial):
-    """The cold-stability cut leaves the invariants Section 1 relies on.
+    """The cold-stability cut leaves the invariants Section 2.3 relies on.
 
-    The Section 1 BNS panel bins the sample on [m_min, M_TOV]^2 with
+    The Section 2.3 BNS panel bins the sample on [m_min, M_TOV]^2 with
     the top edge pinned on M_TOV; a component above M_TOV would fall
     off the grid and break the exact weight conservation.  The cut
     guarantees ``m_i <= M_TOV`` by construction, and the loader's
@@ -181,7 +172,7 @@ def test_bhns_cut_enforces_M_NS_at_m_tov(bhns_modelA_fiducial):
     M_NS = bhns_modelA_fiducial["M_NS"]
     assert M_NS.max() <= M_TOV + 1e-6, (
         f"max(M_NS) = {M_NS.max()} > M_TOV + 1e-6; the cold-stability "
-        f"cut did not remove all above-M_TOV NS components.  Section 1 "
+        f"cut did not remove all above-M_TOV NS components.  Section 2.3 "
         f"BHNS histogram would drop weight off the top NS bin edge."
     )
     assert M_NS.min() > 0, "Cut NS mass has non-positive entries."
@@ -195,15 +186,15 @@ def test_bhns_cut_enforces_M_NS_at_m_tov(bhns_modelA_fiducial):
 # ─────────────────────────────────────────────────────────────────────
 @pytest.mark.requires_data
 def test_bns_histogram_is_actually_weighted_on_real_sample(bns_modelA_fiducial):
-    """The Section 1 BNS histogram must change when weights are stripped.
+    """The Section 2.3 BNS histogram must change when weights are stripped.
 
-    Section 1's BNS panel feeds STROOPWAFEL weights into
+    Section 2.3's BNS panel feeds STROOPWAFEL weights into
     ``np.histogram2d(..., weights=w_bns)``.  A careless ``np.ones_like``
     would compile and run but silently misrepresent the population.
     Build the panel's histogram twice on the real sample -- once with
     weights, once with unit weights -- and assert the two normalised
     bin fields differ by more than 5 percent in L1 norm on the
-    M_TOV-anchored 0.02 Msun grid Section 1 uses.
+    M_TOV-anchored 0.02 Msun grid Section 2.3 uses.
     """
     m1 = bns_modelA_fiducial["m1"]
     m2 = bns_modelA_fiducial["m2"]
@@ -220,7 +211,7 @@ def test_bns_histogram_is_actually_weighted_on_real_sample(bns_modelA_fiducial):
     Hu_norm = Hu / Hu.sum()
     l1 = float(np.abs(Hw_norm - Hu_norm).sum())
     assert l1 > 0.05, (
-        f"Weighted and unweighted Section 1 BNS histograms differ by "
+        f"Weighted and unweighted Section 2.3 BNS histograms differ by "
         f"L1 = {l1:.4f}; expected > 0.05.  If this fails, either the "
         f"STROOPWAFEL weights are uniform (which they should not be "
         f"for a Broekgaarden+ 2021 sample) or the notebook is "
@@ -230,7 +221,7 @@ def test_bns_histogram_is_actually_weighted_on_real_sample(bns_modelA_fiducial):
 
 @pytest.mark.requires_data
 def test_bhns_histogram_is_actually_weighted_on_real_sample(bhns_modelA_fiducial):
-    """The Section 1 BHNS histogram must change when weights are stripped.
+    """The Section 2.3 BHNS histogram must change when weights are stripped.
 
     Same honesty check as the BNS counterpart, on the (M_NS, M_BH)
     plane.  STROOPWAFEL up-weights low-Z BHNS systems hard, so the
@@ -252,7 +243,7 @@ def test_bhns_histogram_is_actually_weighted_on_real_sample(bhns_modelA_fiducial
     Hu_norm = Hu / Hu.sum()
     l1 = float(np.abs(Hw_norm - Hu_norm).sum())
     assert l1 > 0.05, (
-        f"Weighted and unweighted Section 1 BHNS histograms differ by L1 = {l1:.4f}; expected > 0.05."
+        f"Weighted and unweighted Section 2.3 BHNS histograms differ by L1 = {l1:.4f}; expected > 0.05."
     )
 
 
@@ -295,7 +286,7 @@ def test_class_fractions_on_fiducial_sample_are_valid_and_sbGRB_rises(
 ):
     """BNS / BHNS class fractions are valid probabilities; sbGRB rises on raw.
 
-    Reproduce Section 0's weighted reduction on the raw fiducial sample.
+    Reproduce Section 1.1's weighted reduction on the raw fiducial sample.
     The four BNS class fractions must lie in [0, 1] and sum to 1, and
     the sbGRB + blue KN (long-lived HMNS) fraction must be substantial
     (> 0.35): the raw COMPAS total-mass distribution peaks lower than
@@ -329,13 +320,13 @@ def test_class_fractions_on_fiducial_sample_are_valid_and_sbGRB_rises(
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Observed GW events lie inside the Section 1 BNS panel.
+# Observed GW events lie inside the Section 2.3 BNS panel.
 # ─────────────────────────────────────────────────────────────────────
 @pytest.mark.requires_data
 def test_observed_gw_events_fall_inside_grid_panel():
     """GW170817 and GW190425 fit inside the BNS panel's plotted [M2, M1] box.
 
-    Light sanity check.  Section 1 annotates star markers at the
+    Light sanity check.  Section 2.3 annotates star markers at the
     Abbott+ 2019/2020 low-spin representative points (which sit inside
     the published 90% CRs); if the panel extent drifts below the M_TOV
     cap (or above the GW190425 secondary mass), the annotations would
@@ -350,10 +341,10 @@ def test_observed_gw_events_fall_inside_grid_panel():
         m2 = event["M2"]
         m1 = event["M1"]
         assert _M2_LO_BNS <= m2 <= _M2_HI_BNS, (
-            f"{name}: M2 = {m2} falls outside the Section 1 BNS panel "
+            f"{name}: M2 = {m2} falls outside the Section 2.3 BNS panel "
             f"M2 extent [{_M2_LO_BNS}, {_M2_HI_BNS}]."
         )
         assert _M1_LO_BNS <= m1 <= _M1_HI_BNS, (
-            f"{name}: M1 = {m1} falls outside the Section 1 BNS panel "
+            f"{name}: M1 = {m1} falls outside the Section 2.3 BNS panel "
             f"M1 extent [{_M1_LO_BNS}, {_M1_HI_BNS}]."
         )

@@ -1,38 +1,11 @@
 """
-Shared physics functions for GRB classification from compact binary mergers.
+Engine classification of BNS and BHNS mergers (methods: engine classification).
 
-Foucart et al. (2018) remnant mass formula, Kruger & Foucart (2020)
-dynamical ejecta fits, NS equation-of-state helpers, and
-Gottlieb et al. (2023, 2024) classification thresholds.
-
-Cosmology
----------
-One cosmology everywhere: ``COSMOLOGY``, the astropy ``Planck15`` instance
-(H0 = 67.74 km/s/Mpc; Om0 = 0.3075 in baryons and cold dark matter plus one
-0.06 eV neutrino, 0.3089 in total, the value IllustrisTNG ran with; radiation
-included).  COMPAS ``FastCosmicIntegration`` defaults to Planck18, so every
-call into it is handed ``COSMOLOGY`` explicitly; look-back times, angular
-scales and the halo critical density read the same object.
-
-Supernova engine
-----------------
-The COMPAS simulations (Broekgaarden et al. 2021, all five Tier-1 models
-A, F, G, J, K) use the Fryer et al. (2012) *delayed* supernova
-explosion mechanism (Broekgaarden+ 2021 Table 1; the rapid prescription
-is Model I, a variation).  The delayed engine under-populates NS
-gravitational masses from 1.65 to 1.80 Msun and leaves [1.70, 1.76)
-Msun exactly empty, inherited from the Fryer 2012 Eqs. 18-20
-remnant-mass jump at M_CO = 3.5 Msun, converted to gravitational mass by
-Eq. 13 (Broekgaarden+ 2021 footnote 3).  The rapid engine does not share the void: Model I populates
-[1.70, 1.76) with 812 systems where Model A has none, so the void is
-specific to the delayed prescription.  Fixing it at the prescription
-level (Mandel & Muller 2020) means re-running COMPAS, which is out of
-scope here, so Model I (the rapid engine) is the only self-consistent
-alternative on hand.
-
-The mass treatment keeps the raw COMPAS masses under
-:func:`cold_stable_ns_mask`; no remap onto an observed NS mass function is
-applied.
+BNS: the five-class scheme of Chen and Gottlieb (2026), set by M_tot and q with
+every edge a multiple of ``M_TOV``.  BHNS: the remnant disk mass,
+Foucart et al. (2018) remnant mass minus the Kruger & Foucart (2020) dynamical
+ejecta, cut at the Gottlieb et al. (2023) disk masses.  The NS radius,
+baryon-mass and ISCO helpers that feed the disk mass live here too.
 
 Jet efficiency caveat
 ---------------------
@@ -47,25 +20,12 @@ upper bound.
 import warnings
 
 import numpy as np
-from astropy.cosmology import Planck15
 
-# ---------------------------------------------------------------------------
-# Cosmology
-# ---------------------------------------------------------------------------
-COSMOLOGY = Planck15
-"""The project cosmology (see the module docstring).  Pass it to COMPAS
-``calculate_redshift_related_params(cosmology=COSMOLOGY)`` and use its methods
-for any distance or time, so nothing re-derives a cosmology from constants."""
-
-# Solar metallicity, Asplund et al. (2009) bulk (protosolar) Z; their present-day
-# photospheric value is 0.0134 (Sec. 3.12, Table 4).  Only ever used to
-# put a metallicity axis in Z/Zsun; no COMPAS quantity depends on it.
-Z_SUN = 0.0142
+from grb_constants import M_TOV
 
 # ---------------------------------------------------------------------------
 # Classification thresholds
 # ---------------------------------------------------------------------------
-Q_THRESH_BNS = 1.2  # BNS mass ratio q = M_max / M_min >= 1 (Gottlieb 2023, Sec. 4.1)
 # BHNS disk-mass edges [Msun].  Gottlieb et al. 2023 (v2) Sec. 4.1 contrasts
 # massive disks, Md ~ 0.1, with light ones, Md <~ 1e-2; using them as hard
 # class edges is a CODE HEURISTIC, not a measured cutoff (see classify_bhns).
@@ -78,46 +38,10 @@ A_BH_FID = 0.5
 A project choice, not a measured or published value: it sits mid-range in the
 Foucart et al. (2018) calibration interval chi_BH in [-0.5, 0.9] and is the
 central point of the standard sweep {0.0, 0.3, 0.5, 0.7, 0.9}.  Every BHNS
-result quoted at a single spin uses it, and Section 7 marginalises over the
+result quoted at a single spin uses it, and Section 3.3 marginalises over the
 sweep rather than relying on it.  Nothing in the literature prefers 0.5; treat
 a result that changes qualitatively across the sweep as spin-limited."""
 
-# ---------------------------------------------------------------------------
-# Gottlieb et al. (2024) additions
-# ---------------------------------------------------------------------------
-M_TOV = 2.2
-"""Maximum non-rotating NS mass [Msun].  Raaijmakers et al. (2021,
-arXiv:2105.06981, v2), Table 2, "Combined with" column (NICER + GW + KN),
-medians with 95% credible intervals: 2.23 +0.14/-0.23 (PP), 2.11 +0.29/-0.16
-(CS).  2.2 sits between the two medians; the rounding is ours."""
-
-K_THRESH_DEFAULT = 1.27
-"""Default ratio M_THRESH / M_TOV.  CODE HEURISTIC: 1.27 appears in neither
-Gottlieb paper.  It is their M_thresh = 2.8 Msun (Gottlieb 2023, Sec. 4.1) divided by
-this project's M_TOV = 2.2 and rounded, so the default line sits at 2.794
-Msun.  Gottlieb et al. (2024) Fig. 3 pair 2.8 Msun with M_TOV = 2.05, which
-is k = 1.37.  This is NOT a value taken from the Bauswein Table I.  The prompt-collapse threshold
-concept itself is from Bauswein et al. (2013, arXiv:1307.5191) and
-Bauswein et al. (2020, arXiv:2004.00846), who find EOS-dependent
-``k = M_thresh / M_TOV`` in the range ~1.3-1.7 (stiffer EOS -> larger
-k); see also Koppel et al. (2019).  Override per-EOS for sensitivity
-studies via the ``k_thresh`` kwarg of
-``grb_classify.classify_bns_2024``."""
-
-M_THRESH = K_THRESH_DEFAULT * M_TOV  # 2.794 ~ 2.8 by default
-"""Prompt-collapse total-mass threshold [Msun], expressed as
-``K_THRESH_DEFAULT * M_TOV`` so EOS sweeps that change ``M_TOV`` also
-move ``M_THRESH``."""
-
-HMNS_FACTOR_DEFAULT = 1.2
-"""Multiplier on ``M_TOV`` for the long-lived / short-lived HMNS split,
-1.2 * M_TOV ~ 2.64 Msun.  The factor is published: Margalit and Metzger
-(2017, ApJL 850, L19) find a long-lived supramassive remnant for
-M_tot <~ 1.2 M_max, and Gottlieb et al. (2024) Fig. 3 place the long-lived
-remnant at M_tot ~ 1.2 M_TOV, with M_TOV = 2.05.  CODE HEURISTIC: using it
-as a sharp class edge at M_TOV = 2.2.  Neither paper draws one, and
-Gottlieb et al. (2024) Fig. 1 put short-lived HMNSs at M_tot >~ 2.7 Msun.
-Overrideable through the ``hmns_factor`` kwarg in ``grb_classify``."""
 
 # ---------------------------------------------------------------------------
 # Chen and Gottlieb (2026) remnant-lifetime thresholds
@@ -249,56 +173,6 @@ def ns_radius(M_NS, R_1p4_km=12.0, M_TOV_local=None):
     R = np.where(M_NS >= 1.4, R_1p4_km * (1.0 - 0.15 * np.clip(x, 0.0, 1.0) ** 3), R_1p4_km)
     R = np.where(M_TOV_local < M_NS, np.nan, R)
     return R
-
-
-# ---------------------------------------------------------------------------
-# Cold-stability masks
-# ---------------------------------------------------------------------------
-
-
-def cold_stable_ns_mask(*component_masses, m_tov=M_TOV):
-    """Boolean mask of systems whose every NS component is cold-stable.
-
-    COMPAS types a remnant as a neutron star up to its own ``M_NS_max``
-    (2.5 Msun for Model A; 2.0 / 3.0 for Models J / K), a run-time
-    configuration knob that is unrelated to, and larger than, the
-    cold-stability limit ``M_TOV = 2.2`` adopted here (Raaijmakers et
-    al. 2021).  A "neutron star" heavier than ``M_TOV`` cannot exist as
-    a cold, non-rotating star under that EOS, so a BNS row containing
-    such a component is not a BNS at all and must leave the sample
-    before classification.  Passing the EOS-specific ``m_tov`` makes the
-    cut move with the equation of state in an EOS sweep.
-
-    Accepts one array per component (``m1, m2`` for BNS; a single
-    ``M_NS`` for the BHNS neutron star) and returns the elementwise AND
-    of ``m_i <= m_tov`` across all of them.  All inputs must share one
-    shape.
-    """
-    if not component_masses:
-        raise ValueError("cold_stable_ns_mask needs at least one mass array")
-    arrs = [np.asarray(m, dtype=float) for m in component_masses]
-    mask = np.ones(arrs[0].shape, dtype=bool)
-    for m in arrs:
-        if m.shape != mask.shape:
-            raise ValueError("all component-mass arrays must share one shape")
-        mask &= m <= m_tov
-    return mask
-
-
-def cold_stable_bhns_mask(M_BH, M_NS, m_tov=M_TOV):
-    """BHNS systems whose COMPAS types agree with ``m_tov``: NS at or below
-    it, BH above it.
-
-    The BH test matters only when a run's ``M_NS_max`` sits below
-    ``m_tov`` (Model J, 2.0 Msun, whose BHs start at 2.07).  Such a "BH" is
-    an NS under the adopted EOS, but it cannot be moved into the BNS sample:
-    COMPAS gives NSs and BHs different baryonic-to-gravitational mass
-    relations (Fryer et al. 2012, Eqs. 13 and 14; Broekgaarden et al. 2021,
-    footnote 3), so its mass is not the one an NS would have had.  It is
-    dropped, as BNS rows with a super-``m_tov`` component are.
-    """
-    M_BH = np.asarray(M_BH, dtype=float)
-    return cold_stable_ns_mask(M_NS, m_tov=m_tov) & (m_tov < M_BH)
 
 
 # ---------------------------------------------------------------------------
@@ -460,17 +334,196 @@ def foucart_disk_mass(
     return np.maximum(0.0, M_rem - M_dyn)
 
 
-# ---------------------------------------------------------------------------
-# BH spin misalignment
-# ---------------------------------------------------------------------------
-MISALIGNMENT_SYSTEMATIC_FACTOR = 0.5
-"""CODE HEURISTIC: an order-unity population-averaged reduction in BHNS GRB
-fractions from BH spin-orbit misalignment.  No paper sets this value.
-Kawaguchi et al. (2015, PRD 92, 024014) show that tilt suppresses the disk:
-at Q = 5, chi = 0.75 a disk above 0.1 Msun needs tilt < 70 deg (C = 0.140)
-or < 50 deg (C = 0.160).  Fragos et al. (2010, ApJL 719, L79) point
-the other way for the size of the effect: they predict that most (> 67
-percent) Galactic field BH X-ray binaries have tilts <~ 10 deg, though that
-population is not BHNS progenitors.  Applied at
-the *population* level by ``grb_rates.apply_bhns_misalignment``; never
-also cut the sample."""
+# ═══════════════════════════════════════════════════════════════════════════
+# BNS classification: Chen and Gottlieb (2026)
+# ═══════════════════════════════════════════════════════════════════════════
+def classify_bns_chen_gottlieb(
+    m1,
+    m2,
+    m_tov=M_TOV,
+    k_vl=K_VL_CG26,
+    k_ls=K_LS_CG26,
+    k_pc=K_PC_CG26,
+    q_low=Q_LOW_CG26,
+):
+    """Five-class BNS scheme of Chen and Gottlieb (2026, arXiv:2506.18151v2, Sec. 2).
+
+    The later form of the Gottlieb et al. (2024) picture: remnant lifetime set
+    by M_tot / M_TOV, with the thresholds fitted to GW and GRB rates.
+
+    Classes
+    -------
+    'No/faint GRB (very long-lived NS)' : M_tot < k_vl M_TOV.  Stable or uniformly
+        rotating remnant, t >> 1 s; its spin-down energy is not seen.
+    'sbGRB + blue KN' : k_vl M_TOV <= M_tot < k_ls M_TOV.  Collapse on the
+        viscous time, hundreds of ms.
+    'lbGRB + red KN (HMNS)' : k_ls M_TOV <= M_tot < k_pc M_TOV.  Collapse in
+        about 10 ms after enriching the disk.
+    'lbGRB + red KN (disk)' : M_tot >= k_pc M_TOV and q >= q_low.
+    'No/faint GRB (prompt collapse)' : M_tot >= k_pc M_TOV and q < q_low.  Near-equal
+        masses leave no disk.  Chen and Gottlieb count these as no GRB or a
+        low-luminosity one; Gottlieb et al. (2024) Fig. 3 drew a faint band.
+
+    Their disk window is q_low <= q <= q_high = 3.  q_high is not applied:
+    after the cold-stability cut (both masses <= M_TOV), M_tot >= k_pc M_TOV
+    forces m_light >= (k_pc - 1) M_TOV, so q <= 1 / 0.43 = 2.33.
+
+    The k values are posterior medians, not physics constants; the
+    ``K_CG26_SIGMA`` intervals give the sensitivity range.
+    """
+    if not 1.0 < k_vl < k_ls < k_pc:
+        raise ValueError(
+            f"Chen and Gottlieb (2026) require 1 < k_vl < k_ls < k_pc; got "
+            f"k_vl={k_vl}, k_ls={k_ls}, k_pc={k_pc}"
+        )
+    m1, m2 = np.asarray(m1), np.asarray(m2)
+    m_heavy = np.maximum(m1, m2)
+    m_light = np.minimum(m1, m2)
+    M_tot = m_heavy + m_light
+    q = m_heavy / m_light
+    prompt = M_tot >= k_pc * m_tov
+    return {
+        "No/faint GRB (very long-lived NS)": M_tot < k_vl * m_tov,
+        "sbGRB + blue KN": (M_tot >= k_vl * m_tov) & (M_tot < k_ls * m_tov),
+        "lbGRB + red KN (HMNS)": (M_tot >= k_ls * m_tov) & ~prompt,
+        "lbGRB + red KN (disk)": prompt & (q >= q_low),
+        "No/faint GRB (prompt collapse)": prompt & (q < q_low),
+    }
+
+
+BNS_SCHEMES = {
+    "chen_gottlieb26": classify_bns_chen_gottlieb,
+}
+
+BNS_SCHEME_DEFAULT = "chen_gottlieb26"
+"""Fiducial BNS scheme.  Cache stamps carry this name, so changing it forces
+the per-model scans to rerun."""
+
+BNS_NO_GRB = "No/faint GRB (BNS)"
+"""Display class for the two Chen and Gottlieb (2026) outcomes outside their rate
+comparison, which they count as no GRB or a low-luminosity one (Sec. 2)."""
+
+BNS_DISPLAY_CLASSES = (
+    "sbGRB + blue KN",
+    "lbGRB + red KN (HMNS)",
+    "lbGRB + red KN (disk)",
+    BNS_NO_GRB,
+)
+"""The four BNS classes the figures draw, in plotting order."""
+
+
+def classify_bns(m1, m2, scheme=BNS_SCHEME_DEFAULT, **kwargs):
+    """BNS class masks under a named scheme (``BNS_SCHEMES``); kwargs pass through."""
+    try:
+        fn = BNS_SCHEMES[scheme]
+    except KeyError:
+        raise ValueError(
+            f"unknown BNS scheme {scheme!r}; choose from {sorted(BNS_SCHEMES)}"
+        ) from None
+    return fn(m1, m2, **kwargs)
+
+
+def bns_display_classes(m1, m2, **kwargs):
+    """The four plotted BNS classes (``BNS_DISPLAY_CLASSES``) under the fiducial scheme.
+
+    The very long-lived and prompt-collapse no/faint-GRB outcomes share one mask,
+    ``BNS_NO_GRB``; the light/heavy split stays available from ``classify_bns``.
+    """
+    c = classify_bns_chen_gottlieb(m1, m2, **kwargs)
+    return {
+        "sbGRB + blue KN": c["sbGRB + blue KN"],
+        "lbGRB + red KN (HMNS)": c["lbGRB + red KN (HMNS)"],
+        "lbGRB + red KN (disk)": c["lbGRB + red KN (disk)"],
+        BNS_NO_GRB: c["No/faint GRB (very long-lived NS)"] | c["No/faint GRB (prompt collapse)"],
+    }
+
+
+def bns_boundary_lines_chen_gottlieb(
+    m2,
+    m_tov=M_TOV,
+    k_vl=K_VL_CG26,
+    k_ls=K_LS_CG26,
+    k_pc=K_PC_CG26,
+    q_low=Q_LOW_CG26,
+    m1_lim=None,
+):
+    """Chen and Gottlieb (2026) BNS class edges on (M2, M1), clipped to m1 >= m2.
+
+    Returns {'VL': M_tot = k_vl M_TOV, 'LS': M_tot = k_ls M_TOV,
+    'PC': M_tot = k_pc M_TOV, 'q': m1 = q_low m2 above k_pc M_TOV}, each a
+    (m2_arr, m1_arr) pair.  ``m1_lim = (lo, hi)`` also clips to the plot range.
+    """
+    m2 = np.asarray(m2, dtype=float)
+
+    def _clip(m1, keep=True):
+        ok = (m1 >= m2) & keep
+        if m1_lim is not None:
+            lo, hi = m1_lim
+            ok &= (m1 >= lo) & (m1 <= hi)
+        return m2[ok], m1[ok]
+
+    # q splits classes only under prompt collapse, so the line stops at k_pc.
+    m1_q = q_low * m2
+    return {
+        "VL": _clip(k_vl * m_tov - m2),
+        "LS": _clip(k_ls * m_tov - m2),
+        "PC": _clip(k_pc * m_tov - m2),
+        "q": _clip(m1_q, keep=m1_q + m2 >= k_pc * m_tov),
+    }
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# BHNS classification from disk mass
+# ═══════════════════════════════════════════════════════════════════════════
+def classify_bhns(
+    M_BH, M_NS, a_BH=A_BH_FID, md_short=MDISK_SHORT, md_long=MDISK_LONG, **foucart_kw
+):
+    """Classify BHNS mergers by Foucart et al. (2018) disk mass.
+
+    The disk masses (0.01, 0.1 Msun) are the light and massive disks of
+    Gottlieb et al. (2023, v2) Sec. 4.1; the class names follow the Gottlieb
+    et al. (2024) engine + ejecta labels and match ``GRID_CLASS_LABELS``
+    entries 5 and 6.
+
+    Only the massive-disk class is a firm lbGRB prediction.  The faint class
+    reads lighter disks as fainter lbGRBs, the constant-phi case Gottlieb et
+    al. (2024, v2) Sec. 2.3.1 favour (about 100 times fainter at 1e-3 Msun,
+    same duration); Chen and Gottlieb (2026, v2) Secs. 1 and 2 leave such
+    low-luminosity bursts out of their scheme.  Under constant Phi, Gottlieb
+    et al. (2023) Sec. 4.1 would instead let disks below 0.01 Msun power
+    sbGRB-like jets.  Brightness falls smoothly with disk mass, so neither
+    edge is a physical cutoff.
+
+    Returns
+    -------
+    dict of boolean arrays:
+        'No GRB'                       : M_disk < md_short
+        'Faint lbGRB (BHNS)'           : md_short <= M_disk < md_long
+        'lbGRB + red KN (BHNS disk)'   : M_disk >= md_long
+    Also includes 'M_disk' key with the raw disk mass array.
+    """
+    M_BH, M_NS = np.asarray(M_BH), np.asarray(M_NS)
+    M_disk = foucart_disk_mass(M_BH, M_NS, a_BH=a_BH, **foucart_kw)
+    return {
+        "No GRB": (M_disk < md_short),
+        "Faint lbGRB (BHNS)": (M_disk >= md_short) & (M_disk < md_long),
+        "lbGRB + red KN (BHNS disk)": (M_disk >= md_long),
+        "M_disk": M_disk,
+    }
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Class numbering (Chen and Gottlieb 2026 BNS, Gottlieb 2024 BHNS)
+# ═══════════════════════════════════════════════════════════════════════════
+GRID_CLASS_LABELS = {
+    1: "No/faint GRB (BNS)",
+    2: "lbGRB + red KN (HMNS)",
+    3: "sbGRB + blue KN (long-lived NS)",
+    4: "lbGRB + red KN (BNS disk)",
+    5: "Faint lbGRB (BHNS)",
+    6: "lbGRB + red KN (BHNS disk)",
+}
+"""Integer class -> display label, the numbering of the Section 2.2 decision
+tree.  Classes 1 to 4 are the BNS display classes (``bns_display_classes``,
+Chen and Gottlieb 2026), 5 and 6 BHNS (``classify_bhns``); BHNS with no GRB
+carries no number."""

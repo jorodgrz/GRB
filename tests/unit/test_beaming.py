@@ -1,7 +1,7 @@
 """Beaming correction: intrinsic rate to observable rate.
 
 Smoke-level invariants on ``beamed_rate``, ``beamed_rate_mixed`` and the
-project's per-class ``CLASS_THETA_J`` table, which Section 6c of
+project's per-class ``CLASS_THETA_J`` table, which Section 3.5 of
 ``grb_main.ipynb`` uses to put the model curve on the Swift-BAT axis.
 
 The literature anchors for ``CLASS_THETA_J`` and the Fong+ 2015 beaming
@@ -16,10 +16,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from grb_rates import (
-    CLASS_THETA_J,
-    beamed_rate,
-)
+from grb_rates import CLASS_THETA_J, beamed_rate
 
 
 def test_beamed_rate_zero_opening_angle_is_zero():

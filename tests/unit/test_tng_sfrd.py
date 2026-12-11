@@ -149,8 +149,8 @@ def test_cosmic_sf_fraction_defaults_to_the_tng100_table():
 
 
 def test_load_tng_sfrd_divides_by_the_comoving_box_volume(synthetic_table):
+    from grb_constants import COSMOLOGY
     from grb_io import TNG_BOX_SIZE_MPC_H, load_tng_sfrd
-    from grb_physics import COSMOLOGY
 
     path, sfr_box, _ = synthetic_table
     d = load_tng_sfrd(box="TNG100-1", path=path)

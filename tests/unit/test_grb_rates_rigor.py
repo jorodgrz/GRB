@@ -5,7 +5,7 @@ calibrate_mean_mass_evolved / Wanderman-Piran /
 Kroupa / Kish / beaming round-trips),
 ``tests/unit/test_phase4_helpers.py`` (channel_class_crosstab, LVK rates),
 ``tests/unit/test_beaming.py`` (beaming + CLASS_THETA_J),
-``tests/sections/test_section_05_metallicity_efficiency.py``
+``tests/sections/test_section_3_2_metallicity_efficiency.py``
 (formation_efficiency real-data), and the literature-anchor block in
 ``tests/anchors/test_literature_anchors.py``.
 
@@ -34,8 +34,7 @@ import pytest
 # ---------------------------------------------------------------------------
 def test_apply_bhns_misalignment_default_factor_matches_grb_physics_constant():
     """``apply_bhns_misalignment`` defaults to ``MISALIGNMENT_SYSTEMATIC_FACTOR``."""
-    from grb_physics import MISALIGNMENT_SYSTEMATIC_FACTOR
-    from grb_rates import apply_bhns_misalignment
+    from grb_rates import MISALIGNMENT_SYSTEMATIC_FACTOR, apply_bhns_misalignment
 
     rate = 10.0
     assert apply_bhns_misalignment(rate) == pytest.approx(
@@ -77,7 +76,7 @@ def _mcrit_sweep_inputs(n=200, seed=0):
 # ---------------------------------------------------------------------------
 def test_metallicity_prior_mass_fraction_normalizes_and_preserves_order():
     """``f_i`` sums to 1, follows the input ordering, and is positive."""
-    from grb_rates import metallicity_prior_mass_fraction
+    from grb_population import metallicity_prior_mass_fraction
 
     grid = np.geomspace(1e-4, 0.03, 53)
     f = metallicity_prior_mass_fraction(grid)
@@ -98,7 +97,7 @@ def test_metallicity_prior_mass_fraction_is_flat_including_the_edges():
     case: a cell-width convention would hand them half the mass of an
     interior point and inflate eta there by a factor two.
     """
-    from grb_rates import metallicity_prior_mass_fraction
+    from grb_population import metallicity_prior_mass_fraction
 
     n = 11
     f = metallicity_prior_mass_fraction(np.geomspace(1e-4, 1e-1, n))
@@ -113,7 +112,7 @@ def test_metallicity_prior_mass_fraction_is_insensitive_to_rounded_grid_values()
     2.54.  Equal mass per point is a statement about the run configuration,
     so it cannot depend on that rounding.
     """
-    from grb_rates import metallicity_prior_mass_fraction
+    from grb_population import metallicity_prior_mass_fraction
 
     design = np.geomspace(1e-4, 0.03, 53)
     rounded = np.array([float(f"{z:.2g}") for z in design])
@@ -126,7 +125,7 @@ def test_metallicity_prior_mass_fraction_is_insensitive_to_rounded_grid_values()
 
 def test_metallicity_prior_mass_fraction_rejects_bad_grids():
     """Empty, non-positive, and non-log-uniform grids raise ``ValueError``."""
-    from grb_rates import metallicity_prior_mass_fraction
+    from grb_population import metallicity_prior_mass_fraction
 
     with pytest.raises(ValueError):
         metallicity_prior_mass_fraction(np.array([]))
@@ -225,7 +224,7 @@ def _binned_inputs(n_sys=20000, seed=0):
 
 def test_formation_efficiency_binned_is_additive_over_disjoint_masks():
     """Class curves sum to the total point by point (one shared denominator)."""
-    from grb_rates import formation_efficiency_binned
+    from grb_population import formation_efficiency_binned
 
     grid, Z, w = _binned_inputs()
     a = np.arange(Z.size) % 3 == 0
@@ -237,7 +236,7 @@ def test_formation_efficiency_binned_is_additive_over_disjoint_masks():
 
 def test_formation_efficiency_binned_is_weight_over_per_point_mass():
     """eta(Z_i) = sum w at Z_i / (M_SF / n_grid) on a log-uniform grid."""
-    from grb_rates import formation_efficiency_binned
+    from grb_population import formation_efficiency_binned
 
     grid, Z, w = _binned_inputs()
     res = formation_efficiency_binned(grid, Z, w, mean_mass_evolved=1e9)
@@ -249,7 +248,7 @@ def test_formation_efficiency_binned_is_weight_over_per_point_mass():
 
 def test_formation_efficiency_binned_flags_the_artefact_and_never_drops_it():
     """``Z_cut`` flags grid points at or above it; every point keeps its eta."""
-    from grb_rates import formation_efficiency_binned
+    from grb_population import formation_efficiency_binned
 
     grid, Z, w = _binned_inputs()
     plain = formation_efficiency_binned(grid, Z, w, mean_mass_evolved=1e9)
@@ -261,7 +260,7 @@ def test_formation_efficiency_binned_flags_the_artefact_and_never_drops_it():
 
 def test_formation_efficiency_binned_rejects_off_grid_metallicities():
     """A system off the grid raises instead of vanishing from the numerator."""
-    from grb_rates import formation_efficiency_binned
+    from grb_population import formation_efficiency_binned
 
     grid, Z, w = _binned_inputs(n_sys=100)
     Z[0] = 0.00013  # between two grid points
@@ -271,7 +270,7 @@ def test_formation_efficiency_binned_rejects_off_grid_metallicities():
 
 def test_formation_efficiency_binned_requires_mean_mass_evolved():
     """The normalisation is mandatory, as in ``formation_efficiency``."""
-    from grb_rates import formation_efficiency_binned
+    from grb_population import formation_efficiency_binned
 
     grid, Z, w = _binned_inputs(n_sys=100)
     with pytest.raises(ValueError, match="mean_mass_evolved"):

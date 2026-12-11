@@ -1,12 +1,13 @@
-"""Behaviour and edge-case tests for ``grb_classify``.
+"""Behaviour and edge-case tests for ``grb_classification`` and the formation
+channels in ``grb_population``.
 
 Complements ``tests/unit/test_classify_asserts.py`` (kwarg coherence,
 fiducial-ns_max guard rails), ``tests/unit/test_phase4_helpers.py``
 (``channel_class_crosstab`` normalisations), and
-``tests/sections/test_section_01_mass_plane.py`` (per-system <->
+``tests/sections/test_section_2_3_mass_plane.py`` (per-system <->
 ``classify_grid`` consistency over a synthetic meshgrid).  This file
 fills the gaps: partition completeness, exact boundary placement,
-kwarg coherence for ``k_thresh`` / ``hmns_factor`` / ``R_1p4_km`` /
+kwarg coherence for ``R_1p4_km`` /
 ``a_bh``, ``foucart_kw`` forwarding, ``classify_formation_channels``
 event-sequence priorities.
 
@@ -24,171 +25,11 @@ import warnings
 import numpy as np
 import pytest
 
-from grb_classify import (
+from grb_classification import (
     GRID_CLASS_LABELS,
-    channel_class_crosstab,
     classify_bhns,
-    classify_bns_2024,
-    classify_formation_channels,
 )
-from grb_physics import (
-    HMNS_FACTOR_DEFAULT,
-    M_THRESH,
-    M_TOV,
-    Q_THRESH_BNS,
-)
-
-
-# ---------------------------------------------------------------------------
-# classify_bns_2024: partition, boundaries, ordering, kwargs, vectorisation
-# ---------------------------------------------------------------------------
-def _bns_synthetic_sample(n=2000, seed=2026):
-    rng = np.random.default_rng(seed)
-    m1 = rng.uniform(1.10, 2.20, size=n)
-    m2 = rng.uniform(1.10, 2.20, size=n)
-    return m1, m2
-
-
-def test_classify_bns_2024_partition_is_exclusive_and_complete():
-    """The four Gottlieb 2024 class masks form a partition.
-
-    Every (m1, m2) lands in exactly one class.  Catches a refactor
-    that lets two masks overlap or leaves a system unclassified at
-    the floating-point boundary.
-    """
-    m1, m2 = _bns_synthetic_sample()
-    out = classify_bns_2024(m1, m2)
-    stack = np.stack(
-        [
-            out["sbGRB + blue KN"],
-            out["lbGRB + red KN (HMNS)"],
-            out["lbGRB + red KN (disk)"],
-            out["Faint lbGRB"],
-        ],
-        axis=0,
-    )
-    counts = stack.sum(axis=0)
-    assert (counts == 1).all(), (
-        f"{int((counts != 1).sum())} systems land in 0 or >1 classes; "
-        f"unique counts present = {np.unique(counts).tolist()}"
-    )
-
-
-def test_classify_bns_2024_boundary_at_hmns_split_lands_in_hmns_class():
-    """A system with ``M_tot = h * M_TOV`` falls in the lbGRB-HMNS class.
-
-    Gottlieb 2024 hybrid convention: the HMNS-lifetime split uses
-    ``M_tot < hmns_split`` for the long-lived branch, so the boundary
-    itself belongs to the short-lived (``>=``) side.
-    """
-    m_tot = HMNS_FACTOR_DEFAULT * M_TOV
-    out = classify_bns_2024(m_tot / 2.0, m_tot / 2.0)
-    assert not bool(out["sbGRB + blue KN"])
-    assert bool(out["lbGRB + red KN (HMNS)"])
-
-
-def test_classify_bns_2024_boundary_at_m_thresh_lands_in_prompt_collapse():
-    """A system with ``M_tot = m_thresh`` falls in a prompt-collapse class.
-
-    Uses ``m_thresh = 2.8 Msun`` explicitly to avoid the
-    floating-point rounding of the default ``K_THRESH_DEFAULT * M_TOV
-    = 2.7940000...05``.  A 1.4 + 1.4 Msun binary at q = 1 < q_thresh
-    therefore lands in 'Faint lbGRB'.
-    """
-    out = classify_bns_2024(1.4, 1.4, m_thresh=2.8)
-    assert bool(out["Faint lbGRB"])
-    assert not bool(out["lbGRB + red KN (HMNS)"])
-
-
-def test_classify_bns_2024_boundary_at_q_thresh_lands_in_disk_class():
-    """A prompt-collapse system at ``q = q_thresh`` lands in 'lbGRB + red KN (disk)'.
-
-    The mass-ratio boundary uses ``q >= q_thresh`` for the disk side,
-    so the boundary itself belongs there.  Constructed with
-    ``m1 = 1.5, m2 = 1.25`` so ``q = 1.20`` and ``m1 + m2 = 2.75``
-    are both exact floating-point representations; pinning ``m_thresh
-    = 2.75`` then puts the system on both the q and M_tot boundaries
-    simultaneously, with no floating-point slop.
-    """
-    m1, m2 = 1.5, 1.25
-    assert m1 + m2 == 2.75
-    assert m1 / m2 == Q_THRESH_BNS
-    out = classify_bns_2024(m1, m2, m_thresh=2.75)
-    assert bool(out["lbGRB + red KN (disk)"])
-    assert not bool(out["Faint lbGRB"])
-
-
-def test_classify_bns_2024_ordering_invariance_under_m1_m2_swap():
-    """``classify_bns_2024`` is symmetric in ``(m1, m2)``.
-
-    The classifier sorts internally via ``np.maximum`` / ``np.minimum``,
-    so a future regression that drops the sort step would fail this
-    invariance.
-    """
-    m1, m2 = _bns_synthetic_sample()
-    out_ab = classify_bns_2024(m1, m2)
-    out_ba = classify_bns_2024(m2, m1)
-    for key in out_ab:
-        np.testing.assert_array_equal(out_ab[key], out_ba[key])
-
-
-def test_classify_bns_2024_k_thresh_overrides_m_thresh():
-    """Passing ``k_thresh`` moves the prompt-collapse boundary to ``k_thresh * m_tov``.
-
-    The classifier delegates to ``_resolve_m_thresh`` so EOS sweeps
-    that change ``m_tov`` also move the prompt-collapse threshold;
-    here we pin the override path with ``m_tov = 2.0, k_thresh =
-    1.30 -> m_thresh_eff = 2.60``.  A 1.30 + 1.30 (M_tot = 2.60)
-    system at q = 1 < q_thresh therefore lands in 'Faint lbGRB'.
-    """
-    out = classify_bns_2024(1.30, 1.30, m_tov=2.0, m_thresh=None, k_thresh=1.30)
-    assert bool(out["Faint lbGRB"])
-    assert not bool(out["lbGRB + red KN (HMNS)"])
-
-
-def test_classify_bns_2024_hmns_factor_1_shrinks_sbgrb_to_below_m_tov():
-    """``hmns_factor = 1.0`` shrinks the sbGRB class to ``M_tot < M_TOV``.
-
-    The classifier defines ``hmns_split = hmns_factor * m_tov`` and
-    routes ``M_tot < hmns_split`` to sbGRB.  Setting
-    ``hmns_factor = 1.0`` collapses the long-lived HMNS branch to
-    systems with ``M_tot < M_TOV`` only; everything with
-    ``M_TOV <= M_tot < M_thresh`` shifts into the lbGRB + red KN
-    (HMNS) class instead.  Sweep a synthetic sample of systems
-    bracketing ``M_TOV`` and pin the threshold drop.
-    """
-    rng = np.random.default_rng(3)
-    n = 1000
-    m_tot = rng.uniform(M_TOV - 0.20, M_TOV + 0.20, size=n)
-    m1 = 0.55 * m_tot
-    m2 = 0.45 * m_tot
-    out = classify_bns_2024(m1, m2, hmns_factor=1.0)
-    # No sbGRB system can land above M_TOV under hmns_factor = 1.0.
-    sb_mask = out["sbGRB + blue KN"]
-    assert (m_tot[sb_mask] < M_TOV).all(), (
-        f"{int((m_tot[sb_mask] >= M_TOV).sum())} sbGRB systems landed "
-        f"at or above M_TOV under hmns_factor = 1.0; the sbGRB upper "
-        f"boundary did not move."
-    )
-    # And every system with M_TOV <= M_tot < M_thresh is HMNS now.
-    in_window = (m_tot >= M_TOV) & (m_tot < M_THRESH)
-    assert out["lbGRB + red KN (HMNS)"][in_window].all(), (
-        "Some systems with M_TOV <= M_tot < M_THRESH did not move "
-        "into the HMNS class under hmns_factor = 1.0."
-    )
-
-
-def test_classify_bns_2024_vectorisation_parity():
-    """Vectorised mask output matches an elementwise scalar loop."""
-    m1, m2 = _bns_synthetic_sample(n=100, seed=7)
-    out_vec = classify_bns_2024(m1, m2)
-    out_loop = {k: [] for k in out_vec}
-    for i in range(m1.size):
-        cell = classify_bns_2024(float(m1[i]), float(m2[i]))
-        for k in out_vec:
-            out_loop[k].append(bool(cell[k]))
-    for k in out_vec:
-        np.testing.assert_array_equal(out_vec[k], np.asarray(out_loop[k], dtype=bool))
+from grb_population import channel_class_crosstab, classify_formation_channels
 
 
 # ---------------------------------------------------------------------------
@@ -223,7 +64,7 @@ def test_classify_bhns_boundary_at_md_short_lands_in_faint():
     precision; ``md_long`` is held a factor of 1.5 higher so the
     system cannot leak into the upper class.
     """
-    from grb_physics import foucart_disk_mass
+    from grb_classification import foucart_disk_mass
 
     M_BH = np.array([4.5])
     M_NS = np.array([1.35])
@@ -245,7 +86,7 @@ def test_classify_bhns_returns_M_disk_diagnostic_key():
     """``classify_bhns`` returns a raw ``M_disk`` array alongside the masks.
 
     The 'M_disk' diagnostic key feeds the BHNS class-mass histograms
-    in Section 8 of the notebook; pinning its shape catches a
+    in Section 5 of the notebook; pinning its shape catches a
     refactor that hides the diagnostic.
     """
     M_BH = np.linspace(3.0, 12.0, 8)
@@ -364,7 +205,7 @@ def test_formation_channel_inputs_match_the_signature():
     ``**{k: d[k] for k in FORMATION_CHANNEL_INPUTS}`` cannot drift from it."""
     import inspect
 
-    from grb_classify import FORMATION_CHANNEL_INPUTS
+    from grb_population import FORMATION_CHANNEL_INPUTS
 
     params = inspect.signature(classify_formation_channels).parameters
     assert set(FORMATION_CHANNEL_INPUTS) == set(params)
@@ -433,7 +274,7 @@ def test_GRID_CLASS_LABELS_covers_classify_grid_outputs():
 
     Class 0 is intentionally absent from the label map (it is
     reserved for background); classes 1 to 6 correspond to BNS (1-4)
-    and BHNS (5-6) outputs of ``classify_grid``.  The Section 1
+    and BHNS (5-6) outputs of ``classify_grid``.  The Section 2.3
     colourbar uses this map directly; an orphan integer would
     silently mistint cells.
     """

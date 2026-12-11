@@ -29,7 +29,7 @@ def test_channel_palette_covers_broekgaarden_channels_I_to_V():
     assert CHANNEL_PALETTE["IV"].lower() == "#882255"
     distinct = {v.lower() for v in CHANNEL_PALETTE.values()}
     assert len(distinct) == len(CHANNEL_PALETTE), "channel colours are not distinct"
-    # Section 11.1 draws classes and channels side by side: no shared colour.
+    # Section 3.4 draws classes and channels side by side: no shared colour.
     classes = {grb_plot_style.C_SB_BLUE, grb_plot_style.C_LB_HMNS, grb_plot_style.C_FAINT}
     assert not classes & set(CHANNEL_PALETTE.values())
 
@@ -38,7 +38,7 @@ def _classifier_class_keys():
     """The seven class labels the classifiers emit (minus BHNS ``M_disk``)."""
     import numpy as np
 
-    from grb_classify import bns_display_classes, classify_bhns
+    from grb_classification import bns_display_classes, classify_bhns
 
     m1 = np.array([1.4, 1.6])
     m2 = np.array([1.3, 1.5])
@@ -58,7 +58,7 @@ def test_class_label_maps_share_the_canonical_keys():
 def test_class_labels_match_grid_class_labels():
     """The display values reproduce the GRID_CLASS_LABELS strings (plus the
     background 'No GRB'), so every figure names the classes identically."""
-    from grb_classify import GRID_CLASS_LABELS
+    from grb_classification import GRID_CLASS_LABELS
 
     assert set(CLASS_LABELS.values()) == set(GRID_CLASS_LABELS.values()) | {"No GRB"}
 
@@ -259,13 +259,13 @@ def test_model_grid_separation_survives_colour_vision_deficiency():
 @pytest.mark.parametrize(
     "names",
     [
-        # GRB classes with the observed overlay (Sections 3, 5 to 8).
+        # GRB classes with the observed overlay (Sections 3 to 5).
         ("C_SB_BLUE", "C_LB_HMNS", "C_FAINT", "C_NO_GRB", "C_OBSERVED"),
-        # Formation channels (Section 11.1).
+        # Formation channels (Section 3.4).
         ("C_CHANNEL_I", "C_CHANNEL_II", "C_CHANNEL_III", "C_CHANNEL_IV", "C_CHANNEL_V"),
-        # Section 3f: channels I and IV against the black population curve.
+        # Section 4.3: channels I and IV against the black population curve.
         ("C_SEQ_CHANNEL_I", "C_SEQ_CHANNEL_IV", "C_POPULATION_DTD"),
-        # Section 6c: the sbGRB model, two references and the observations.
+        # Section 3.5: the sbGRB model, two references and the observations.
         ("C_SB_BLUE", "C_PS26", "C_DU25", "C_OBSERVED"),
     ],
 )
@@ -333,7 +333,7 @@ def test_plot_flagged_curve_joins_the_artifact_boundary():
 
     ``plot_flagged_curve`` renders the unflagged and flagged runs as two
     separate series, so the segment spanning the change of state belongs
-    to neither.  On the Section 5 panel that segment carries the
+    to neither.  On the Section 3.2 panel that segment carries the
     Broekgaarden+ 2022 common-envelope lambda step, the feature the shaded
     band exists to point at, and leaving it out reads as missing data
     rather than as a jump in the yield.
@@ -374,7 +374,7 @@ def test_plot_flagged_curve_joins_the_artifact_boundary():
 def test_plot_flagged_curve_marker_applies_to_solid_and_faded():
     """Marker shape carries across the artifact flag.
 
-    Two Section 5 classes share the palette red and are told apart by
+    Two Section 3.2 classes share the palette red and are told apart by
     shape, so a shape that reverted to the default inside the shaded band
     would merge them exactly where the CE-lambda step is.
     """
@@ -441,8 +441,8 @@ def test_weighted_kde_per_dex_weights_matter():
 
 
 def test_literature_dtd_palette_covers_every_literature_entry():
+    from grb_delay_times import SGRB_DTD_POWERLAW_LITERATURE
     from grb_plot_style import LITERATURE_DTD_PALETTE
-    from grb_rates import SGRB_DTD_POWERLAW_LITERATURE
 
     assert set(LITERATURE_DTD_PALETTE) == set(SGRB_DTD_POWERLAW_LITERATURE)
     # One colour per study; the two Maoz and Nakar populations are one fit.
@@ -494,8 +494,8 @@ def test_population_dtd_colour_stands_apart_from_the_channels():
 
 
 def test_literature_tags_cover_the_literature_table():
+    from grb_delay_times import SGRB_DTD_POWERLAW_LITERATURE
     from grb_plot_style import LITERATURE_DTD_PALETTE, LITERATURE_DTD_TAGS
-    from grb_rates import SGRB_DTD_POWERLAW_LITERATURE
 
     assert set(LITERATURE_DTD_TAGS) == set(SGRB_DTD_POWERLAW_LITERATURE)
     assert set(LITERATURE_DTD_TAGS) == set(LITERATURE_DTD_PALETTE)
@@ -507,8 +507,8 @@ def test_draw_dtd_literature_indices_keeps_every_mark_inside_the_axis():
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
+    from grb_delay_times import SGRB_DTD_POWERLAW_LITERATURE
     from grb_plot_style import draw_dtd_literature_indices
-    from grb_rates import SGRB_DTD_POWERLAW_LITERATURE
 
     fig, ax = plt.subplots()
     ylim = (-2.5, -0.4)
@@ -560,8 +560,8 @@ def test_label_dtd_literature_groups_names_both_groups_between_their_members():
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
+    from grb_delay_times import SGRB_DTD_POWERLAW_LITERATURE as lit
     from grb_plot_style import draw_dtd_literature_indices, label_dtd_literature_groups
-    from grb_rates import SGRB_DTD_POWERLAW_LITERATURE as lit
 
     fig, ax = plt.subplots()
     xs = draw_dtd_literature_indices(ax, lit, 5.0, (-2.5, -0.4), spacing=0.5)

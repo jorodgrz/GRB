@@ -3,6 +3,17 @@
 *.hdf5
 *.fits
 
+# Data products (COMPAS HDF5 files, TNG tables, the downloader's Zenodo zips
+# in data/_cache/; nothing in data/ is tracked)
+data/*
+
+# Local only: reference papers, the paper drafting area, the rules file and
+# a COMPAS clone if one is made
+literature/
+paper/
+CLAUDE.md
+COMPAS/
+
 # Python environments
 grb-env/
 venv/
@@ -12,73 +23,34 @@ __pycache__/
 *.pyc
 *.pyo
 
-# Jupyter
-.ipynb_checkpoints/
-
-# IPython
+# Tool caches.  pyproject.toml sends pytest, mypy, ruff and coverage to
+# .cache/; the old locations stay listed so a run from another config
+# cannot leak them.
 .cache/
-.ipython/
-
-# macOS
-.DS_Store
-
-# Demos (vendored tutorials, not part of the project deliverable)
-demos/
-
-# Reference papers (local PDFs, not part of the project deliverable)
-papers/
-
-# Paper drafting area (figure copies and methods text, written in LaTeX elsewhere)
-paper/
-
-# Distribution / packaging
-dist/
-build/
-*.egg-info/
-*.code-workspace
-.pdf_extract/
-CLAUDE.md
-COMPAS/
-# Local copy of the Levina et al. Fit_SFRD_TNG files (tables also live in data/)
-TNG_S(Z,z)/
-
-# Data products (COMPAS HDF5 files, TNG tables; nothing in data/ is tracked)
-data/*
-
-# Download cache for tools/download_compas_data.py (Zenodo zips and
-# parsed manifests).  Already covered by data/* above, but called out
-# explicitly so it is obvious where partial downloads live.
-data/_cache/
-
-# Local research notes (LLM council transcripts, literature synthesis)
-council/
-
-# Matplotlib font cache
-.mpl-cache/
-
-# Pytest run cache
 .pytest_cache/
-
-# mypy / ruff caches (also self-ignored by nested .gitignore inside each
-# cache dir, but listed here so a fresh cache or a force-add cannot leak)
 .mypy_cache/
 .ruff_cache/
-
-# Local PDF-extraction virtualenv
-.venv_pdf/
-
-# Smoke-test marker written by tests/test_grb_main_notebook.py
-plots/.smoke_marker
-
-# Coverage.py / pytest-cov outputs
 .coverage
 .coverage.*
 htmlcov/
 coverage.xml
 
-# Notebook-run cache/logs (nbrun execution artifacts)
-.nbrun/
+# Jupyter and IPython
+.ipynb_checkpoints/
+.ipython/
 
-# Stray scratch file
-zisHCU3D
+# Smoke-test marker written by tests/integration/test_grb_main_notebook.py
+plots/.smoke_marker
+
+# Editor and agent settings (machine specific)
 .cursor/
+.claude/settings.local.json
+*.code-workspace
+
+# Packaging
+dist/
+build/
+*.egg-info/
+
+# macOS
+.DS_Store

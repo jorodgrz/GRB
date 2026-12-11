@@ -5,7 +5,7 @@ projected offset distribution shifts to smaller radii.  This pins that
 monotonicity on synthetic populations, so it needs neither COMPAS data nor
 ``compas_python_utils``; the orbit integration is kept cheap (small sample,
 small ``max_systems``).  It also checks that the observed offset overlays
-the Section 8 figure draws are present and positive.
+the Section 5 figure draws are present and positive.
 
 The kick prescriptions this bounds are the fiducial Hobbs+ 2005 dispersion
 and the reduced-ccSN and no-BH-kick variations of the Broekgaarden+ 2021

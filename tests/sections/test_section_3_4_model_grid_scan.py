@@ -1,6 +1,6 @@
-"""Smoke tests for Section 11 of ``grb_main.ipynb`` (full 20-model grid scan).
+"""Smoke tests for Section 3.4 of ``grb_main.ipynb`` (full 20-model grid scan).
 
-Section 11 loops the complete Broekgaarden et al. (2021) variation grid,
+Section 3.4 loops the complete Broekgaarden et al. (2021) variation grid,
 classifies each model under the Gottlieb (2024) hybrid, calibrates the local
 intrinsic rate, and caches per-model summaries to
 ``plots/cache/grid_scan_results.npz``.  The heavy data-bound loop lives in the
@@ -22,7 +22,7 @@ import pytest
 from grb_io import LOADER_SELECTION
 from grb_rates import Z_FIRST_SF_LEVINA26
 
-# Class / channel keys, mirrored from the Section 11 scan cell.  Kept here so
+# Class / channel keys, mirrored from the Section 3.4 scan cell.  Kept here so
 # a rename in the notebook that breaks the figure cells trips a test.
 BNS_CLASS_KEYS = [
     "sbGRB + blue KN",
@@ -39,7 +39,7 @@ CH_KEYS = [
     "V   Other",
 ]
 
-# Every array the 11.0b scan writes and the figure cells read back.  Mirrored
+# Every array the 3.4 scan writes and the figure cells read back.  Mirrored
 # here so a rename in the scan trips a test instead of a NameError mid-notebook.
 GRID_SCAN_KEYS = {
     "suffixes", "families", "R0_bns", "R0_bhns",
@@ -60,7 +60,7 @@ def test_bns_class_fractions_sum_to_one():
     exclusive, exhaustive masks; if the partition ever stops closing, the
     14.2 stacked bars would not reach 1.0.
     """
-    from grb_classify import bns_display_classes
+    from grb_classification import bns_display_classes
 
     rng = np.random.default_rng(0)
     m1 = rng.uniform(1.0, 2.2, size=5000)
@@ -75,7 +75,7 @@ def test_bns_class_fractions_sum_to_one():
 
 def test_bhns_class_fractions_sum_to_one():
     """The three BHNS disk-mass classes partition the population."""
-    from grb_classify import classify_bhns
+    from grb_classification import classify_bhns
 
     rng = np.random.default_rng(1)
     M_BH = rng.uniform(3.0, 20.0, size=5000)
@@ -90,10 +90,10 @@ def test_bhns_class_fractions_sum_to_one():
 def test_channel_class_crosstab_rows_are_conditional_distributions():
     """``normalise='channel'`` rows sum to 1 for every non-empty channel.
 
-    The 11.0b scan caches P(class | channel); each populated row must be a
+    The 3.4 scan caches P(class | channel); each populated row must be a
     proper conditional distribution.
     """
-    from grb_classify import channel_class_crosstab
+    from grb_population import channel_class_crosstab
 
     rng = np.random.default_rng(2)
     n = 4000
@@ -102,7 +102,7 @@ def test_channel_class_crosstab_rows_are_conditional_distributions():
     channel_masks = {k: (idx == i) for i, k in enumerate(CH_KEYS)}
     m1 = rng.uniform(1.0, 2.2, size=n)
     m2 = rng.uniform(1.0, 2.2, size=n)
-    from grb_classify import bns_display_classes
+    from grb_classification import bns_display_classes
 
     class_masks = bns_display_classes(m1, m2)
     w = rng.uniform(0.1, 5.0, size=n)
@@ -114,9 +114,9 @@ def test_channel_class_crosstab_rows_are_conditional_distributions():
 
 
 def test_grid_scan_npz_schema_roundtrip(tmp_path):
-    """The cached results carry every array the Section 11 figure cells read.
+    """The cached results carry every array the Section 3.4 figure cells read.
 
-    Builds an NPZ with the schema the 11.0b scan actually writes and asserts
+    Builds an NPZ with the schema the 3.4 scan actually writes and asserts
     the keys and shapes are internally consistent (20 models, 4 BNS classes,
     3 BHNS classes, 5 channels).  This is the contract between the scan
     cell and the figure cells; a dropped or renamed array fails here rather
@@ -173,7 +173,7 @@ def test_cached_grid_scan_on_disk_matches_the_schema():
     scan writing a different set of arrays than the figure cells read.  This
     one reads the checked-in cache when it is present.
     """
-    from grb_classify import BNS_SCHEME_DEFAULT
+    from grb_classification import BNS_SCHEME_DEFAULT
 
     path = Path(__file__).resolve().parents[2] / "plots" / "cache" / "grid_scan_results.npz"
     if not path.exists():
@@ -184,12 +184,12 @@ def test_cached_grid_scan_on_disk_matches_the_schema():
     n = d["suffixes"].shape[0]
     assert d["frac_bns"].shape == (n, len(BNS_CLASS_KEYS))
     assert d["crosstab_bns"].shape == (n, len(CH_KEYS), len(BNS_CLASS_KEYS))
-    # Section 11.1 stacks the shares of R(z=0); each row is a partition.
+    # Section 3.4 stacks the shares of R(z=0); each row is a partition.
     for key in ("r0frac_bns", "r0frac_bhns", "r0chfrac_bns", "r0chfrac_bhns"):
         rows = d[key][~np.isnan(d[key]).any(axis=1)]
         assert np.allclose(rows.sum(axis=1), 1.0, atol=1e-10), key
         assert np.all(rows >= 0.0), key
-    # Section 11.1 and 11.0b reject a cache written under the retired per-model
+    # Section 3.4 rejects a cache written under the retired per-model
     # w_000 normalisation or integrated over the Levina fit instead of the
     # TNG100-1 S(Z, z) table, or with star formation from a z other than the
     # Levina et al. (2026, v2, Sec. IV.1.1) start of z = 14.
@@ -211,10 +211,10 @@ def test_scan_suffix_order_matches_registry():
 def test_bns_channel_fractions_sum_to_one():
     """The five Broekgaarden I-V channels partition the population.
 
-    Section 11.1b stacks the weighted channel fractions over exactly these
+    Section 3.4 stacks the weighted channel fractions over exactly these
     five masks; the bars only reach 1.0 if the partition stays closed.
     """
-    from grb_classify import classify_formation_channels
+    from grb_population import classify_formation_channels
 
     rng = np.random.default_rng(11)
     n = 5000
@@ -237,7 +237,7 @@ def test_bns_channel_fractions_sum_to_one():
 def test_drop_nan_channel_rows_filters_and_stays_aligned():
     """Models with an unaligned channel group (NaN fractions) drop out.
 
-    Section 11.1b omits those rows so no empty bar is drawn; the kept rows,
+    Section 3.4 omits those rows so no empty bar is drawn; the kept rows,
     rates, and suffix labels must stay row-aligned after the filter.
     """
     frac = np.array([[0.2, 0.8], [np.nan, np.nan], [0.5, 0.5]])

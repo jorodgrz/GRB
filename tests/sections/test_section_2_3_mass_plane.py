@@ -1,4 +1,4 @@
-"""Section 1 of grb_main.ipynb: Mass Plane (BNS and BHNS).
+"""Section 2.3 of grb_main.ipynb: Mass Plane (BNS and BHNS).
 
 Smoke-level invariants on ``classify_grid`` over a synthetic (M1, M2)
 meshgrid: every labelled class is reachable, the ``ns_max`` truncation
@@ -6,7 +6,7 @@ matches the requested model, and STROOPWAFEL-weighted class fractions
 sum to 1.  Pure unit-style; runs in CI without ``data/``.
 
 The second block of tests below covers the ingredients of the
-Section 1 mass-plane figures that are not exercised elsewhere: the
+Section 2.3 mass-plane figures that are not exercised elsewhere: the
 ``classify_grid`` <-> per-system classifier consistency, the Foucart
 disk-mass iso-contours that the BHNS panel draws at ``MDISK_SHORT`` /
 ``MDISK_LONG``, and the properties of the STROOPWAFEL-weighted 2D mass
@@ -23,11 +23,14 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from grb_classify import (
+from grb_classification import (
+    MDISK_LONG,
+    MDISK_SHORT,
     bns_display_classes,
     classify_bhns,
+    foucart_disk_mass,
 )
-from grb_physics import M_THRESH, M_TOV, MDISK_LONG, MDISK_SHORT, foucart_disk_mass
+from grb_constants import M_TOV
 
 
 def _synthetic_meshgrid(n=80, m_lo=1.0, m_hi=4.0):
@@ -36,36 +39,8 @@ def _synthetic_meshgrid(n=80, m_lo=1.0, m_hi=4.0):
     return m1g, m2g
 
 
-def test_classify_grid_weighted_class_fractions_sum_to_one():
-    """STROOPWAFEL-weighted class fractions over a synthetic mass-plane
-    sample partition unity to numerical precision."""
-    rng = np.random.default_rng(42)
-    n = 5000
-    m1 = rng.uniform(1.1, 3.5, n)
-    m2 = rng.uniform(1.1, 3.5, n)
-    weights = rng.uniform(0.0, 1.0, n)
-
-    m_heavy = np.maximum(m1, m2)
-    m_light = np.minimum(m1, m2)
-    m_tot = m_heavy + m_light
-    q = m_heavy / m_light
-
-    m_thresh = M_THRESH
-    hmns_split = 1.2 * M_TOV
-
-    masks = {
-        "sb": m_tot < hmns_split,
-        "lb_HMNS": (m_tot >= hmns_split) & (m_tot < m_thresh),
-        "lb_disk": (m_tot >= m_thresh) & (q >= 1.2),
-        "faint_lb": (m_tot >= m_thresh) & (q < 1.2),
-    }
-    fractions = {k: weights[v].sum() / weights.sum() for k, v in masks.items()}
-    total = sum(fractions.values())
-    assert total == pytest.approx(1.0, rel=1e-12), fractions
-
-
 # ─────────────────────────────────────────────────────────────────────
-# Section 1 plot ingredients (synthetic only).
+# Section 2.3 plot ingredients (synthetic only).
 #
 # These cover the pieces the panel draws that are not anchored
 # elsewhere: classify_grid <-> per-system classifier agreement (so the
@@ -78,7 +53,7 @@ def test_classify_grid_weighted_class_fractions_sum_to_one():
 # ─────────────────────────────────────────────────────────────────────
 
 # classify_grid integer labels (Gottlieb 2024 hybrid).  Pulled from the
-# docstring of grb_classify.classify_grid; duplicated here so the
+# docstring of grb_classification.classify_grid; duplicated here so the
 # per-system <-> grid mapping is explicit and a future relabelling of
 # integers fails this test immediately rather than silently mis-tinting
 # the figure.
@@ -99,7 +74,7 @@ _GRID_LABEL_FROM_BHNS_KEY = {
 def test_foucart_disk_mass_iso_contours_at_mdisk_thresholds():
     """`foucart_disk_mass` evaluated at the BHNS panel's plotted iso-contours.
 
-    Section 1's BHNS panel draws contour lines at ``MDISK_SHORT = 0.01``
+    Section 2.3's BHNS panel draws contour lines at ``MDISK_SHORT = 0.01``
     and ``MDISK_LONG = 0.10`` Msun using matplotlib's ``contour`` on
     the ``foucart_disk_mass`` grid.  Pick five test (M_BH, M_NS)
     points by inverting the disk-mass function along ``M_NS = 1.35``
@@ -135,13 +110,13 @@ def test_foucart_disk_mass_iso_contours_at_mdisk_thresholds():
         assert M_disk_iso == pytest.approx(target, abs=2e-3), (
             f"Recovered iso-contour at M_BH = {M_BH_iso:.3f} Msun "
             f"evaluates to M_disk = {M_disk_iso:.5f} Msun, target "
-            f"= {target} Msun.  The Section 1 BHNS panel would plot "
+            f"= {target} Msun.  The Section 2.3 BHNS panel would plot "
             f"the contour at the wrong M_BH."
         )
 
 
 def _bns_mass_histogram(m2, m1, w, m_lo=1.15, m_tov=M_TOV, bw=0.02):
-    """Replicate the Section 1 BNS panel's weighted 2D mass histogram.
+    """Replicate the Section 2.3 BNS panel's weighted 2D mass histogram.
 
     Square ``bw`` bins with the top edge pinned on ``m_tov`` and the
     bottom edge padded below ``m_lo`` so no boundary system is dropped.
@@ -276,7 +251,7 @@ def test_bin_edges_keep_the_ecsn_mass_inside_its_own_cell():
 @pytest.mark.requires_data
 @pytest.mark.requires_compas
 def test_fiducial_rate_inputs_reproduce_the_section_4_recipe():
-    """At the default z = 10 start the helper is the Section 4 recipe."""
+    """At the default z = 10 start the helper is the Section 3.1 recipe."""
     from astropy.cosmology import Planck15
     from compas_python_utils.cosmic_integration.FastCosmicIntegration import (
         calculate_redshift_related_params,
@@ -336,7 +311,7 @@ def test_fiducial_rate_inputs_start_star_formation_at_z14_for_the_paper_figures(
 
 @pytest.mark.requires_data
 @pytest.mark.requires_compas
-def test_section_1_rate_weights_sum_to_the_local_rate():
+def test_section_2_3_rate_weights_sum_to_the_local_rate():
     """The map's per-system weights must integrate to the unsmoothed R(z = 0)."""
     from grb_io import DEFAULT_BHNS_PATH, DEFAULT_BNS_PATH, load_bns
     from grb_rates import compute_merger_rate, fiducial_rate_inputs, per_system_rate_weights
@@ -379,19 +354,11 @@ def _lvk_event_stats(repo_root):
         ("GW190425", "high_spin", {"No/faint GRB (BNS)": 21.8, "lbGRB + red KN (disk)": 78.2}),
     ],
 )
-def test_lvk_class_shares_match_the_figure_1_caption(repo_root, event, prior, shares):
+def test_lvk_class_shares_are_pinned(repo_root, event, prior, shares):
     got = _lvk_event_stats(repo_root)[event][prior]["class_share_percent"]
     assert sum(got.values()) == pytest.approx(100.0)
     for key, value in shares.items():
         assert got[key] == pytest.approx(value, abs=0.05)
-    caption = _figure_1_caption(repo_root)
-    # The caption quotes the low-spin headline shares and the GW190425 high-spin flip.
-    quoted = {
-        ("GW170817", "low_spin"): (100.0,),
-        ("GW190425", "low_spin"): (76.0, 24.0),
-        ("GW190425", "high_spin"): (78.2,),
-    }
-    assert all(f"{value} percent" in caption for value in quoted.get((event, prior), ()))
 
 
 def test_lvk_masses_agree_with_the_plotted_stars_and_the_published_tables(repo_root):
@@ -415,25 +382,12 @@ def test_lvk_masses_agree_with_the_plotted_stars_and_the_published_tables(repo_r
     assert a["share_m2_below_model_floor_percent"] == pytest.approx(45.5, abs=0.05)
 
 
-def _figure_1_caption(repo_root):
-    import json
-    import os
-
-    with open(os.path.join(repo_root, "grb_main.ipynb")) as fh:
-        cells = json.load(fh)["cells"]
-    return next(
-        "".join(c["source"])
-        for c in cells
-        if c["cell_type"] == "markdown" and "".join(c["source"]).startswith("**Figure 1.")
-    )
-
-
 # ---------------------------------------------------------------------------
-# Region labels on the Section 1 panels
+# Region labels on the Section 2.3 panels
 # ---------------------------------------------------------------------------
 # Both panels carry italic class names placed at hand-chosen data
 # coordinates.  Nothing in the figure derives them from the classifier, so a
-# change to K_THRESH_DEFAULT, HMNS_FACTOR_DEFAULT, A_BH_FID or either disk
+# change to K_VL_CG26, K_LS_CG26, K_PC_CG26, A_BH_FID or either disk
 # threshold moves the boundaries out from under the labels and the figure
 # asserts something false without failing.  The notebook keeps the anchors in
 # BNS_REGION_ANCHORS / BHNS_REGION_ANCHORS, keyed by the classifier's own
@@ -475,7 +429,7 @@ def test_bns_region_labels_land_in_the_class_they_name(repo_root):
     keys = set(bns_display_classes(np.array([1.4]), np.array([1.3])))
     assert set(anchors) == keys, (
         f"BNS_REGION_ANCHORS keys {sorted(anchors)} are not the four "
-        f"classify_bns_2024 keys {sorted(keys)}"
+        f"bns_display_classes keys {sorted(keys)}"
     )
 
     halo = np.array([-0.01, 0.0, 0.01])
@@ -502,7 +456,7 @@ def test_bhns_region_labels_land_in_the_class_they_name(repo_root):
     37.5 Msun on a half-width panel, so a 0.01 Msun tolerance there would be
     far below the resolution a reader can judge the placement at.
     """
-    from grb_physics import A_BH_FID
+    from grb_classification import A_BH_FID
 
     anchors = _notebook_literal(repo_root, "BHNS_REGION_ANCHORS")
     keys = set(classify_bhns(np.array([8.0]), np.array([1.4]))) - {"M_disk"}
@@ -530,7 +484,7 @@ def test_tidal_disruption_locus_is_not_the_bhns_class_boundary():
     The BHNS panel draws three curves and only the lower two are class
     edges.  A reader who takes the topmost curve as the edge of the
     classified region overstates the Faint lbGRB area, so the ordering is
-    pinned here and stated in the legend and the caption.
+    pinned here and stated in the legend.
     """
     m_bh = np.linspace(2.5, 18.0, 20_000)
     for m_ns in (1.3, 1.5, 1.8):

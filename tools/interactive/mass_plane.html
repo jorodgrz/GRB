@@ -4,26 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Merger mass plane explorer</title>
-<meta name="claude:search" content="Interactive mass-plane figure for binary neutron star and black hole neutron star mergers in one population-synthesis model: a rate-density heat map over the two component masses with gamma-ray-burst class boundaries drawn on top. Sliders at the bottom move redshift and black hole spin; hovering a cell shows its masses and rate density. Two side-by-side heat maps with a shared colour bar, in a scientific-figure style.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&display=swap" rel="stylesheet">
 <style>
-/* VOICE work: a journal figure you can move
-   IDEA Figure 1 of the paper, the mass plane, with redshift and BH spin made live
-   PICTURE two rate-density maps (BNS, BHNS) with the engine-class edges, colour bar across the top
-   COLOUR white ground, black ink, Tol iridescent for density, the figure's Tol class colours for the edges
-   TYPE Space Grotesk 600 titles + Inter text
-   LAYOUT title and readouts on top, the two maps side by side (stacked under 860px), share tables under each, sticky sliders at the bottom */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121316);--ink:light-dark(#111111,#ececec);--soft:light-dark(#5b5b5b,#a9a9a9);--rule:light-dark(#d9d9d9,#3a3b40);--zone:light-dark(#f3f4f7,#1c1d22)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light;--bg:light-dark(#ffffff,#121316);--ink:light-dark(#111111,#ececec);--soft:light-dark(#5b5b5b,#a9a9a9);--rule:light-dark(#d9d9d9,#3a3b40);--zone:light-dark(#f3f4f7,#1c1d22)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 .band{padding:24px max(4vw,16px)}
-h1{font:600 clamp(26px,3.4vw,38px)/1.08 "Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;margin:0 0 8px;text-wrap:balance}
-.lede{max-width:72ch;margin:0;color:var(--soft)}
-.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 32px;align-items:end}
+.top{display:block}
 .now{display:flex;gap:24px;flex-wrap:wrap}
 .now div{white-space:nowrap}
 .now b{display:block;font:600 26px/1.1 "Space Grotesk",Inter,sans-serif}
@@ -48,15 +38,13 @@ td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .sw.h{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.6) 0 1.5px,transparent 1.5px 4px)}
 .key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;margin:6px 0}
 .key span{display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
-.notes{max-width:80ch;font-size:14px;color:var(--soft)}
-.notes li{margin:4px 0}
 .ctl{position:sticky;bottom:0;z-index:5;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(6px);border-top:1px solid var(--rule);display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto;gap:8px 24px;align-items:center;padding:10px max(4vw,16px)}
 .ctl label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;align-items:center;font-size:13px}
 .ctl label output{grid-column:1/-1;font-weight:600;font-size:14px;white-space:nowrap}
 input[type=range]{width:100%;height:44px;accent-color:var(--ink);margin:0}
 button{font:600 14px Inter,sans-serif;height:44px;padding:0 18px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:22px;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-@media(max-width:860px){.panels{grid-template-columns:minmax(0,1fr)}.top{grid-template-columns:1fr}}
+@media(max-width:860px){.panels{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:900px){.ctl{grid-template-columns:1fr 1fr}.ctl #play,.ctl .boxes{grid-column:1/-1}}
 .boxes{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:13px}
 .boxes button{height:36px;padding:0 14px;font-weight:500}
@@ -66,10 +54,6 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-of
 <body>
 <div class="band">
   <div class="top">
-    <div>
-      <h1>Where Model A mergers sit on the mass plane</h1>
-      <p class="lede">Intrinsic merger-rate density per M☉² for binary neutron stars and black hole neutron star binaries, with the engine-class edges. Move redshift and BH spin at the bottom; hover a cell for its numbers.</p>
-    </div>
     <div class="now" id="now"></div>
   </div>
   <div class="cbar"><div class="lbl">R(z) density [Gpc⁻³ yr⁻¹ M☉⁻²], one scale for both panels and every z; white is below 1 or empty</div><div class="ramp" id="ramp"></div><div class="ax" id="cax"></div></div>
@@ -89,13 +73,6 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-of
       <table id="xh"></table>
     </section>
   </div>
-  <ul class="notes">
-    <li>Model A of Broekgaarden et al. (2021), Zenodo 5189849 (BNS) and 5178777 (BHNS), failed CE ejections dropped, cold-stability cut at M_TOV = 2.2 M☉. Each system is weighted by its contribution to the unsmoothed R(z) on the chosen IllustrisTNG S(Z,z) table (TNG100-1, starred, is the fiducial and the paper figure; TNG50-1 and TNG300-1 are the alternatives compared in Section 3d), Planck 2015 cosmology. The colour scale is fixed across z and tables. Cells are 0.02 M☉ in NS mass and about 0.02 dex in M_BH; the half cells on the BNS diagonal use half their area. Same binning as the paper figure.</li>
-    <li>BNS edges (Chen and Gottlieb 2026): M_tot = 1.12, 1.36, 1.43 × M_TOV, and q = 1.2 inside the prompt-collapse region. They do not move with spin. The sbGRB engine is the Gottlieb et al. (2025) hypothesis, contested by Kalinani et al. (2026).</li>
-    <li>BHNS edges: disk mass from the Foucart et al. (2018) remnant minus the Kruger and Foucart (2020) ejecta, at 0.01 and 0.1 M☉ (Gottlieb et al. 2023), and the onset of disruption. Spin is one value for every BH. The 0.01 M☉ edge is a cut, not a measured cutoff, and faint lbGRB is the constant-φ hypothesis of Gottlieb et al. (2024). The fit is calibrated for Q ≤ 7; the table gives the rate share above that.</li>
-    <li>Star formation starts at z = 10, as in the notebook rate curves (Sections 4, 6 and 7). Starting at z = 14 (Levina et al. 2026, used only in Section 7e) leaves z &lt; 2 unchanged to 0.1% and raises R at z = 6 by 7% for BHNS on TNG100-1 (11% on TNG50-1) and under 0.5% for BNS, so read z &gt; 4 with that in mind.</li>
-    <li>Class shares are of the intrinsic rate and assume every engine launches a jet: upper bounds, not observable GRB fractions. GW events are plotted at their low-spin medians.</li>
-  </ul>
 </div>
 <div class="ctl">
   <button id="play" type="button" aria-pressed="false">Play z</button>

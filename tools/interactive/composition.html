@@ -4,26 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Merger GRB composition explorer</title>
-<meta name="claude:search" content="Interactive version of a 20-model figure of compact binary mergers: for binary neutron star and black hole neutron star populations it shows, per population-synthesis model, the share of the merger rate in each gamma-ray-burst class and formation channel, and the rate itself against the LVK band. Sliders at the bottom move redshift and black hole spin. Stacked horizontal bars and a log-scale dot plot, in a scientific-figure style.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@600&display=swap" rel="stylesheet">
 <style>
-/* VOICE work: a journal figure you can move, read like a graphics desk chart
-   IDEA the Section 11.1 figure of the paper, with its time axis made live
-   PICTURE two aligned blocks (BNS, BHNS) of stacked share bars and a log rate strip per model
-   COLOUR white ground, black ink, the figure's Tol class and channel colours as the only hues
-   TYPE Space Grotesk 600 titles + Inter text
-   LAYOUT title and readout across the top, figure full width, sticky slider bar at the bottom; figure scrolls sideways under 760px */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121316);--ink:light-dark(#111111,#ececec);--soft:light-dark(#5b5b5b,#a9a9a9);--rule:light-dark(#d9d9d9,#3a3b40);--zone:light-dark(#f3f4f7,#1c1d22);--band:light-dark(rgba(17,17,17,.10),rgba(236,236,236,.14))}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light;--bg:light-dark(#ffffff,#121316);--ink:light-dark(#111111,#ececec);--soft:light-dark(#5b5b5b,#a9a9a9);--rule:light-dark(#d9d9d9,#3a3b40);--zone:light-dark(#f3f4f7,#1c1d22);--band:light-dark(rgba(17,17,17,.10),rgba(236,236,236,.14))}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
 .band{padding:24px max(4vw,16px)}
-h1{font:600 clamp(26px,3.4vw,38px)/1.08 "Space Grotesk",Inter,sans-serif;letter-spacing:-.02em;margin:0 0 8px;text-wrap:balance}
-.lede{max-width:72ch;margin:0;color:var(--soft)}
-.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 32px;align-items:end}
+.top{display:block}
 .now{display:flex;gap:24px;flex-wrap:wrap}
 .now div{white-space:nowrap}
 .now b{display:block;font:600 26px/1.1 "Space Grotesk",Inter,sans-serif}
@@ -70,37 +60,22 @@ h1{font:600 clamp(26px,3.4vw,38px)/1.08 "Space Grotesk",Inter,sans-serif;letter-
 .sw{width:14px;height:11px;display:inline-block}
 .read{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:4px 24px;font-size:13px;margin-top:10px;padding:10px 12px;background:var(--zone);min-height:4.5em}
 .read b{font-weight:600}
-.notes{max-width:80ch;font-size:14px;color:var(--soft)}
-.notes li{margin:4px 0}
 .ctl{position:sticky;bottom:0;z-index:5;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(6px);border-top:1px solid var(--rule);display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr) auto;gap:8px 24px;align-items:center;padding:10px max(4vw,16px)}
 .ctl label{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;align-items:center;font-size:13px}
 .ctl label output{grid-column:1/-1;font-weight:600;font-size:14px;white-space:nowrap}
 input[type=range]{width:100%;height:44px;accent-color:var(--ink);margin:0}
 button{font:600 14px Inter,sans-serif;height:44px;padding:0 18px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:22px;cursor:pointer}
 button:focus-visible,input:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
-@media(max-width:900px){.top{grid-template-columns:1fr}.ctl{grid-template-columns:1fr 1fr}.ctl #play,.ctl .boxes{grid-column:1/-1}}
+@media(max-width:900px){.ctl{grid-template-columns:1fr 1fr}.ctl #play,.ctl .boxes{grid-column:1/-1}}
 </style>
 </head>
 <body>
 <div class="band">
   <div class="top">
-    <div>
-      <h1>GRB class and formation channel shares, 20 COMPAS models</h1>
-      <p class="lede">Share of the intrinsic merger rate R(z) in each engine class and formation channel, and R(z) itself, per Broekgaarden et al. model. Move redshift, BH spin and the TNG star-formation table at the bottom. Click a class (a bar segment or its legend entry) to see which channels feed it; hover or tap a row for its numbers.</p>
-    </div>
     <div class="now" id="now"></div>
   </div>
   <div class="scroll"><div class="fig" id="fig"></div></div>
   <div class="read" id="read" aria-live="polite"></div>
-  <ul class="notes">
-    <li>Intrinsic, source-frame rates (Gpc⁻³ yr⁻¹), unsmoothed, on the chosen IllustrisTNG S(Z,z) table (TNG100-1, starred, is the fiducial and the paper figure; TNG50-1 and TNG300-1 are the alternatives compared in Section 3d) with Planck 2015 cosmology; one star-forming mass for every model. COMPAS samples of Broekgaarden et al. (2021, 2022), Zenodo 5189849 (BNS) and 5178777 (BHNS), failed CE ejections dropped, cold-stability cut at M_TOV = 2.2 M☉.</li>
-    <li>Stars are class share × R(z): every disk or NS engine is assumed to launch a jet, so they are upper bounds, with no beaming, detector threshold or luminosity function. They are not observable GRB rates. Faint lbGRB (BHNS) gets no star: it is the constant-φ hypothesis of Gottlieb et al. (2024), and the 0.01 M☉ edge is a cut, not a measured cutoff.</li>
-    <li>The grey band is the LVK GWTC-5 (2026) z = 0 rate, Table 2 union of the FullPop and PixelPop 90% intervals, selection corrected. It has no redshift dependence and is shown only at z = 0. LVK splits NS from BH at 2.5 M☉; this cut is 2.2 M☉.</li>
-    <li>Star formation starts at z = 10, as in the notebook rate curves (Sections 4, 6 and 7). Starting at z = 14 (Levina et al. 2026, used only in Section 7e) leaves z &lt; 2 unchanged to 0.1% and raises R at z = 6 by 7% for BHNS on TNG100-1 (11% on TNG50-1) and under 0.5% for BNS, so read z &gt; 4 with that in mind.</li>
-    <li>The sbGRB engine (a long-lived NS) is the Gottlieb et al. (2025) hypothesis, contested by Kalinani et al. (2026). BNS classes follow Chen and Gottlieb (2026).</li>
-    <li>Spin is one value for every BH. It moves only the BHNS classes (Foucart 2018 remnant minus Kruger and Foucart 2020 ejecta), never the rates or channels. The fit is calibrated for Q = M_BH/M_NS ≤ 7; the readout gives the rate share above that.</li>
-    <li>With a class picked, the channel bars are P(channel | class) at that z and the dots are the class rate split by channel, so they add up to the class rate. Faded rows have a Kish effective sample size below 50 (of the picked class, if any) at that z: the shares there are noisy.</li>
-  </ul>
 </div>
 <div class="ctl">
   <button id="play" type="button" aria-pressed="false">Play z</button>

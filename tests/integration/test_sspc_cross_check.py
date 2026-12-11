@@ -48,8 +48,9 @@ RTOL = 0.015
 
 
 def _population(kind, bns_path, bhns_path):
+    from grb_constants import M_TOV
     from grb_io import filter_systems, load_bhns_with_channels, load_bns_with_channels
-    from grb_physics import M_TOV, cold_stable_bhns_mask, cold_stable_ns_mask
+    from grb_population import cold_stable_bhns_mask, cold_stable_ns_mask
 
     if kind == "BNS":
         d = load_bns_with_channels(path=bns_path, expected_model="A")
@@ -97,8 +98,8 @@ def _sspc_sfr_info(grid):
     import astropy.units as u
     import h5py
 
+    from grb_constants import COSMOLOGY
     from grb_io import TNG_BOX_SIZE_MPC_H, TNG_SFRD_PATHS
-    from grb_physics import COSMOLOGY
 
     with h5py.File(TNG_SFRD_PATHS["TNG100-1"], "r") as f:
         zt, Z_edges, S = f["Redshifts"][()], f["MetalBins"][()], f["Sfr"][()]

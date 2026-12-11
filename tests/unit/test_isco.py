@@ -1,4 +1,4 @@
-"""Tabulated checks of grb_physics.r_isco against Bardeen et al. (1972) Eq. 2.21.
+"""Tabulated checks of grb_classification.r_isco against Bardeen et al. (1972) Eq. 2.21.
 
 The ISCO sits at the base of the BHNS Foucart (2018) disk-mass formula,
 so a 4 to 8 percent error here would propagate into every spin sweep.
@@ -12,7 +12,7 @@ Bardeen, Press and Teukolsky (1972) ApJ 178, 347, Eq. 2.21:
 with the upper sign for prograde (a >= 0) and lower for retrograde (a < 0).
 Closed-form anchors: r_isco(0) = 6, r_isco(+1) = 1, r_isco(-1) = 9.
 
-Note on extremal Kerr.  grb_physics.r_isco clips inputs to +/- (1 - 1e-9)
+Note on extremal Kerr.  grb_classification.r_isco clips inputs to +/- (1 - 1e-9)
 to keep the Z1 cube root real.  The clamped values approach the analytic
 limits to within numerical precision (within 0.5 percent for r_isco(+/- 1)).
 The tests below either drive the function with the clamped inputs or
@@ -24,7 +24,7 @@ import warnings
 import numpy as np
 import pytest
 
-from grb_physics import r_isco
+from grb_classification import r_isco
 
 
 # Bardeen Eq. 2.21 closed-form values: (chi, r_isco_analytic).

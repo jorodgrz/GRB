@@ -279,7 +279,7 @@ def load_tng_sfrd(box="TNG100-1", path=None):
     (n_z, n_Z_bins), the star formation per metallicity bin in
     Msun/yr/Gpc^3 (an amount per bin, not a density per d ln Z).
     """
-    from grb_physics import COSMOLOGY
+    from grb_constants import COSMOLOGY
 
     if box not in TNG_BOX_SIZE_MPC_H:
         raise ValueError(f"box must be one of {sorted(TNG_BOX_SIZE_MPC_H)}, got {box!r}")

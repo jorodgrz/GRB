@@ -4,23 +4,15 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Merger GRB explorers</title>
-<meta name="claude:search" content="Two interactive figures in tabs: GRB class and formation channel shares of the merger rate across 20 COMPAS population-synthesis models, and the binary neutron star and black hole neutron star mass plane with engine-class edges. Sliders move redshift, BH spin and the star-formation table.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600&family=Space+Grotesk:wght@600&display=swap" rel="stylesheet">
 <style>
-/* VOICE quiet shell around two journal figures
-   IDEA a tabbed folder holding the composition and mass plane explorers
-   PICTURE the chosen explorer, full height under a slim tab strip
-   COLOUR the explorers' own white ground and black ink, no extra hue
-   TYPE Space Grotesk 600 name + Inter tabs; LAYOUT one strip, then the page */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121316);--ink:light-dark(#111111,#ececec);--soft:light-dark(#5b5b5b,#a9a9a9);--rule:light-dark(#d9d9d9,#3a3b40)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light;--bg:light-dark(#ffffff,#121316);--ink:light-dark(#111111,#ececec);--soft:light-dark(#5b5b5b,#a9a9a9);--rule:light-dark(#d9d9d9,#3a3b40)}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0;height:100%}
 body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
 header{display:flex;flex-wrap:wrap;align-items:center;gap:6px 18px;padding:8px max(3vw,12px);border-bottom:1px solid var(--rule)}
-header b{font:600 16px/1 "Space Grotesk",Inter,sans-serif}
 nav{display:flex;gap:4px;flex-wrap:wrap}
 nav a{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:999px;color:var(--soft);text-decoration:none;font-weight:500;border:1px solid transparent}
 nav a:hover{color:var(--ink)}
@@ -33,7 +25,6 @@ iframe[hidden]{display:none}
 </head>
 <body>
 <header>
-  <b>Merger GRB explorers</b>
   <nav aria-label="Figure">
     <a href="#composition" data-tab="composition">Class and channel shares, 20 models</a>
     <a href="#mass-plane" data-tab="mass-plane">Mass plane, Model A</a>

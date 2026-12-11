@@ -32,7 +32,7 @@ jobs:
         run: ruff check .
 
       - name: mypy
-        run: mypy src/grb_classify.py src/grb_io.py src/grb_offsets.py src/grb_physics.py src/grb_plot_style.py src/grb_rates.py
+        run: mypy src/grb_classification.py src/grb_constants.py src/grb_delay_times.py src/grb_io.py src/grb_offsets.py src/grb_plot_style.py src/grb_population.py src/grb_rates.py
 
   unit:
     name: Unit and anchor tests (no Data, no compas pin)

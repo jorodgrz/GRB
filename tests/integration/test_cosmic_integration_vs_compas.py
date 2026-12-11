@@ -28,7 +28,7 @@ All tests are gated by ``@pytest.mark.requires_data`` and
 ``@pytest.mark.requires_compas``; they skip cleanly on machines without
 the COMPAS HDF5 catalogues or without the upstream package.
 
-Reference papers (in ``papers/``):
+Reference papers (in ``literature/``):
 - Madau and Dickinson (2014) ARA&A 52, 415 [star_formation_cosmology/Madau_2014.pdf]
 - Neijssel et al. (2019) MNRAS 490, 3740 [star_formation_cosmology/Neijssel_2019.pdf]
 - Broekgaarden et al. (2021) arXiv:2103.02608 [popsynth_compas/Broekgaarden_2021.pdf]
@@ -67,10 +67,7 @@ def compas_xcheck_pipeline(bns_a_path):
     from astropy.cosmology import Planck15
 
     from grb_io import load_bns, read_expected_local_rate
-    from grb_rates import (
-        calibrate_mean_mass_evolved,
-        compute_merger_rate,
-    )
+    from grb_rates import calibrate_mean_mass_evolved, compute_merger_rate
 
     # w_000 counts the failed-CE ejections the loaders drop by default.
     data = load_bns(path=bns_a_path, drop_failed_ce=False)
@@ -286,7 +283,7 @@ def test_dPdlogZ_lognormal_parameters_match_neijssel():
 # re-implements the metallicity PDF (``_bin_averaged_dPdlogZ`` was deleted
 # when ``compute_merger_rate`` migrated to FCI's
 # ``find_metallicity_distribution``).  See
-# ``tests/sections/test_section_04_mssfr.py`` for the FCI-side normalisation
+# ``tests/sections/test_section_3_1_mssfr.py`` for the FCI-side normalisation
 # check.
 
 
@@ -410,11 +407,7 @@ def test_run_configuration_mass_reproduces_the_w000_anchor(kind, request):
     from astropy.cosmology import WMAP9
 
     from grb_io import METALLICITY_GRID, load_bhns, load_bns, read_expected_local_rate
-    from grb_rates import (
-        compute_merger_rate,
-        dPdlogZ_binned_to_grid,
-        simulation_star_forming_mass,
-    )
+    from grb_rates import compute_merger_rate, dPdlogZ_binned_to_grid, simulation_star_forming_mass
 
     path = request.getfixturevalue("bns_a_path" if kind == "BNS" else "bhns_a_path")
     # w_000 counts the failed-CE ejections the loaders drop by default.

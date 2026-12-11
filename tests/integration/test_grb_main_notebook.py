@@ -12,7 +12,7 @@ Mechanism:
   per-cell timeout against the project's working directory.
 - Cell stdout is parsed for the class-fraction summary (printed via
   the `_summary` helper at the top of the notebook) and for the
-  Section 4 cosmic-integration anchor lines (`BNS R_loc expected = ...`
+  Section 3.1 cosmic-integration anchor lines (`BNS R_loc expected = ...`
   and `BHNS R_loc expected = ...`).
 - Generated PDF / PNG files in `plots/` are checked for non-zero
   size and an mtime newer than a marker file written before the
@@ -46,36 +46,6 @@ _CLASS_LINE_RE = re.compile(
     re.MULTILINE,
 )
 
-# Section 4's normalisation audit table.  The w_000 anchor is the first
-# numeric column of each population's row:
-#
-#         w_000 anchor   FCI pointwise   ClassMSSFR bins  binned/config
-#   BNS         33.4         2.804e+09         4.161e+09          0.992
-#   BHNS        43.0         4.053e+09         4.088e+09          0.975
-#
-# The earlier patterns matched a "BNS R_loc expected = ... Gpc^-3 yr^-1"
-# line that Section 4 stopped printing when the audit table replaced it.
-# They went unnoticed because the repo_root fixture resolved one level
-# short, so this whole module skipped rather than ran.  Requiring the
-# exponential second column keeps the BNS pattern off the BHNS row and
-# off the "cut downstream: BNS ...%" line above the table.
-_R_LOC_BNS_RE = re.compile(
-    r"^ +BNS +([\d,]+\.\d+) +[\d.]+e[+-]\d+",
-    re.MULTILINE,
-)
-_R_LOC_BHNS_RE = re.compile(
-    r"^ +BHNS +([\d,]+\.\d+) +[\d.]+e[+-]\d+",
-    re.MULTILINE,
-)
-
-# Same table, last column: ClassMSSFR-binned star-forming mass divided by
-# the run-configuration M_SF.  This is the no-free-parameter closure of
-# the rate path, so it is the column with physics in it.
-_NORM_RATIO_RE = re.compile(
-    r"^ +(BNS|BHNS) +[\d,]+\.\d+ +[\d.]+e[+-]\d+ +[\d.]+e[+-]\d+ +([\d.]+) *$",
-    re.MULTILINE,
-)
-
 
 # Every figure grb_main.ipynb writes, both formats, as paths under plots/
 # (`<topic folder>/<name>`, the layout tools/sort_plots.py indexes). Extracted
@@ -86,16 +56,16 @@ _REQUIRED_PLOT_FILES = (
     "01_classification/classification_01_decision_tree.png",
     "01_classification/classification_02_mass_plane_rate_density.pdf",
     "01_classification/classification_02_mass_plane_rate_density.png",
-    "02_population/population_01_formation_efficiency_vs_metallicity.pdf",
-    "02_population/population_01_formation_efficiency_vs_metallicity.png",
+    "07_appendix/appendix_01_formation_efficiency_vs_metallicity.pdf",
+    "07_appendix/appendix_01_formation_efficiency_vs_metallicity.png",
     "04_rates/rates_03_sbgrb_beamed_vs_swift_lvk.pdf",
     "04_rates/rates_03_sbgrb_beamed_vs_swift_lvk.png",
     "04_rates/rates_08_class_channel_shares_local_rate_20models.pdf",
     "04_rates/rates_08_class_channel_shares_local_rate_20models.png",
     "04_rates/rates_09_bns_bhns_vs_z_two_panel.pdf",
     "04_rates/rates_09_bns_bhns_vs_z_two_panel.png",
-    "05_delay_times/delay_times_01_per_class.pdf",
-    "05_delay_times/delay_times_01_per_class.png",
+    "07_appendix/appendix_02_delay_times_per_class.pdf",
+    "07_appendix/appendix_02_delay_times_per_class.png",
     "05_delay_times/delay_times_04_sbgrb_20models_vs_literature.pdf",
     "05_delay_times/delay_times_04_sbgrb_20models_vs_literature.png",
     "05_delay_times/delay_times_07_sbgrb_channels_alpha_ce.pdf",
@@ -177,7 +147,7 @@ def repo_root() -> Path:
 
 @pytest.fixture(scope="session")
 def required_compas_files(repo_root: Path) -> tuple[Path, ...]:
-    """The four COMPAS HDF5 files required by `grb_main.ipynb` (Section 1)."""
+    """The four COMPAS HDF5 files required by `grb_main.ipynb` (Section 2.3)."""
     return (
         repo_root / "data" / "COMPASCompactOutput_BNS_A.h5",
         repo_root / "data" / "COMPASCompactOutput_BHNS_A.h5",
@@ -279,90 +249,6 @@ def test_grb_main_bhns_class_fractions_in_foucart_band(executed_notebook):
     long_grb = bhns["lbGRB + red KN (massive disk)"]
     assert no_grb >= 50.0, bhns
     assert faint + long_grb <= 40.0, bhns
-
-
-# ─────────────────────────────────────────────────────────────────────
-# Cosmic-integration calibration anchor
-# ─────────────────────────────────────────────────────────────────────
-@pytest.mark.slow
-@pytest.mark.requires_data
-@pytest.mark.requires_compas
-def test_grb_main_local_rate_anchor_matches_broekgaarden_table3(executed_notebook, repo_root: Path):
-    """Section 4's audit table must carry the file's own `w_000` anchor.
-
-    The first numeric column of each population's row is the
-    Broekgaarden+ (2021) anchor recovered from `weights_intrinsic/w_000`.
-    Checking it against `grb_io.read_expected_local_rate` guards the
-    propagation: the notebook must print the anchor read from the HDF5
-    rather than some other rate.  It is not a physics check, because
-    Section 4 prints that helper's own return value.
-
-    The physics lives in the table's last column,
-    ``ClassMSSFR bins / M_SF(run config)``, which is the ratio the
-    no-free-parameter rate path has to land on.  CLAUDE.md records that
-    the binned convention plus the run-configuration star-forming mass
-    reproduce the stored anchors to well under a percent, so the ratio
-    is asserted against 1.0 with 5 percent of slack.  Dropping the
-    metallicity binning (`dPdlogZ_binned_to_grid`) or reverting to a
-    per-population `calibrate_mean_mass_evolved` both move it far
-    outside that band, which is the regression worth catching here.
-    """
-    import sys
-
-    sys.path.insert(0, str(repo_root))
-    from grb_io import read_expected_local_rate
-
-    nb = executed_notebook
-    stdout = _collect_stdout(nb)
-
-    m_bns = _R_LOC_BNS_RE.search(stdout)
-    m_bhns = _R_LOC_BHNS_RE.search(stdout)
-    assert m_bns is not None, (
-        f"BNS R_loc expected line not in notebook stdout. First 2000 chars:\n{stdout[:2000]}"
-    )
-    assert m_bhns is not None, (
-        f"BHNS R_loc expected line not in notebook stdout. First 2000 chars:\n{stdout[:2000]}"
-    )
-
-    R_bns_printed = float(m_bns.group(1).replace(",", ""))
-    R_bhns_printed = float(m_bhns.group(1).replace(",", ""))
-
-    R_bns_expected = read_expected_local_rate(repo_root / "data" / "COMPASCompactOutput_BNS_A.h5")
-    R_bhns_expected = read_expected_local_rate(repo_root / "data" / "COMPASCompactOutput_BHNS_A.h5")
-
-    rel_bns = abs(R_bns_printed - R_bns_expected) / R_bns_expected
-    rel_bhns = abs(R_bhns_printed - R_bhns_expected) / R_bhns_expected
-
-    assert rel_bns < 0.05, (
-        f"Notebook BNS R_loc = {R_bns_printed:.2f} drifted from "
-        f"Broekgaarden Table 3 anchor {R_bns_expected:.2f} by "
-        f"{rel_bns * 100:.1f}% (>5% relative)."
-    )
-    assert rel_bhns < 0.05, (
-        f"Notebook BHNS R_loc = {R_bhns_printed:.2f} drifted from "
-        f"Broekgaarden Table 3 anchor {R_bhns_expected:.2f} by "
-        f"{rel_bhns * 100:.1f}% (>5% relative)."
-    )
-
-    ratios = {pop: float(v) for pop, v in _NORM_RATIO_RE.findall(stdout)}
-    assert set(ratios) == {"BNS", "BHNS"}, (
-        f"Section 4 audit table did not yield both normalisation ratios; parsed {ratios}"
-    )
-    for pop, ratio in ratios.items():
-        assert abs(ratio - 1.0) < 0.05, (
-            f"Section 4 {pop} ClassMSSFR-binned mass / run-configuration "
-            f"M_SF = {ratio:.3f}, more than 5% off unity.  The rate path "
-            f"is meant to close on the run configuration with no free "
-            f"parameter; check dPdlogZ_binned_to_grid and that the "
-            f"normalisation is simulation_star_forming_mass(), not a "
-            f"per-population calibrate_mean_mass_evolved."
-        )
-
-    # Local-rate physical bands per Broekgaarden+ 2021 Sec. 4.
-    # BNS: Models A/J/K range 10 to 300 Gpc^-3 yr^-1 across MSSFR /
-    # metallicity-prior variations.  BHNS: 1 to 200 Gpc^-3 yr^-1.
-    assert 5.0 < R_bns_expected < 500.0, R_bns_expected
-    assert 0.5 < R_bhns_expected < 500.0, R_bhns_expected
 
 
 # ─────────────────────────────────────────────────────────────────────

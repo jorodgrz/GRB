@@ -1,4 +1,4 @@
-"""Section 6c: sbGRB + blue KN rate against the Swift short-GRB sample.
+"""Section 3.5: sbGRB + blue KN rate against the Swift short-GRB sample.
 
 Two kinds of check.  Source-level checks on ``grb_main.ipynb`` pin the
 conventions the figure depends on, each of which has been wrong before:
@@ -33,7 +33,7 @@ def _cell_6c():
         for c in nb["cells"]
         if c["cell_type"] == "code" and "_binned_R_obs_6c" in "".join(c["source"])
     ]
-    assert len(cells) == 1, f"expected exactly one Section 6c code cell, found {len(cells)}"
+    assert len(cells) == 1, f"expected exactly one Section 3.5 code cell, found {len(cells)}"
     return cells[0]
 
 
@@ -57,7 +57,7 @@ def test_du25_marker_takes_the_cosmology_rescale_only():
 @pytest.mark.unit
 @pytest.mark.unit
 def test_du25_cosmology_is_their_sec_1_choice():
-    """Du et al. (2025) Sec. 1 adopt H0 = 70 and Omega_M = 0.3; the 6c marker
+    """Du et al. (2025) Sec. 1 adopt H0 = 70 and Omega_M = 0.3; the 3.5 marker
     is rescaled from that cosmology."""
     src = _cell_6c()
     assert "_du25_H0_paper = 70.0   # Du et al. 2025, Sec. 1 (H0 = 70, Omega_M = 0.3)" in src
@@ -129,7 +129,7 @@ def _sb_rate_at_z0():
 
 @pytest.mark.skipif(
     not (os.path.exists(_CACHE_6C) and os.path.exists(_CACHE_11)),
-    reason="Section 6c or 11 cache not built",
+    reason="Section 3.5 or 3.4 cache not built",
 )
 def test_lvk_bar_endpoints_from_the_model_a_rate_fraction():
     """f_sb(0) = R_sb(0) / R_BNS(0) = 0.898 (Chen and Gottlieb 2026 classes,
@@ -151,10 +151,10 @@ def test_lvk_bar_endpoints_from_the_model_a_rate_fraction():
     assert lo <= r_sb0 * f_b <= hi
 
 
-@pytest.mark.skipif(not os.path.exists(_CACHE_6C), reason="Section 6c cache not built")
+@pytest.mark.skipif(not os.path.exists(_CACHE_6C), reason="Section 3.5 cache not built")
 def test_panel_b_model_e_is_the_outlier_it_is_omitted_for():
     """E sits a factor 8 below the next model (L) and 38 below the rest at
-    z = 0, the reason the caption gives for leaving it off the drawing."""
+    z = 0, the reason the cell gives for leaving it off the drawing."""
     suffixes, r_sb = _sb_rate_at_z0()
     i_e = suffixes.index("E")
     others = np.delete(r_sb, i_e)
@@ -171,13 +171,13 @@ def test_bright_points_recompute_from_fong22_redshifts():
     """69 measured-z classical bursts, 4 equal-count bins, 17.1 yr, 1.40 sr."""
     from scipy.integrate import quad
 
+    from grb_constants import COSMOLOGY
     from grb_offsets import (
         FONG22_SGRB_ASSUMED_Z1,
         FONG22_SGRB_NAMES,
         FONG22_SGRB_REDSHIFTS,
         SGRB_RECLASSIFIED_AS_LGRB_KN,
     )
-    from grb_physics import COSMOLOGY
     from grb_rates import F_SKY_BAT, T_SWIFT_BRIGHT_YR
 
     keep = [
@@ -204,7 +204,7 @@ def test_bright_points_recompute_from_fong22_redshifts():
 
 @pytest.mark.unit
 def test_du25_marker_values():
-    from grb_physics import COSMOLOGY
+    from grb_constants import COSMOLOGY
     from grb_rates import DU25_LOCAL_RATES_SWIFT_BAT
 
     vals = np.array([v[0] for v in DU25_LOCAL_RATES_SWIFT_BAT.values()])

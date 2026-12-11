@@ -1,0 +1,475 @@
+"""
+Delay-time distributions (methods: delay-time distributions).
+
+Weighted power-law index fits to delay samples (unbinned maximum likelihood,
+the log-log line as a check, fits from the dp/dt peak and in fixed windows),
+the published short-GRB delay-time constraints they are compared with, and the
+forward model that puts a population through the Pracchia & Salafia (2026)
+rate equation to recover the (alpha_tau, tau_min) their fit would return.
+"""
+
+import numpy as np
+
+from grb_constants import lookback_time_Gyr
+from grb_population import kish_effective_sample_size
+from grb_rates import PRACCHIA_SALAFIA_2026_ELF_POWERLAW, PRACCHIA_SALAFIA_2026_QUSJ_POWERLAW
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Power-law index fits
+# ═══════════════════════════════════════════════════════════════════════════
+def _truncated_powerlaw_log_moments(beta, u):
+    """Mean and variance of y = ln(t / t_lo) for dp/dt ~ t^(beta - 1) on [t_lo, t_lo e^u].
+
+    In y the density is proportional to exp(beta y) on [0, u].  The series
+    branch avoids the 1/beta cancellation near the log-uniform case.
+    """
+    x = beta * u
+    if abs(x) < 1e-6:
+        return u / 2.0 + beta * u * u / 12.0, u * u / 12.0
+    with np.errstate(over="ignore"):
+        mean = u / -np.expm1(-x) - 1.0 / beta
+        var = 1.0 / beta**2 - u * u / (4.0 * np.sinh(x / 2.0) ** 2)
+    return float(mean), float(var)
+
+
+def powerlaw_index_mle(t, w, t_lo, t_hi):
+    """Weighted maximum-likelihood index alpha of dp/dt ~ t^alpha on [t_lo, t_hi].
+
+    Fits the unbinned sample, so unlike a least-squares line through histogram
+    bins the result does not move with the bin grid.  The weighted score
+    equation reduces to matching the weighted mean of ln t to the truncated
+    power law's, which is monotonic in alpha and solved by bracketing.
+
+    Returns ``(alpha, sigma)``.  ``sigma`` is the sandwich (robust) error of the
+    weighted estimating equation sum w_i (y_i - E[y]) = 0 with y = ln(t/t_lo),
+
+        sigma^2 = sum w_i^2 (y_i - E[y])^2 / (sum w_i * Var[y])^2,
+
+    which is the correct sampling variance for importance-weighted data.  The
+    Fisher form with a Kish effective N assumes the model is exact and the
+    weights independent of y; on the Section 4.2 tails it ran 10 to 40 percent
+    below a bootstrap, where the sandwich agrees with it.  It is the sampling
+    error of the index only and says nothing about whether a single power law
+    describes the window.  Returns ``(nan, nan)`` when fewer than three
+    systems fall in the window.
+    """
+    from scipy.optimize import brentq
+
+    t = np.asarray(t, dtype=float)
+    w = np.asarray(w, dtype=float)
+    if not 0.0 < t_lo < t_hi:
+        raise ValueError(f"need 0 < t_lo < t_hi, got {t_lo}, {t_hi}")
+    m = (t >= t_lo) & (t <= t_hi)
+    if m.sum() < 3 or w[m].sum() <= 0.0:
+        return np.nan, np.nan
+    u = np.log(t_hi / t_lo)
+    y = np.log(t[m] / t_lo)
+    wm = w[m]
+    y_bar = np.average(y, weights=wm)
+    beta_max = 1e3 / u
+    beta = brentq(lambda b: _truncated_powerlaw_log_moments(b, u)[0] - y_bar, -beta_max, beta_max)
+    mean_y, var_y = _truncated_powerlaw_log_moments(beta, u)
+    sigma = np.sqrt(np.sum(wm**2 * (y - mean_y) ** 2)) / (wm.sum() * var_y)
+    return float(beta - 1.0), float(sigma)
+
+
+def powerlaw_index_loglog(t, w, t_lo, t_hi, bin_dex=0.1):
+    """Straight-line fit to dp/dt against t in log-log space on [t_lo, t_hi].
+
+    The weighted delays go into bins of equal log width that tile the window
+    exactly.  An ordinary least-squares line through log10(density) at the
+    geometric bin centres gives the index, so each decade counts the same however
+    many systems it holds.  A power law keeps its slope under this binning at any
+    bin width.  Empty bins have no logarithm and are left out, which flattens a
+    fit through a very sparse tail.
+
+    ``sigma`` propagates the bin errors, sqrt(sum w^2) / sum w / ln 10 in dex,
+    through the line; the bins are independent and it matches a bootstrap.  It is
+    sampling error only.  ``rms_dex`` is the scatter of the bins about the line,
+    which says how far the curve is from a single power law.  ``log10_norm`` is
+    the intercept for a density normalised by the weight of the whole sample, per
+    unit of ``t``.  Returns NaNs when fewer than three bins hold weight.
+    """
+    t = np.asarray(t, dtype=float)
+    w = np.asarray(w, dtype=float)
+    if not 0.0 < t_lo < t_hi:
+        raise ValueError(f"need 0 < t_lo < t_hi, got {t_lo}, {t_hi}")
+    if bin_dex <= 0.0:
+        raise ValueError(f"need bin_dex > 0, got {bin_dex}")
+    n_bins = max(int(round(np.log10(t_hi / t_lo) / bin_dex)), 3)
+    edges = np.geomspace(t_lo, t_hi, n_bins + 1)
+    # geomspace can miss the end by rounding, and histogram closes only the last edge.
+    edges[0], edges[-1] = t_lo, t_hi
+    s1 = np.histogram(t, edges, weights=w)[0]
+    s2 = np.histogram(t, edges, weights=w**2)[0]
+    ok = s1 > 0.0
+    out = dict(
+        alpha=np.nan,
+        sigma=np.nan,
+        log10_norm=np.nan,
+        rms_dex=np.nan,
+        n_bins=n_bins,
+        n_empty=int(n_bins - ok.sum()),
+    )
+    if ok.sum() < 3:
+        return out
+    x = 0.5 * (np.log10(edges[:-1]) + np.log10(edges[1:]))[ok]
+    y = np.log10(s1[ok] / np.diff(edges)[ok] / w.sum())
+    d = x - x.mean()
+    sxx = np.sum(d**2)
+    alpha = np.sum(d * y) / sxx
+    sigma_y = np.sqrt(s2[ok]) / s1[ok] / np.log(10.0)
+    out.update(
+        alpha=float(alpha),
+        sigma=float(np.sqrt(np.sum((d / sxx) ** 2 * sigma_y**2))),
+        log10_norm=float(y.mean() - alpha * x.mean()),
+        rms_dex=float(np.sqrt(np.mean((y - (y.mean() + alpha * d)) ** 2))),
+    )
+    return out
+
+
+def powerlaw_loglog_from_dpdt_peak(t, w, x, density_per_dex, t_hi, bin_dex=0.1):
+    """``powerlaw_index_loglog`` from the maximum of a sample's dp/dt to ``t_hi``.
+
+    ``x, density_per_dex`` is the sample's dp/dlog10 t curve; dp/dt is that divided
+    by t ln 10.  The result also carries ``t_peak`` and ``w_frac``, the weight at or
+    above the peak.
+    """
+    t = np.asarray(t, dtype=float)
+    w = np.asarray(w, dtype=float)
+    x = np.asarray(x, dtype=float)
+    t_peak = float(x[np.argmax(np.asarray(density_per_dex, dtype=float) / x)])
+    fit = powerlaw_index_loglog(t, w, t_peak, t_hi, bin_dex=bin_dex)
+    return dict(fit, t_peak=t_peak, w_frac=float(w[t >= t_peak].sum() / w.sum()))
+
+
+def powerlaw_index_from_dpdt_peak(t, w, x, density_per_dex, t_hi):
+    """Power-law index of a delay sample from the maximum of its dp/dt to ``t_hi``.
+
+    ``x, density_per_dex`` is the sample's dp/dlog10 t curve.  dp/dt is that
+    divided by t ln 10, so its maximum is the maximum of density / x, which is
+    not the per-dex maximum.  Returns ``t_peak``, ``alpha``, ``sigma`` (from
+    ``powerlaw_index_mle``), ``w_frac``, the weight at or above the peak, and ``ess``,
+    the effective sample inside the fit range.  ``sigma`` holds the start fixed, so it
+    leaves out the error of locating the peak.
+    """
+    t = np.asarray(t, dtype=float)
+    w = np.asarray(w, dtype=float)
+    x = np.asarray(x, dtype=float)
+    t_peak = float(x[np.argmax(np.asarray(density_per_dex, dtype=float) / x)])
+    alpha, sigma = powerlaw_index_mle(t, w, t_peak, t_hi)
+    return dict(
+        t_peak=t_peak,
+        alpha=alpha,
+        sigma=sigma,
+        w_frac=w[t >= t_peak].sum() / w.sum(),
+        ess=kish_effective_sample_size(w[(t >= t_peak) & (t <= t_hi)]),
+    )
+
+
+# CODE HEURISTIC.  Delay windows (Myr) for comparing DTD slopes between models.  The
+# lower edge sits above the population peaks of the sbGRB class, which is what makes
+# the window independent of the kernel; the split at 1 Gyr follows the decades printed
+# in Section 4.2 and the upper edge is the Hubble-time truncation.
+DTD_INDEX_WINDOWS_MYR = ((100.0, 1000.0), (1000.0, 14100.0))
+
+
+def powerlaw_indices_in_windows(t, w, windows=DTD_INDEX_WINDOWS_MYR):
+    """Weighted maximum-likelihood index of a delay sample in each fixed window.
+
+    One dict per window: ``t_lo``, ``t_hi``, ``alpha`` and ``sigma`` from
+    ``powerlaw_index_mle``, ``alpha_loglog`` from ``powerlaw_index_loglog`` as the
+    check, then ``n``, ``ess`` and ``w_frac``, the share of the sample's weight in
+    the window.  With the window fixed in advance, ``sigma`` is the whole sampling
+    error of the index, and it stays calibrated for capped mixture weights such as
+    STROOPWAFEL's down to an ``ess`` near 100; a start read off the sample adds an
+    error it does not hold.
+    """
+    t = np.asarray(t, dtype=float)
+    w = np.asarray(w, dtype=float)
+    total = w.sum()
+    out = []
+    for t_lo, t_hi in windows:
+        m = (t >= t_lo) & (t <= t_hi)
+        alpha, sigma = powerlaw_index_mle(t, w, t_lo, t_hi)
+        out.append(
+            dict(
+                t_lo=t_lo,
+                t_hi=t_hi,
+                alpha=alpha,
+                sigma=sigma,
+                alpha_loglog=powerlaw_index_loglog(t, w, t_lo, t_hi)["alpha"],
+                n=int(m.sum()),
+                ess=kish_effective_sample_size(w[m]),
+                w_frac=float(w[m].sum() / total) if total > 0.0 else np.nan,
+            )
+        )
+    return out
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Published short-GRB delay-time distributions
+# ═══════════════════════════════════════════════════════════════════════════
+# Power-law delay-time distributions dP/dtau ~ tau^-alpha_tau (tau >= tau_min)
+# inferred for short GRBs, for comparison with the Section 4.2 model indices.
+# ``alpha_tau`` is positive by the literature convention; the model index is
+# alpha = -alpha_tau.  ``ci`` names the interval the bounds describe.  Every
+# entry is read from the paper itself (literature/: Pracchia_2026, Gao_2025,
+# Zevin_2022, DAvanzo_2014, Wanderman_2014, Maoz_2024, Chen_2024).  The two later
+# summaries this table was first built from were each wrong on one point:
+# Ghirlanda et al. (2016) Sec. 3 give D'Avanzo et al.'s cutoff as 20 Myr where
+# the paper uses 10 Myr, and Pracchia and Salafia (2026) Sec. 1 round W15's
+# 0.81 to ~1 and Zevin et al.'s 90 percent interval to "1.5 - 2.2".
+SGRB_DTD_POWERLAW_LITERATURE = {
+    "PS26_ELF": {
+        "label": "Pracchia & Salafia 2026 (ELF)",
+        "alpha_tau": PRACCHIA_SALAFIA_2026_ELF_POWERLAW["alpha_tau"],
+        "alpha_tau_lo": 3.20 - 1.55,
+        "alpha_tau_hi": 3.20 + 1.60,
+        "ci": "90%",
+        "tau_min_Gyr": PRACCHIA_SALAFIA_2026_ELF_POWERLAW["tau_min_Gyr"],
+        "tau_min_range_Gyr": (
+            PRACCHIA_SALAFIA_2026_ELF_POWERLAW["tau_min_Gyr"]
+            - PRACCHIA_SALAFIA_2026_ELF_POWERLAW["tau_min_minus90_Gyr"],
+            PRACCHIA_SALAFIA_2026_ELF_POWERLAW["tau_min_Gyr"]
+            + PRACCHIA_SALAFIA_2026_ELF_POWERLAW["tau_min_plus90_Gyr"],
+        ),
+        "source": "primary: Table 2 (arXiv v2 = A&A 710, A267)",
+    },
+    "PS26_QUSJ": {
+        "label": "Pracchia & Salafia 2026 (QUSJ)",
+        "alpha_tau": PRACCHIA_SALAFIA_2026_QUSJ_POWERLAW["alpha_tau"],
+        "alpha_tau_lo": 3.33 - 1.59,
+        "alpha_tau_hi": 3.33 + 1.48,
+        "ci": "90%",
+        "tau_min_Gyr": PRACCHIA_SALAFIA_2026_QUSJ_POWERLAW["tau_min_Gyr"],
+        "tau_min_range_Gyr": (
+            PRACCHIA_SALAFIA_2026_QUSJ_POWERLAW["tau_min_Gyr"]
+            - PRACCHIA_SALAFIA_2026_QUSJ_POWERLAW["tau_min_minus90_Gyr"],
+            PRACCHIA_SALAFIA_2026_QUSJ_POWERLAW["tau_min_Gyr"]
+            + PRACCHIA_SALAFIA_2026_QUSJ_POWERLAW["tau_min_plus90_Gyr"],
+        ),
+        "source": "primary: Table 2 (arXiv v2 = A&A 710, A267)",
+    },
+    "Gao25": {
+        # Fermi/GBM sample with pseudo-redshifts; tau_min fixed at 10 Myr
+        # (their Eq. 5 setup, following Luo+ 2022), so it is an assumption,
+        # not a fit.
+        "label": "Gao 2025",
+        "alpha_tau": 2.04,
+        "alpha_tau_lo": 2.04 - 0.48,
+        "alpha_tau_hi": 2.04 + 0.44,
+        "ci": "1 sigma",
+        "tau_min_Gyr": 0.01,
+        "source": "primary: Table 2, power-law row",
+    },
+    "Zevin22": {
+        # 68 short-GRB host galaxies (arXiv:2206.02814, abstract): alpha =
+        # -1.83 +0.35 -0.39 and t_min = 184 +67 -79 Myr, medians and 90
+        # percent credible intervals; t_max > 7.95 Gyr at 99 percent.
+        "label": "Zevin+ 2022",
+        "alpha_tau": 1.83,
+        "alpha_tau_lo": 1.83 - 0.35,
+        "alpha_tau_hi": 1.83 + 0.39,
+        "ci": "90%",
+        "tau_min_Gyr": 0.184,
+        "tau_min_range_Gyr": (0.184 - 0.079, 0.184 + 0.067),
+        "source": "primary: abstract and Sec. 3",
+    },
+    "DAvanzo14": {
+        # Not a fit.  Sec. 4.2.4 compares f(t) ~ t^n for n = -1.5, -1, -0.5
+        # with an initial cutoff of 10 Myr against their complete Swift sample:
+        # -0.5 is "firmly discarded", -1 "still acceptable", -1.5 "favoured".
+        "label": "D'Avanzo+ 2014",
+        "alpha_tau": 1.5,
+        "alpha_tau_lo": np.nan,
+        "alpha_tau_hi": np.nan,
+        "alpha_tau_acceptable": 1.0,
+        "ci": "favoured of three tested",
+        "tau_min_Gyr": 0.01,
+        "source": "primary: Sec. 4.2.4",
+    },
+    "WP15": {
+        # Table 2, power-law delay with SFR1: f(tau) = tau^-alpha_t for
+        # tau > 20 Myr (Sec. 3.1).  Their likelihood ratio for this model against
+        # the preferred log-normal delay is 0.038, so it is the disfavoured
+        # alternative; with SFR2 the index is 0.71 +0.21 -0.23.
+        "label": "Wanderman & Piran 2015",
+        "alpha_tau": 0.81,
+        "alpha_tau_lo": 0.81 - 0.24,
+        "alpha_tau_hi": 0.81 + 0.25,
+        "ci": "1 sigma",
+        "tau_min_Gyr": 0.02,
+        "source": "primary: Table 2 (power-law, SFR1)",
+    },
+    "MN25_slow": {
+        # Galactic DNS pulsars, not short GRBs (Maoz & Nakar 2025, ApJ 982, 179;
+        # arXiv:2406.08630, Sec. 2): two-population fit, 1 sigma statistical
+        # only.  The slow population is a minority of Hubble-time mergers.
+        "label": "Maoz & Nakar 2025 (DNS, slow)",
+        "alpha_tau": 1.1,
+        "alpha_tau_lo": 1.1 - 0.15,
+        "alpha_tau_hi": 1.1 + 0.15,
+        "ci": "1 sigma",
+        "tau_min_Gyr": np.nan,
+        "source": "primary: abstract and Sec. 2",
+    },
+    "MN25_fast": {
+        # Same fit: the fast population outnumbers the slow one by A ~ 10-100
+        # among DNSs that merge within a Hubble time, so it is the one the
+        # authors tie to short GRBs and kilonovae.
+        "label": "Maoz & Nakar 2025 (DNS, fast)",
+        "alpha_tau": 1.9,
+        "alpha_tau_lo": 1.9 - 0.4,
+        "alpha_tau_hi": 1.9 + 0.4,
+        "ci": "1 sigma",
+        "tau_min_Gyr": np.nan,
+        "source": "primary: abstract and Sec. 2",
+    },
+    "Chen25": {
+        # Milky Way disk-star [Eu/Fe] (arXiv:2402.03696 v3, Sec. 4): alpha <=
+        # -2.0 and t_min <= 40 Myr at 90 percent confidence, under the
+        # assumption that BNS mergers are the only r-process site; the paper's
+        # own resolution is a second star-formation-tracking channel.
+        "label": "Chen+ 2025 (r-process)",
+        "alpha_tau": np.nan,
+        "alpha_tau_lo": 2.0,
+        "alpha_tau_hi": np.nan,
+        "ci": "lower limit",
+        "tau_min_Gyr": np.nan,
+        "tau_min_max_Gyr": 0.04,
+        "source": "primary: abstract and Sec. 4 (BNS-only enrichment)",
+    },
+}
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+# Forward model of Pracchia & Salafia (2026) for a model population.  Their
+# alpha_tau is not a measured delay distribution but the parameter of Eq. 9,
+# rho_dot(z) ~ int psi(z') P(t_LB(z') - t_LB(z)) dt, fitted to the redshift and
+# flux distribution of observed short GRBs with psi fixed to Madau and Fragos
+# (2017).  Section 4.2 puts a population-synthesis model through the same
+# equation and asks which (alpha_tau, tau_min) it would return.
+# ═══════════════════════════════════════════════════════════════════════════
+
+# Look-back grid for the convolution; matches pracchia_salafia_2026_Rz.
+_PS26_Z_PRIME_MAX = 15.0
+_PS26_TAU_MAX_GYR = 14.0
+
+
+def pracchia_salafia_2026_powerlaw_shapes(z, alpha_tau, tau_min_Gyr, *, sfr, n_tau=500):
+    """R(z)/R(0) of Pracchia & Salafia (2026) Eq. 9 for power-law DTDs.
+
+    P(tau) ~ tau^-alpha_tau above ``tau_min_Gyr`` (their Eq. 7), convolved
+    with ``sfr``, a callable of redshift with no default (their own choice is
+    ``madau_fragos_2017_sfr``, Eq. 10), on the same tau grid as
+    ``pracchia_salafia_2026_Rz``.  Takes 1-D
+    grids of ``alpha_tau`` and ``tau_min_Gyr`` and returns an array shaped
+    (n_alpha, n_tau_min, n_z), so a whole fitting grid costs one pass.
+    """
+    z = np.atleast_1d(np.asarray(z, dtype=float))
+    alpha = np.atleast_1d(np.asarray(alpha_tau, dtype=float))
+    tmins = np.atleast_1d(np.asarray(tau_min_Gyr, dtype=float))
+    zp = np.linspace(0.0, _PS26_Z_PRIME_MAX, 6000)
+    tlb = lookback_time_Gyr(zp)
+    t_out = np.interp(z, zp, tlb)
+    out = np.empty((alpha.size, tmins.size, z.size))
+    for j, tmin in enumerate(tmins):
+        tau = np.logspace(np.log10(tmin), np.log10(_PS26_TAU_MAX_GYR), n_tau)
+        kernel = tau[None, :] ** -alpha[:, None]  # unnormalised; cancels in R/R(0)
+        for k, t0 in enumerate(t_out):
+            ok = t0 + tau <= tlb[-1]
+            psi = np.zeros_like(tau)
+            psi[ok] = sfr(np.interp(t0 + tau[ok], tlb, zp))
+            out[:, j, k] = np.trapezoid(kernel * psi[None, :], tau, axis=1)
+    return out / out[:, :, :1]
+
+
+def sfr_delay_convolution_shape(z, t_delay_Gyr, w, *, sfr):
+    """R(z)/R(0) for a weighted sample of delay times convolved with ``sfr``.
+
+    ``sfr`` is a callable of redshift and has no default: pass
+    ``tng_sfr_callable()`` for the project's star formation history or
+    ``madau_fragos_2017_sfr`` to reproduce Pracchia & Salafia (2026).
+
+    The discrete form of Eq. 9 with the model's own delay distribution in place
+    of a parametric one: each system formed at the look-back time t_LB(z) +
+    t_delay contributes w * sfr there.  Systems whose formation time would
+    precede z' = 15 contribute nothing.  No metallicity dependence, matching
+    Pracchia & Salafia's single universal DTD.
+    """
+    z = np.atleast_1d(np.asarray(z, dtype=float))
+    t = np.asarray(t_delay_Gyr, dtype=float)
+    w = np.asarray(w, dtype=float)
+    zp = np.linspace(0.0, _PS26_Z_PRIME_MAX, 6000)
+    tlb = lookback_time_Gyr(zp)
+    rate = np.empty(z.size)
+    for k, t0 in enumerate(np.interp(z, zp, tlb)):
+        ok = t0 + t <= tlb[-1]
+        rate[k] = np.sum(w[ok] * sfr(np.interp(t0 + t[ok], tlb, zp)))
+    if rate[0] <= 0.0:
+        raise ValueError("no weight contributes at z = 0")
+    return rate / rate[0]
+
+
+def fit_pracchia_salafia_2026_powerlaw(z, shape, alpha_tau_grid, tau_min_grid_Gyr, *, sfr):
+    """(alpha_tau, tau_min) of the Eq. 9 power law that best matches ``shape``.
+
+    Least squares in ln R(z)/R(0) over the supplied redshifts.  This fits the
+    rate shape only; Pracchia & Salafia also fit luminosities and model
+    detector selection, so the returned values are what their DTD family would
+    need to reproduce a rate history, not a mock of their full inference.
+    ``at_tau_min_floor`` flags a best fit on the lowest tau_min of the grid,
+    where tau_min is unconstrained rather than measured.  ``sfr`` has no
+    default (see ``sfr_delay_convolution_shape``).
+    """
+    y = np.log(np.asarray(shape, dtype=float))
+    # A trial with tau_min longer than the cosmic time left at some z predicts
+    # zero rate there; its log is -inf, so its chi2 is inf and it cannot win.
+    with np.errstate(divide="ignore"):
+        grid = np.log(
+            pracchia_salafia_2026_powerlaw_shapes(z, alpha_tau_grid, tau_min_grid_Gyr, sfr=sfr)
+        )
+    chi2 = ((grid - y[None, None, :]) ** 2).sum(axis=-1)
+    if not np.isfinite(chi2).any():
+        raise ValueError("every (alpha_tau, tau_min) trial predicts zero rate at some z")
+    i, j = np.unravel_index(int(np.argmin(chi2)), chi2.shape)
+    return {
+        "alpha_tau": float(np.asarray(alpha_tau_grid)[i]),
+        "tau_min_Gyr": float(np.asarray(tau_min_grid_Gyr)[j]),
+        "rms_lnR": float(np.sqrt(chi2[i, j] / y.size)),
+        "at_tau_min_floor": j == 0,
+    }
+
+
+def merger_weighted_mean_delay_Gyr(t_delay_Gyr, w, *, sfr, z_max=8.0, n_z=161):
+    """Mean delay of the systems merging at z = 0 and of all mergers since ``z_max``.
+
+    For mergers at redshift z each system's weight is w * sfr at its formation
+    time, so the mean delay falls with z (the young Universe has no room for
+    long delays).  De Santis et al. (2026, App. H) quote this kind of average
+    for population-synthesis models; it differs from the mean of the intrinsic
+    delay distribution, sum(w t) / sum(w), which is what Pracchia & Salafia
+    (2026) Eq. 17 define.  ``all_mergers`` weights each redshift by its merger
+    rate per unit cosmic time, R(z) |dt|.  ``sfr`` is a callable of redshift
+    with no default; the project's is ``tng_sfr_callable()``.
+    """
+    t = np.asarray(t_delay_Gyr, dtype=float)
+    w = np.asarray(w, dtype=float)
+    zp = np.linspace(0.0, _PS26_Z_PRIME_MAX, 6000)
+    tlb = lookback_time_Gyr(zp)
+    t_out = np.interp(np.linspace(0.0, z_max, n_z), zp, tlb)
+    rate = np.zeros(n_z)
+    mean = np.full(n_z, np.nan)
+    for k, t0 in enumerate(t_out):
+        ok = t0 + t <= tlb[-1]
+        ww = w[ok] * sfr(np.interp(t0 + t[ok], tlb, zp))
+        if ww.sum() > 0.0:
+            rate[k], mean[k] = ww.sum(), np.sum(ww * t[ok]) / ww.sum()
+    dt = np.abs(np.gradient(t_out))
+    good = rate > 0.0
+    return {
+        "at_z0": float(mean[0]),
+        "all_mergers": float(np.sum((mean * rate * dt)[good]) / np.sum((rate * dt)[good])),
+    }

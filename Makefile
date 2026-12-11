@@ -21,7 +21,7 @@ lint:
 	ruff check .
 
 typecheck:
-	mypy src/grb_classify.py src/grb_io.py src/grb_offsets.py src/grb_physics.py src/grb_plot_style.py src/grb_rates.py
+	mypy src/grb_classification.py src/grb_constants.py src/grb_delay_times.py src/grb_io.py src/grb_offsets.py src/grb_plot_style.py src/grb_population.py src/grb_rates.py
 
 smoke:
 	python -m pytest -m "not slow and not requires_data and not requires_compas" --no-header

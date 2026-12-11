@@ -1,7 +1,7 @@
 """``classify_formation_channels`` reproduces Broekgaarden et al. (2021) system by system.
 
 The reference is their own ``identify_formation_channels`` at the commit
-pinned in ``grb_classify.BROEKGAARDEN21_CHANNEL_CODE``, fetched at test time
+pinned in ``grb_population.BROEKGAARDEN21_CHANNEL_CODE``, fetched at test time
 and checked against a SHA-256 so a moved or edited file cannot pass silently.
 Their repository carries no licence, so the file is not vendored here.
 
@@ -26,8 +26,8 @@ import h5py
 import numpy as np
 import pytest
 
-from grb_classify import FORMATION_CHANNEL_INPUTS, classify_formation_channels
 from grb_io import ALL_MODEL_SUFFIXES, load_bhns_with_channels, load_bns_with_channels
+from grb_population import FORMATION_CHANNEL_INPUTS, classify_formation_channels
 
 _COMMIT = "2779b913b1090ea9265cd800bfb25f6cbdab114e"
 _URL = (
@@ -70,7 +70,7 @@ def broekgaarden21(tmp_path_factory):
 
 
 def test_pinned_commit_matches_the_module_constant():
-    from grb_classify import BROEKGAARDEN21_CHANNEL_CODE
+    from grb_population import BROEKGAARDEN21_CHANNEL_CODE
 
     assert _COMMIT in BROEKGAARDEN21_CHANNEL_CODE
 

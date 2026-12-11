@@ -6,7 +6,7 @@ count.  Sizing it by the unrounded step count instead marched every system whose
 count was not a power of two past its merger time, by up to a factor of two; the
 (10 kpc, 80 km/s, 1500 Myr) case below landed at 10.1 kpc instead of 6.5.  The
 reference is scipy on the same equations of motion, so this is a black-box check
-on the offset any Section 8 curve is built from.
+on the offset any Section 5 curve is built from.
 """
 
 from __future__ import annotations

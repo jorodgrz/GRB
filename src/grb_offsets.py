@@ -18,7 +18,7 @@ from galpy.potential import HernquistPotential, NFWPotential
 from scipy.integrate import quad
 from scipy.optimize import brentq
 
-from grb_physics import COSMOLOGY
+from grb_constants import COSMOLOGY
 
 # ═══════════════════════════════════════════════════════════════════════════
 # Constants
@@ -147,7 +147,7 @@ VERLET_MAX_ORBITS = 40
 VERLET_MIN_STEPS = 256
 VERLET_MAX_STEPS = 32768
 
-# Birth-radius cut for the compact edge of the Section 8 band, in units of the
+# Birth-radius cut for the compact edge of the Section 5 band, in units of the
 # host's projected half-light radius.  CODE HEURISTIC; no paper prescribes it.
 # It stands for "compact binaries form in the star-forming body rather than
 # along the full stellar light", and 5 R_e encloses 81.1 percent of a Hernquist
@@ -941,7 +941,7 @@ def compute_offsets_mixed_hosts(
 
     The fiducial science path (``with_halo=True``) adds an NFW dark-matter
     halo to each host and integrates with symplectic velocity-Verlet; pass
-    ``with_halo=False`` for the stellar-only Hernquist edge of the Section 8
+    ``with_halo=False`` for the stellar-only Hernquist edge of the Section 5
     model band.
 
     Parameters
@@ -1288,7 +1288,7 @@ def ad_gof_weighted(model_offsets, obs, weights=None, n_null=_AD_GOF_N_NULL_DEFA
 # Angular to physical offset conversion
 # ═══════════════════════════════════════════════════════════════════════════
 # Published offset catalogues quote kpc under whatever cosmology their authors
-# adopted, which is not the project's (``grb_physics.COSMOLOGY``).  Rescaling
+# adopted, which is not the project's (``grb_constants.COSMOLOGY``).  Rescaling
 # them keeps the observed samples on the same distance scale as the model, at
 # the cost of no longer matching the source table verbatim; the published
 # columns are kept alongside as the literature anchors.
@@ -1331,12 +1331,12 @@ def _cosmology_correction(z):
 # ═══════════════════════════════════════════════════════════════════════════
 # Fong et al. (2022) ApJ 940, 56 (arXiv:2206.01763) Table 4: projected
 # galactocentric offsets for the 90-burst BRIGHT census of Swift short GRBs.
-# Section 8 compares against this rather than the Fong & Berger (2013) sample
+# Section 5 compares against this rather than the Fong & Berger (2013) sample
 # above, which it supersedes: 83 bursts against 22, XRT-localized as well as
 # sub-arcsecond, and a median offset 2 to 3 kpc larger (Fong et al. 2022
 # Sec. 6.2).  It is also the astrometric source for the kilonova-selected
 # offsets further down (Skobe et al. 2026 Sec. 4.1 take their angular and
-# physical columns from this table), so both panels of the Section 8 figure
+# physical columns from this table), so both panels of the Section 5 figure
 # share one astrometric system and one cosmology by construction.
 #
 # Note that this is *not* the sample Skobe et al. compare against: their own
@@ -1549,7 +1549,7 @@ FONG22_SGRB_REDSHIFTS = np.array(
     ]
 )
 
-# Redshift at which the fiducial dark-matter halo is built for the Section 8
+# Redshift at which the fiducial dark-matter halo is built for the Section 5
 # offset model: the median measured redshift of the classical comparison
 # sample, dropping the bursts Fong et al. 2022 place at an assumed z = 1.
 _FONG22_MEASURED_Z = ~np.isin(np.asarray(FONG22_SGRB_NAMES), np.asarray(FONG22_SGRB_ASSUMED_Z1))
@@ -1646,7 +1646,7 @@ FONG22_SGRB_OFFSETS_KPC_WMAP9 = np.array(
 # Symmetric 1-sigma from Table 4.  Fifteen bursts carry an uncertainty larger
 # than the offset itself, almost all of them XRT-localized; Fong et al. handle
 # that with Rice-distribution sampling (their Sec. 6.2), which is why the
-# sampled median (9.82 kpc) sits above the observed one (7.92 kpc).  Section 8
+# sampled median (9.82 kpc) sits above the observed one (7.92 kpc).  Section 5
 # compares against the observed offsets, so it inherits the narrower value.
 FONG22_SGRB_OFFSET_ERR_KPC_WMAP9 = np.array(
     [
@@ -1826,7 +1826,7 @@ OBSERVED_SGRB_OFFSET_ERR_CLASSICAL_KPC = (FONG22_SGRB_OFFSET_ERR_KPC_WMAP9 * _FO
 ]
 
 # Gold-only version of the same comparison, the conservative edge of the
-# Section 8 band.  Fong et al. (2022) Sec. 6.2 read their Gold median of
+# Section 5 band.  Fong et al. (2022) Sec. 6.2 read their Gold median of
 # 4.92 kpc as "a minimum on the short GRB median offset", so a model that
 # already sits at large offsets is hardest to reconcile with this curve.
 _FONG22_IS_GOLD = np.array([g == "Gold" for g in FONG22_SGRB_SAMPLE_GRADE])
@@ -1919,7 +1919,7 @@ OBSERVED_SGRB_OFFSETS_CLASSICAL_WITH_RE_KPC = (FONG22_SGRB_OFFSETS_KPC_WMAP9 * _
 # astrometry is Table 4 of Fong et al. (2022) ApJ 940, 56.
 #
 # The physical offsets are the primary comparison.  The host-normalised R/r50
-# column is kept beside them for the Section 8 host-normalised figure, with
+# column is kept beside them for the Section 5 host-normalised figure, with
 # three cautions: r50 is filter-dependent (it comes from the per-band GALFIT
 # fit, so 160821B spans 1.77 to 2.41 across filters), the model side has only
 # the three HOST_MODELS effective radii to divide by, and Skobe et al. find
@@ -1985,7 +1985,7 @@ def classical_sgrb_offset_band(n_samples=RICE_N_SAMPLES, rng=None):
       15 of the 83 bursts have an uncertainty exceeding their offset.
 
     Quoting a comparison against the middle curve alone hides both.  The band
-    below is what Section 8 shades and what the reported p-value range spans.
+    below is what Section 5 shades and what the reported p-value range spans.
 
     Returns
     -------

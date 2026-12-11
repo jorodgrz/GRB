@@ -31,7 +31,7 @@ if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
 # The grb_*.py modules live in src/; put it on sys.path so the flat
-# ``import grb_physics`` style resolves (mirrors ``pythonpath`` in
+# ``import grb_constants`` style resolves (mirrors ``pythonpath`` in
 # pyproject.toml for direct ``python``/notebook invocations).
 _SRC_DIR = os.path.join(_REPO_ROOT, "src")
 if _SRC_DIR not in sys.path:
@@ -142,25 +142,19 @@ _AUTO_FOLDER_MARKERS = {
 }
 
 _SECTION_RE = "test_section_"
-# Match the numeric section index plus optional alphabetic subsection suffix:
-# "07_bns_rate" -> num=7,  subsection=""
-# "07b_lvk"     -> num=7,  subsection="b"
-# "08c_lvk"     -> num=8,  subsection="c"
-# The leading digits are stripped of any zero-padding via int() before
-# composing the marker name (section_7, not section_07).
-_SECTION_NUM_RE = re.compile(r"^(\d+)([a-z]*)")
+# Section index plus optional subsection, matching the notebook headers:
+# "3_4_model_grid_scan" -> section_3 and section_3_4
+# "5_offsets"           -> section_5
+_SECTION_NUM_RE = re.compile(r"^(\d+)(?:_(\d+)(?=_|$))?")
 
 
 def pytest_collection_modifyitems(config, items):
     """Auto-apply ``unit`` / ``integration`` / ``anchors`` / ``section_<N>``
-    (and ``section_<N><suffix>`` for subsections like ``7b``, ``8c``)
-    markers based on a test's parent folder and filename.
+    (and ``section_<N>_<M>`` for subsections) markers from a test's folder and
+    filename.
 
-    Subsection files (``test_section_07b_*.py``) get BOTH the parent
-    ``section_7`` marker (so ``pytest -m section_7`` runs every Section-7
-    related file) AND the more specific ``section_7b`` marker (so the
-    panel test can be selected directly).  Manual marker decorations
-    stack on top of the auto-applied ones.
+    ``test_section_3_4_*.py`` gets both ``section_3`` (so ``pytest -m section_3``
+    runs every Rates test) and ``section_3_4``.  Manual markers stack on top.
     """
     for item in items:
         rel = os.path.relpath(str(item.fspath), _REPO_ROOT)
@@ -177,11 +171,10 @@ def pytest_collection_modifyitems(config, items):
                 tail = stem[len(_SECTION_RE) :]
                 m = _SECTION_NUM_RE.match(tail)
                 if m:
-                    num = int(m.group(1))
-                    suffix = m.group(2)
+                    num, sub = int(m.group(1)), m.group(2)
                     item.add_marker(getattr(pytest.mark, f"section_{num}"))
-                    if suffix:
-                        item.add_marker(getattr(pytest.mark, f"section_{num}{suffix}"))
+                    if sub:
+                        item.add_marker(getattr(pytest.mark, f"section_{num}_{int(sub)}"))
 
     skip_compas = pytest.mark.skip(reason="compas_python_utils not importable")
     skip_data = pytest.mark.skip(reason="data/ has no COMPAS HDF5 catalogues")

@@ -1,4 +1,4 @@
-"""Section 5 of grb_main.ipynb: Metallicity Dependence of GRB Formation Efficiency.
+"""Section 3.2 of grb_main.ipynb: Metallicity Dependence of GRB Formation Efficiency.
 
 Smoke-level invariants on the data plumbing the per-class plot consumes
 and on how the figure represents the bins it cannot measure well.
@@ -8,8 +8,7 @@ bin as an ordinary point, ungated and with no error bar or limit, which is
 what Broekgaarden+ 2021 Fig. 5 and Broekgaarden+ 2022 Fig. 1 do with the
 same quantity; Broekgaarden+ 2021 Sec. 2.7 evaluate the STROOPWAFEL
 sampling uncertainty on this yield and then decline to quote it anywhere.
-Sparsity is reported as raw counts in the cell output and in the caption
-instead.  One per-bin rule still changes how a bin is drawn:
+Sparsity is reported as raw counts in the cell output instead.  One per-bin rule still changes how a bin is drawn:
 ``Z >= Z_CE_LAMBDA_BIFURCATION``, the Broekgaarden+ 2022 common-envelope
 lambda artefact, flagged and drawn faded but never cut, since it holds
 21 percent of the BNS weight and supplies most of the local rate the later
@@ -30,24 +29,22 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from grb_classify import bns_display_classes, classify_bhns
+from grb_classification import bns_display_classes, classify_bhns
+from grb_constants import M_TOV
 from grb_io import METALLICITY_GRID, filter_systems, load_bhns, load_bns
-from grb_physics import (
-    M_TOV,
+from grb_population import (
+    Z_CE_LAMBDA_BIFURCATION,
     cold_stable_bhns_mask,
     cold_stable_ns_mask,
-)
-from grb_rates import (
-    Z_CE_LAMBDA_BIFURCATION,
     formation_efficiency_binned,
-    simulation_star_forming_mass,
 )
+from grb_rates import simulation_star_forming_mass
 
 Z_SUN = 0.0142
-from grb_physics import A_BH_FID  # noqa: E402  (single source of truth)
+from grb_classification import A_BH_FID  # noqa: E402  (single source of truth)
 
 
-def test_section_5_bins_the_whole_grid_and_only_flags_the_artefact():
+def test_section_3_2_bins_the_whole_grid_and_only_flags_the_artefact():
     """Every native metallicity is kept; the CE-lambda range is flagged, not cut.
 
     Cutting at Zsun instead would drop seven grid points carrying 13 percent of
@@ -70,8 +67,8 @@ def test_section_5_bins_the_whole_grid_and_only_flags_the_artefact():
 
 
 @pytest.mark.requires_data
-def test_section_5_draws_every_bin_ungated_on_modelA(bns_a_path, bhns_a_path):
-    """Section 5's caption claims are true of the sample it plots.
+def test_section_3_2_draws_every_bin_ungated_on_modelA(bns_a_path, bhns_a_path):
+    """Where the eta(Z) curves are thin, pinned on the sample they plot.
 
     The figure is drawn on the native 53-point grid and ungated: every
     populated metallicity is an ordinary point and the sparsity is quoted
@@ -80,7 +77,7 @@ def test_section_5_draws_every_bin_ungated_on_modelA(bns_a_path, bhns_a_path):
     this yield and then decline to quote it, and their Fig. 5 /
     Broekgaarden+ 2022 Fig. 1, which plot every simulated grid point
     ungated.  An ungated curve renders an exact zero as a line gap, so the
-    caption has to be able to say where the gaps are: none on the BNS
+    test has to say where the gaps are: none on the BNS
     panel, and on the BHNS panel only above solar, inside the CE-lambda
     band where the yield has already collapsed.
 
@@ -126,14 +123,13 @@ def test_section_5_draws_every_bin_ungated_on_modelA(bns_a_path, bhns_a_path):
         n_empty = int((n == 0).sum())
         assert n_empty == expect_empty.get(key, 0), (key, n_empty)
 
-    # BHNS does have gaps.  They are allowed, but only where the caption says
-    # they are: above solar, inside the CE-lambda band, on the collapsed tail.
+    # BHNS does have gaps.  They are allowed, but only above solar, inside the CE-lambda band, on the collapsed tail.
     for key, n in res_bhns["n_raw"].items():
         empty = n == 0
         assert int(empty.sum()) <= 2, f"BHNS {key}: {int(empty.sum())} empty metallicities"
         assert res_bhns["artifact"][empty].all(), (
-            f"BHNS {key}: an empty metallicity outside the CE-lambda band.  The "
-            "caption confines every gap to Z > Zsun."
+            f"BHNS {key}: an empty metallicity outside the CE-lambda band; "
+            "every gap should sit at Z > Zsun."
         )
         assert (res_bhns["Z"][empty] > Z_SUN).all()
 
@@ -146,7 +142,7 @@ def test_section_5_draws_every_bin_ungated_on_modelA(bns_a_path, bhns_a_path):
 
 @pytest.mark.requires_data
 def test_cold_stability_cut_tilts_eta_rather_than_rescaling_it(bns_a_path, bhns_a_path):
-    """The Section 5 caption quotes how far the cut reshapes the curve.
+    """How far the cold-stability cut reshapes the eta(Z) curve.
 
     ``eta`` counts systems surviving the cold-stability cut while
     ``M_evolved`` covers every row in the file, so the numerator and the
@@ -156,7 +152,8 @@ def test_cold_stability_cut_tilts_eta_rather_than_rescaling_it(bns_a_path, bhns_
     just its level.  It is also why this is not the quantity in the BHNS
     panel of Broekgaarden+ 2022 Fig. 1, which applies no M_TOV cut.
     """
-    from grb_physics import M_TOV, cold_stable_bhns_mask, cold_stable_ns_mask
+    from grb_constants import M_TOV
+    from grb_population import cold_stable_bhns_mask, cold_stable_ns_mask
 
     grid = np.asarray(METALLICITY_GRID, dtype=float)
     grid = grid[np.concatenate(([True], np.diff(grid) != 0))]
@@ -182,10 +179,10 @@ def test_cold_stability_cut_tilts_eta_rather_than_rescaling_it(bns_a_path, bhns_
     for label, (Z, w, keep, surv_min, overall) in cases.items():
         surv = np.array([w[(Z == z) & keep].sum() / w[Z == z].sum() for z in grid])
         assert surv.max() == pytest.approx(1.0, abs=1e-12), (
-            f"{label}: the caption says the cut removes nothing at some metallicity"
+            f"{label}: the cut should remove nothing at some metallicity"
         )
         assert surv.min() == pytest.approx(surv_min, abs=0.005), (
-            f"{label}: surviving fraction floor moved; the caption quotes {surv_min}"
+            f"{label}: surviving fraction floor moved; pinned at {surv_min}"
         )
         assert 1 - w[keep].sum() / w.sum() == pytest.approx(overall, abs=0.005)
         # A pure normalisation shift would be flat.  It is not, and the
@@ -198,10 +195,11 @@ def test_bhns_high_z_collapse_is_compas_not_the_cold_stability_cut(bhns_a_path):
     """The BHNS cliff above solar is in the simulation, not in our filter.
 
     Broekgaarden+ 2022 Fig. 1 shows every one of its twenty BHNS curves
-    plunging near log10 Z = -1.7.  The caption attributes ours to the same
+    plunging near log10 Z = -1.7.  We attribute ours to the same
     cause, so pin that the cut is not doing it.
     """
-    from grb_physics import M_TOV, cold_stable_bhns_mask
+    from grb_constants import M_TOV
+    from grb_population import cold_stable_bhns_mask
 
     Z_SUN = 0.0142
     bhns = load_bhns(bhns_a_path, expected_model="A", expected_ns_max=2.5)
@@ -217,13 +215,13 @@ def test_bhns_high_z_collapse_is_compas_not_the_cold_stability_cut(bhns_a_path):
     assert w[Z == before].sum() / w[Z == after].sum() > 10
     removed = 1 - w[(Z == after) & keep].sum() / w[Z == after].sum()
     assert removed == pytest.approx(0.0, abs=1e-12), (
-        "the cut now removes weight at the cliff, so the caption's attribution "
+        "the cut now removes weight at the cliff, so the pinned attribution "
         "of the collapse to COMPAS alone no longer holds"
     )
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Absolute scale of eta(Z), the quantity Section 5 compares to the
+# Absolute scale of eta(Z), the quantity Section 3.2 compares to the
 # published formation-efficiency figures.
 # ─────────────────────────────────────────────────────────────────────
 @pytest.mark.requires_data
@@ -234,7 +232,7 @@ def test_total_efficiency_absolute_scale_on_modelA(bns_a_path, bhns_a_path):
     ``mean_mass_evolved=1.0`` or ``1e9`` and check partitions, additivity
     and shape, all of which are invariant under the denominator.  That
     left the one number the section is actually read for unpinned.  The
-    ordinate of Section 5 is compared point by point against Broekgaarden
+    ordinate of Section 3.2 is compared point by point against Broekgaarden
     et al. (2021) Fig. 5 and Broekgaarden et al. (2022) Fig. 1, and that
     comparison only means anything if the absolute normalisation is right.
 
@@ -252,7 +250,7 @@ def test_total_efficiency_absolute_scale_on_modelA(bns_a_path, bhns_a_path):
        curve is drawn on the native grid, so the peak sits on a simulated
        metallicity and cannot be displaced by a binning choice.
     2. The peak heights, 9.4e-6 (BHNS) and 2.8e-6 (BNS) mergers per Msun,
-       which are the values Section 5 states in prose.
+       which are the values Section 3.2 states in prose.
 
     A drift here means the star-forming-mass normalisation, the
     equal-mass-per-grid-point split, or the cold-stability cut changed,
@@ -295,12 +293,12 @@ def test_total_efficiency_absolute_scale_on_modelA(bns_a_path, bhns_a_path):
     # CE lambda step at Z = 0.0105, not at low metallicity.
     assert z_bns == pytest.approx(0.01269, rel=1e-3)
 
-    # Peak heights, 2 percent regression band on the values Section 5 quotes.
+    # Peak heights, 2 percent regression band on the values Section 3.2 quotes.
     assert eta_bhns == pytest.approx(9.4e-6, rel=0.02), (
         f"BHNS peak eta = {eta_bhns:.4g} /Msun drifted from the 9.4e-6 "
-        f"Section 5 quotes.  Check simulation_star_forming_mass, the "
+        f"Section 3.2 quotes.  Check simulation_star_forming_mass, the "
         f"equal-mass-per-grid-point split, and the cold-stability cut."
     )
     assert eta_bns == pytest.approx(2.8e-6, rel=0.02), (
-        f"BNS peak eta = {eta_bns:.4g} /Msun drifted from the 2.8e-6 Section 5 quotes."
+        f"BNS peak eta = {eta_bns:.4g} /Msun drifted from the 2.8e-6 Section 3.2 quotes."
     )

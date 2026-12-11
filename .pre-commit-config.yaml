@@ -20,8 +20,6 @@ repos:
       - id: check-toml
       - id: check-added-large-files
         args: ["--maxkb=2000"]
-        # The docs/ explorer pages embed their precomputed data (about 3 MB).
-        exclude: ^docs/.*\.html$
       - id: check-merge-conflict
       - id: mixed-line-ending
         args: ["--fix=lf"]

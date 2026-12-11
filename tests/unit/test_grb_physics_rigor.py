@@ -1,4 +1,4 @@
-"""Behaviour and edge-case tests for ``grb_physics``.
+"""Behaviour and edge-case tests for the remnant physics in ``grb_classification``.
 
 Complements ``tests/unit/test_physics.py`` (Foucart Eq. 4 by-hand,
 KF2020 finite-and-nonneg, chirp-mass identity) and
@@ -30,8 +30,7 @@ import warnings
 import numpy as np
 import pytest
 
-from grb_physics import (
-    M_TOV,
+from grb_classification import (
     _compactness,
     bhns_dynamical_ejecta,
     foucart_disk_mass,
@@ -39,6 +38,7 @@ from grb_physics import (
     ns_radius,
     r_isco,
 )
+from grb_constants import M_TOV
 
 
 # ---------------------------------------------------------------------------
@@ -235,7 +235,7 @@ def test_foucart_disk_mass_clip_propagation():
 def test_unknown_attribute_raises_attribute_error():
     """Any other unknown attribute must raise ``AttributeError`` from
     the ``__getattr__`` fallback (not silently return None)."""
-    import grb_physics as gp
+    import grb_classification as gp
 
     with pytest.raises(AttributeError):
         _ = gp.this_attribute_does_not_exist

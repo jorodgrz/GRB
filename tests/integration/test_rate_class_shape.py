@@ -1,6 +1,6 @@
 """Validation tests for the per-class BNS rate curve shape.
 
-Section 7 of ``grb_main.ipynb`` produces ``plots/04_rates/rates_01_bns_vs_z_by_class.{pdf,png}``,
+Section 3.3 of ``grb_main.ipynb`` produces ``plots/04_rates/rates_01_bns_vs_z_by_class.{pdf,png}``,
 where the cyan ``sbGRB + blue KN`` channel exhibits a peak near z ~ 1.5, a
 ~10x dip near z ~ 4-5, and a recovery near z ~ 7.  The author's caption
 attributes this to low-Z formation-channel dominance for the lightest BNS
@@ -49,7 +49,7 @@ import pytest
 
 
 def _build_setup(bns_a_path):
-    """Mirror Section 7 of grb_main.ipynb up to the ``compute_merger_rate``
+    """Mirror Section 3.3 of grb_main.ipynb up to the ``compute_merger_rate``
     call: load BNS A, apply the cold-stability cut on the raw COMPAS
     masses (the fiducial NS-mass treatment), build the sbGRB + blue KN
     mask, and prep the cosmic-integration plumbing
@@ -65,13 +65,14 @@ def _build_setup(bns_a_path):
     # matches COMPAS FastCosmicIntegration TNG-consistent default).
     assert abs(Planck15.H0.value - 67.74) < 0.01
 
-    from grb_classify import bns_display_classes
+    from grb_classification import bns_display_classes
+    from grb_constants import M_TOV
     from grb_io import METALLICITY_GRID, filter_systems, load_bns, read_expected_local_rate
-    from grb_physics import M_TOV, cold_stable_ns_mask
+    from grb_population import cold_stable_ns_mask
 
     bns = load_bns(path=bns_a_path)
     # Fiducial raw COMPAS masses after the cold-stability cut (m_i <= M_TOV);
-    # matches grb_main.ipynb Section 0 so the sbGRB mask reproduces the cyan
+    # matches grb_main.ipynb Section 1.1 so the sbGRB mask reproduces the cyan
     # curve the production plot shows.  filter_systems keeps Z / delays /
     # weights aligned with the masses.
     bns = filter_systems(bns, cold_stable_ns_mask(bns["m1"], bns["m2"], m_tov=M_TOV))
@@ -120,7 +121,7 @@ def _cosmic_grid(setup, redshift_step, max_redshift=10.0):
     )
     mets, p_draw = fine_metallicity_grid(*setup.Z_prior)
     sfr, dPdlogZ = tng_sfr_and_dPdlogZ(redshifts, mets, box="TNG100-1")
-    # COMPAS ClassMSSFR bin convention (notebook Section 4): the top and
+    # COMPAS ClassMSSFR bin convention (notebook Section 3.1): the top and
     # bottom grid points absorb the star formation off the ends of the
     # simulated grid, which the pointwise lookup drops entirely.
     dPdlogZ = dPdlogZ_binned_to_grid(dPdlogZ, mets, setup.Z_grid_53, p_draw)
@@ -190,7 +191,7 @@ def test_calibrated_rate_matches_expected_local_rate_at_z0(bns_a_path):
     The science-path forward pass uses the TNG100-1 S(Z, z) table and so produces
     a different absolute R(z=0); that is a physics outcome, not a
     calibration drift, and is exercised in
-    ``test_section_07_*`` integration tests instead.
+    ``test_section_3_3_*`` tests instead.
     """
     from astropy.cosmology import Planck15
     from compas_python_utils.cosmic_integration.FastCosmicIntegration import (
@@ -427,7 +428,7 @@ def test_sbGRB_rate_dip_n_eff_above_threshold(bns_a_path):
     outliers.
 
     Computed via ``per_system_rate_weights`` (the same function the
-    notebook uses for the Section 7 1-sigma envelope):
+    notebook uses for the Section 3.3 1-sigma envelope):
 
         N_eff(z) = (sum_i w_i(z))^2 / sum_i w_i(z)^2
 

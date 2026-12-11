@@ -1,6 +1,6 @@
-"""Where the wide tail of the Section 8 offset distribution comes from.
+"""Where the wide tail of the Section 5 offset distribution comes from.
 
-Section 8 reports that roughly 5 percent of each GRB class's weight lies
+Section 5 reports that roughly 5 percent of each GRB class's weight lies
 beyond the 100 kpc plot axis, and compares the fraction beyond 30 kpc
 (15 percent on the composite fiducial) against the Fong et al. 2022 BRIGHT
 sample.  Both numbers read naturally as kinematics: systems that received a
@@ -44,6 +44,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from grb_constants import M_TOV
 from grb_io import filter_systems, load_bns_with_kicks
 from grb_offsets import (
     DEFAULT_M_GAL,
@@ -57,7 +58,7 @@ from grb_offsets import (
     hernquist_scale_radius,
     make_host_potential,
 )
-from grb_physics import M_TOV, cold_stable_ns_mask
+from grb_population import cold_stable_ns_mask
 
 # Mandel et al. (2026) Eq. 2: the ballistic travel distance of a merging DNS is
 # bounded by v_sys * min(14 Gyr, tau_GW), and tau_GW ~ v^-8 through the
@@ -98,7 +99,7 @@ def model_a_kicks(bns_a_path):
 
 @pytest.fixture(scope="module")
 def integrated_offsets(model_a_kicks):
-    """Birth radii, offsets, and inputs for one deterministic Section 8 realisation.
+    """Birth radii, offsets, and inputs for one deterministic Section 5 realisation.
 
     Returns ``(r0_kpc, offsets_kpc, v_sys, weights)`` on the composite
     fiducial potential.

@@ -1,4 +1,4 @@
-"""Section 4 of grb_main.ipynb: Cosmic Integration / MSSFR Grid Setup.
+"""Section 3.1 of grb_main.ipynb: Cosmic Integration / MSSFR Grid Setup.
 
 Smoke-level invariants on the project fiducial MSSFR (Levina+ 2026 TNG100-1)
 delivered through ``compas_python_utils.cosmic_integration.FastCosmicIntegration``.
@@ -21,10 +21,7 @@ def test_levina_dPdlogZ_normalises_at_redshift(z):
         find_metallicity_distribution,
     )
 
-    from grb_rates import (
-        MSSFR_PARAMS_LEVINA26_TNG100,
-        check_dPdlogZ_normalization,
-    )
+    from grb_rates import MSSFR_PARAMS_LEVINA26_TNG100, check_dPdlogZ_normalization
 
     redshifts = np.array([z])
     dPdlogZ, mets, _ = find_metallicity_distribution(

@@ -12,10 +12,7 @@ import warnings
 import numpy as np
 import pytest
 
-from grb_physics import (
-    K_THRESH_DEFAULT,
-    M_THRESH,
-    M_TOV,
+from grb_classification import (
     _compactness,
     bhns_dynamical_ejecta,
     foucart_disk_mass,
@@ -23,6 +20,7 @@ from grb_physics import (
     ns_baryon_mass,
     r_isco,
 )
+from grb_constants import M_TOV
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -139,14 +137,6 @@ def test_kruger_foucart_dyn_ejecta_finite():
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Project-level constants (catches accidental refactors)
-# ─────────────────────────────────────────────────────────────────────
-def test_M_THRESH_equals_K_times_M_TOV():
-    """EOS-sweep coherence: M_THRESH must be exactly K_THRESH_DEFAULT * M_TOV."""
-    assert M_THRESH == pytest.approx(K_THRESH_DEFAULT * M_TOV, rel=1e-12)
-
-
-# ─────────────────────────────────────────────────────────────────────
 # Data-bound tests (skipped if data/ empty)
 # ─────────────────────────────────────────────────────────────────────
 @pytest.mark.requires_data
@@ -208,7 +198,7 @@ def test_stroopwafel_local_rate_vs_broekgaarden_table3(bns_a_path):
 # ─────────────────────────────────────────────────────────────────────
 def test_cold_stable_ns_mask_bns_two_components():
     """A BNS row survives only if BOTH components are at or below M_TOV."""
-    from grb_physics import cold_stable_ns_mask
+    from grb_population import cold_stable_ns_mask
 
     m1 = np.array([1.3, 2.4, 1.5, 2.2])
     m2 = np.array([1.2, 1.3, 2.6, 2.2])
@@ -219,7 +209,7 @@ def test_cold_stable_ns_mask_bns_two_components():
 
 def test_cold_stable_ns_mask_single_component_boundary():
     """Single-array (BHNS NS) form; the boundary m == M_TOV is inclusive."""
-    from grb_physics import cold_stable_ns_mask
+    from grb_population import cold_stable_ns_mask
 
     m_ns = np.array([1.2, 2.20, 2.2001, 3.0])
     mask = cold_stable_ns_mask(m_ns, m_tov=2.2)
@@ -228,7 +218,7 @@ def test_cold_stable_ns_mask_single_component_boundary():
 
 def test_cold_stable_ns_mask_default_m_tov_is_module_M_TOV():
     """Default cut uses the module M_TOV = 2.2 (Raaijmakers+ 2021)."""
-    from grb_physics import cold_stable_ns_mask
+    from grb_population import cold_stable_ns_mask
 
     m1 = np.array([2.1, 2.3])
     m2 = np.array([1.4, 1.4])
@@ -239,14 +229,14 @@ def test_cold_stable_ns_mask_default_m_tov_is_module_M_TOV():
 
 def test_cold_stable_ns_mask_shape_mismatch_raises():
     """Component arrays of different shape are a bug, not a broadcast."""
-    from grb_physics import cold_stable_ns_mask
+    from grb_population import cold_stable_ns_mask
 
     with pytest.raises(ValueError):
         cold_stable_ns_mask(np.array([1.3, 1.4]), np.array([1.2]))
 
 
 def test_cold_stable_ns_mask_no_args_raises():
-    from grb_physics import cold_stable_ns_mask
+    from grb_population import cold_stable_ns_mask
 
     with pytest.raises(ValueError):
         cold_stable_ns_mask()
@@ -258,7 +248,7 @@ def test_cold_stable_bhns_mask_keeps_only_types_that_agree_with_m_tov():
     Row 2 is Model J's case: a COMPAS "BH" of 2.1 Msun is an NS under
     M_TOV = 2.2 and is dropped, not moved to BNS.
     """
-    from grb_physics import cold_stable_bhns_mask
+    from grb_population import cold_stable_bhns_mask
 
     m_bh = np.array([8.0, 8.0, 2.1, 2.2, 2.2001])
     m_ns = np.array([1.4, 2.3, 1.4, 1.4, 2.2])

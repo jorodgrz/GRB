@@ -1,11 +1,11 @@
-"""Shared per-model load + cosmic-integration cache for the Section 6 and 7 tests.
+"""Shared per-model load + cosmic-integration cache for the Section 3.3 tests.
 
 The cache reproduces the science path of ``grb_main.ipynb`` end to end, so a
 test built on it is testing what the notebook actually computes:
 
 - raw COMPAS gravitational masses, with no quantile remap;
 - the cold-stability cut ``m_i <= M_TOV`` applied before any classifier sees
-  the sample (the setup cell), which is what makes the class fractions fractions of
+  the sample (Section 1.1), which is what makes the class fractions fractions of
   a valid partition;
 - the run-configuration star-forming mass ``simulation_star_forming_mass()``,
   one number for both populations and every model, rather than a per-population
@@ -103,6 +103,7 @@ def get_model(letter: str) -> Dict[str, Any]:
 
     assert abs(Planck15.H0.value - 67.74) < 0.01
 
+    from grb_constants import M_TOV
     from grb_io import (
         METALLICITY_GRID,
         filter_systems,
@@ -110,7 +111,7 @@ def get_model(letter: str) -> Dict[str, Any]:
         load_bns_with_channels,
         read_expected_local_rate,
     )
-    from grb_physics import M_TOV, cold_stable_bhns_mask, cold_stable_ns_mask
+    from grb_population import cold_stable_bhns_mask, cold_stable_ns_mask
     from grb_rates import (
         compute_merger_rate,
         dPdlogZ_binned_to_grid,
@@ -128,9 +129,9 @@ def get_model(letter: str) -> Dict[str, Any]:
     w000_bns = read_expected_local_rate(bns_path)
     w000_bhns = read_expected_local_rate(bhns_path)
 
-    # Cold-stability cut, as in the notebook setup cell.  COMPAS types a remnant as
+    # Cold-stability cut, as in notebook Section 1.1.  COMPAS types a remnant as
     # an NS up to its own run-time M_NS_max (2.5 for Model A), which is above
-    # the cold-stability limit M_TOV = 2.2 (Raaijmakers+ 2021).  classify_bns_2024
+    # the cold-stability limit M_TOV = 2.2 (Raaijmakers+ 2021).  The BNS classifier
     # tests only M_tot and q, never the components, so a super-M_TOV "NS" left in
     # the sample would be classified as a BNS.  The cut runs before any
     # classifier.  Nothing here draws a random number.
@@ -145,7 +146,7 @@ def get_model(letter: str) -> Dict[str, Any]:
     redshifts, _, times, time_first_SF, _, _ = fci.calculate_redshift_related_params(
         max_redshift=10.0, redshift_step=0.01, cosmology=Planck15
     )
-    # The notebook fiducial (Section 4): the TNG100-1 S(Z, z) table on
+    # The notebook fiducial (Section 3.1): the TNG100-1 S(Z, z) table on
     # FastCosmicIntegration's fine ln Z grid, with no analytic MSSFR anywhere.
     mets, p_draw = fine_metallicity_grid(float(METALLICITY_GRID[0]), float(METALLICITY_GRID[-1]))
     sfr, dPdlogZ = tng_sfr_and_dPdlogZ(redshifts, mets, box="TNG100-1")

@@ -1,7 +1,7 @@
 """End-to-end notebook validation against the cited literature.
 
 Part C of the physical-validation plan.  Reproduces the numerical
-reductions printed by ``grb_main.ipynb`` Sections 4 to 11 (cosmic
+reductions printed by ``grb_main.ipynb`` Sections 3.1 to 3.5 (cosmic
 integration, classification, rates, beaming, EOS sweep, offsets) by
 calling the same ``grb_*.py`` helpers the notebook calls, then anchors
 the resulting numbers to published values from:
@@ -34,9 +34,9 @@ import pytest
 
 @pytest.fixture(scope="module")
 def notebook_pipeline(bns_a_path, bhns_a_path):
-    """Reproduce ``grb_main.ipynb`` Sections 4-11 numerical pipeline.
+    """Reproduce ``grb_main.ipynb`` Sections 3.1 to 3.5 numerical pipeline.
 
-    Loads BNS A + BHNS A on the raw COMPAS masses, applies the Section 0
+    Loads BNS A + BHNS A on the raw COMPAS masses, applies the Section 1.1
     cold-stability cut, runs the Gottlieb 2024 BNS classifier and the
     Foucart 2018 BHNS disk-mass classifier at fiducial ``a_BH = 0.5``,
     normalises by the shared run-configuration star-forming mass, and
@@ -59,7 +59,8 @@ def notebook_pipeline(bns_a_path, bhns_a_path):
     )
     from astropy.cosmology import Planck15
 
-    from grb_classify import bns_display_classes, classify_bhns
+    from grb_classification import bns_display_classes, classify_bhns
+    from grb_constants import M_TOV
     from grb_io import (
         DEFAULT_BHNS_PATH,
         DEFAULT_BNS_PATH,
@@ -71,13 +72,9 @@ def notebook_pipeline(bns_a_path, bhns_a_path):
         read_expected_local_rate,
         verify_shared_metallicity_prior,
     )
-    from grb_physics import (
-        M_TOV,
-        MISALIGNMENT_SYSTEMATIC_FACTOR,
-        cold_stable_bhns_mask,
-        cold_stable_ns_mask,
-    )
+    from grb_population import cold_stable_bhns_mask, cold_stable_ns_mask
     from grb_rates import (
+        MISALIGNMENT_SYSTEMATIC_FACTOR,
         apply_bhns_misalignment,
         compute_merger_rate,
         dPdlogZ_binned_to_grid,
@@ -85,7 +82,7 @@ def notebook_pipeline(bns_a_path, bhns_a_path):
     )
 
     # ------------------------------------------------------------------
-    # BNS load and cold-stability cut (notebook Section 0).  Raw COMPAS
+    # BNS load and cold-stability cut (notebook Section 1.1).  Raw COMPAS
     # gravitational masses, no quantile remap, and every component above
     # M_TOV leaves the sample before any classifier sees it.
     # ------------------------------------------------------------------
@@ -122,7 +119,7 @@ def notebook_pipeline(bns_a_path, bhns_a_path):
     bhns_long = cbhns["lbGRB + red KN (BHNS disk)"]
 
     # ------------------------------------------------------------------
-    # Cosmic integration (notebook Section 4).
+    # Cosmic integration (notebook Section 3.1).
     # ------------------------------------------------------------------
     from grb_rates import fine_metallicity_grid, tng_sfr_and_dPdlogZ
 
@@ -142,7 +139,7 @@ def notebook_pipeline(bns_a_path, bhns_a_path):
     expected_rate_bns = read_expected_local_rate(bns_a_path)
     expected_rate_bhns = read_expected_local_rate(bhns_a_path)
 
-    # COMPAS ClassMSSFR bin convention (notebook Section 4): the top grid
+    # COMPAS ClassMSSFR bin convention (notebook Section 3.1): the top grid
     # point absorbs the 22.1 percent of z = 0 star formation above the
     # Z = 0.03 ceiling, which the pointwise lookup assigns to nothing.
     Z_grid_53 = METALLICITY_GRID[np.concatenate(([True], np.diff(METALLICITY_GRID) != 0))]
@@ -157,7 +154,7 @@ def notebook_pipeline(bns_a_path, bhns_a_path):
     n_formed_BHNS = sfr / mean_mass_bhns
 
     # ------------------------------------------------------------------
-    # Per-class BNS rates (notebook Section 7).
+    # Per-class BNS rates (notebook Section 3.3).
     # ------------------------------------------------------------------
     bns_class_masks = {
         "sbGRB + blue KN": sbGRB_blue,
@@ -184,7 +181,7 @@ def notebook_pipeline(bns_a_path, bhns_a_path):
     }
 
     # ------------------------------------------------------------------
-    # All-BHNS rate at the fiducial a_BH = 0.5 (notebook Section 8).
+    # All-BHNS rate at the fiducial a_BH = 0.5 (notebook Section 3.3).
     # ------------------------------------------------------------------
     rate_bhns_all = compute_merger_rate(
         redshifts,
@@ -258,7 +255,7 @@ def notebook_pipeline(bns_a_path, bhns_a_path):
 
 # ─────────────────────────────────────────────────────────────────────
 # LIGO O4 envelope: Abbott et al. (2023) ApJ 949, 76 (GWTC-3 BNS / BHNS).
-# [no papers/ entry; the published rate posteriors are cited below.]
+# [no literature/ entry; the published rate posteriors are cited below.]
 # ─────────────────────────────────────────────────────────────────────
 @pytest.mark.requires_data
 @pytest.mark.requires_compas
@@ -312,7 +309,7 @@ def test_bhns_modelA_R0_within_LIGO_O4_BHNS_band(notebook_pipeline):
     claim it does.  GWTC-5.0 added no new NSBH, so the NSBH band tightened
     to 6.7 to 32.8 Gpc^-3 yr^-1 while Model A predicts about 73, a factor
     of roughly 2.2 above the upper edge.  That overshoot is the finding
-    Sections 7 and 11.1b report, so the test asserts it rather than
+    Sections 3.3 and 3.4 report, so the test asserts it rather than
     hiding it inside a loose envelope.  The band on the ratio is a
     regression tripwire: it would catch a factor-of-2 drift in either
     direction while tolerating the sampling and MSSFR spread.
@@ -344,8 +341,7 @@ def test_bhns_modelA_R0_within_LIGO_O4_BHNS_band(notebook_pipeline):
         f"All-BHNS intrinsic R(z=0) = {R0_intrinsic:.2f} Gpc^-3 yr^-1 is "
         f"{ratio:.2f}x the GWTC-5.0 NSBH upper edge {band['R_hi']}, outside "
         f"the documented overshoot band [{lo}, {hi}].  Below {lo} the "
-        f"headline tension in Sections 7 and 11.1b has gone away and the "
-        f"caption needs rewording; above {hi} something broke in the "
+        f"headline tension in Sections 3.3 and 3.4 has gone away;  above {hi} something broke in the "
         f"normalisation or the Foucart disk-mass classification."
     )
 
@@ -381,9 +377,9 @@ def test_bns_beamed_sbgrb_in_observed_sgrb_band(notebook_pipeline):
     intrinsic NSNS merger rate, so it cannot be compared against a beamed
     sGRB rate at all.  It is now ``grb_rates.COLOMBO22_NSNS_LOCAL_RATE``.
 
-    The intrinsic BNS sbGRB rate from Section 6 multiplied by f_beam =
+    The intrinsic BNS sbGRB rate from Section 3.3 multiplied by f_beam =
     1 - cos(theta_j_fid) at theta_j_fid = 16 deg (the Fong 2015 median)
-    should sit in this band; Section 6c prints the value for Model A.
+    should sit in this band; Section 3.5 prints the value for Model A.
 
     Cited assumption: 100 percent jet launching above the disk-mass
     threshold (Gottlieb 2023); all disk-mass GRB rates are therefore
@@ -416,18 +412,11 @@ def test_bns_beamed_sbgrb_in_observed_sgrb_band(notebook_pipeline):
 # ─────────────────────────────────────────────────────────────────────
 @pytest.mark.requires_data
 def test_class_fractions_sum_to_unity(notebook_pipeline):
-    """Gottlieb (2024) four-class fractions sum to 1 and are non-negative.
+    """The four displayed BNS class fractions sum to 1 and are non-negative.
 
-    Gottlieb et al. (2024) arXiv:2411.13657 Sec. 2.3 partitions the BNS
-    population into four mutually-exclusive engine classes (sbGRB +
-    blue KN, lbGRB + red KN HMNS, lbGRB + red KN disk, Faint lbGRB).
-    By construction every BNS belongs to exactly one class, so the
-    weighted fractions must sum to 1 to floating-point precision.
-
-    Surfaces double-counting bugs in classify_bns_2024 (e.g. an
-    overlapping mask boundary) and missing-class bugs (e.g. the prior
-    Q_NO_DISK = 1.05 cut that was removed; see bns_display_classes
-    docstring).
+    ``bns_display_classes`` partitions the sample (Chen and Gottlieb 2026,
+    Sec. II), so the weighted fractions sum to 1 to floating-point precision.
+    A failure means overlapping or missing class masks.
     """
     pipe = notebook_pipeline
     w = pipe["w_bns"]
@@ -435,7 +424,7 @@ def test_class_fractions_sum_to_unity(notebook_pipeline):
     fractions = {label: float((w[m] / w.sum()).sum()) for label, m in masks.items()}
     total = sum(fractions.values())
     assert total == pytest.approx(1.0, abs=1e-9), (
-        f"Gottlieb (2024) class fractions sum to {total}, not 1.  Per-class breakdown: {fractions}"
+        f"BNS class fractions sum to {total}, not 1.  Per-class breakdown: {fractions}"
     )
     assert all(f >= 0.0 for f in fractions.values()), (
         f"Negative class fraction encountered: {fractions}"
@@ -444,22 +433,12 @@ def test_class_fractions_sum_to_unity(notebook_pipeline):
 
 @pytest.mark.requires_data
 def test_class_fractions_dominated_by_HMNS_for_modelA(notebook_pipeline):
-    """For Model A + Alsing remap, sbGRB + lbGRB(HMNS) > 50 percent of BNS.
+    """For Model A, sbGRB + lbGRB (HMNS) carry more than half of the BNS weight.
 
-    Gottlieb et al. (2024) Fig. 3 shows that for ``M_TOV ~ 2.2 Msun``
-    (the project fiducial) the BNS population near the Galactic peak
-    (~1.30-1.35 Msun NSs) sits below the prompt-collapse threshold
-    ``M_thresh ~ 1.27 * M_TOV ~ 2.79 Msun``, so the HMNS-engine
-    classes (sbGRB + blue KN and lbGRB + red KN HMNS) carry the
-    majority of the population.  After the Alsing 2018 NS remap closes
-    the Fryer rapid-engine gap and pushes mass into the 1.7-1.8 Msun
-    tail, the lbGRB (HMNS) class grows but the combined HMNS-engine
-    fraction stays above 50 percent.
-
-    Test enforces this qualitative prediction.  A drop below 50
-    percent would either indicate (a) the remap is not being applied
-    (notebook line 112-115), (b) ``hmns_factor`` was raised, or (c)
-    the COMPAS sample shifted from Model A.
+    With M_TOV = 2.2 Msun the bulk of the Model A BNS (NS masses near 1.3
+    Msun) sits below prompt collapse at 1.43 M_TOV (Chen and Gottlieb 2026,
+    Table 1), so the two NS-remnant classes dominate.  A drop below 50 percent
+    means a threshold moved or the sample is not Model A.
     """
     pipe = notebook_pipeline
     w = pipe["w_bns"]
@@ -468,9 +447,8 @@ def test_class_fractions_dominated_by_HMNS_for_modelA(notebook_pipeline):
     f_hmns_engine = float((w[sb | hmns] / w.sum()).sum())
     assert f_hmns_engine > 0.50, (
         f"HMNS-engine fraction (sbGRB + lbGRB HMNS) = "
-        f"{f_hmns_engine:.3f} is below the 0.50 threshold expected "
-        f"for Model A + Alsing remap from Gottlieb (2024) Fig. 3.  "
-        f"Verify the Alsing NS remap is applied and hmns_factor = 1.2."
+        f"{f_hmns_engine:.3f} is below the 0.50 expected for Model A; "
+        f"check the Chen and Gottlieb (2026) edges and the sample."
     )
 
 
@@ -512,7 +490,7 @@ def test_bhns_lbgrb_disk_fraction_matches_gottlieb_2023_band(notebook_pipeline):
 # Offset CDFs against the Fong et al. 2022 and Skobe et al. 2026 samples.
 # ─────────────────────────────────────────────────────────────────────
 def _class_offsets(pipe, mask, population="bns"):
-    """Orbit-integrate one class through the Section 8 host mixture.
+    """Orbit-integrate one class through the Section 5 host mixture.
 
     Uses the two-leg kinematics: the binary drifts at the post-SN1 velocity
     for the SN1-to-SN2 baseline, then at the post-SN2 velocity for the
@@ -542,7 +520,7 @@ def _class_offsets(pipe, mask, population="bns"):
 def test_offset_cdf_ad_pvalue_sgrb_engine_above_threshold(notebook_pipeline):
     """The short-GRB engine is consistent with the classical short-GRB offsets.
 
-    Notebook Section 8 orbit-integrates BNS systems through a Hernquist
+    Notebook Section 5 orbit-integrates BNS systems through a Hernquist
     (1990) potential with a 75/25 SF/elliptical host mix and compares each
     class against the observed sample its predicted signature belongs to.
     ``sbGRB + blue KN`` is the only class that predicts a short burst, so it
@@ -581,7 +559,7 @@ def test_lgrb_engines_are_consistent_with_the_kilonova_selected_long_grbs(
 ):
     """The lbGRB classes match the observed long-GRB kilonova offsets.
 
-    Section 8 puts the five lbGRB engines against ``OBSERVED_LGRB_KN_OFFSETS_KPC``
+    Section 5 puts the five lbGRB engines against ``OBSERVED_LGRB_KN_OFFSETS_KPC``
     (Skobe et al. 2026 Table 2) rather than against the short-GRB samples.  At
     N = 4 the test has essentially no power, so this pins the weaker claim the
     notebook actually makes: none of the lbGRB classes is grossly inconsistent
@@ -611,13 +589,13 @@ def test_lgrb_engines_are_consistent_with_the_kilonova_selected_long_grbs(
 @pytest.mark.requires_data
 @pytest.mark.slow
 def test_offset_consistency_depends_on_the_host_association_cut(notebook_pipeline):
-    """The Section 8 verdict depends on which edge of the classical band you read.
+    """The Section 5 verdict depends on which edge of the classical band you read.
 
     With the two-leg kinematics the sbGRB engine predicts compact offsets
     (median ~6 kpc).  It is consistent with both the tight Gold secure-host
     sample (median 5.1 kpc) and the all-associations catalogue (8.4 kpc), and
     rejected by the uncertainty-broadened edge (10.9 kpc).  Gold and all sit
-    within the subsample noise of each other (Section 8 prints p_observed 0.085
+    within the subsample noise of each other (Section 5 prints p_observed 0.085
     to 0.153 and p_gold 0.124 to 0.181 over five seeds), so their order is not
     pinned.  Anderson-Darling is tail-weighted, so broadening the observed
     sample upward is what breaks the comparison.
@@ -644,12 +622,12 @@ def test_offset_consistency_depends_on_the_host_association_cut(notebook_pipelin
     )
     assert p["p_observed"] > 0.05, (
         f"The all-associations comparison is expected to be consistent with this "
-        f"class (p = {p['p_observed']:.4f}); the Section 8 caption says so."
+        f"class (p = {p['p_observed']:.4f}); the Section 5 printout says so."
     )
     assert p["p_gold"] > 0.05, (
         f"The Gold secure-host comparison is expected to be consistent with this "
         f"class (p = {p['p_gold']:.4f}); if it now rejects, the model's offset "
-        f"scale has shifted and the Section 8 caption needs rewriting."
+        f"scale has shifted and the Section 5 reading needs revisiting."
     )
     assert p["p_sampled"] < 0.05, (
         f"The uncertainty-broadened edge is expected to reject the compact model "

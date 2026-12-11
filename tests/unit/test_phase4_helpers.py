@@ -9,7 +9,7 @@ import pytest
 
 
 def test_channel_class_crosstab_raw_and_normalised_modes():
-    from grb_classify import channel_class_crosstab
+    from grb_population import channel_class_crosstab
 
     n = 6
     weights = np.array([1.0, 1.0, 2.0, 2.0, 3.0, 3.0])
@@ -42,7 +42,7 @@ def test_channel_class_crosstab_raw_and_normalised_modes():
 
 
 def test_channel_class_crosstab_invalid_normalise_raises():
-    from grb_classify import channel_class_crosstab
+    from grb_population import channel_class_crosstab
 
     with pytest.raises(ValueError, match="normalise must be"):
         channel_class_crosstab({}, {}, np.array([]), normalise="banana")

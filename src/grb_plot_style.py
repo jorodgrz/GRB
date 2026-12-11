@@ -58,7 +58,7 @@ C_OBSERVED: str = tc.bright.purple
 """Observed sample overlay (purple)."""
 
 C_OBS_GW: str = tc.bright.cyan
-"""Observed GW event markers on the Section 1 mass planes (light cyan).  It
+"""Observed GW event markers on the Section 2.3 mass planes (light cyan).  It
 sits on the blue side of the yellow-to-brown density map at every level."""
 
 
@@ -73,13 +73,13 @@ C_BOX_EDGE: str = tc.pale.pale_grey
 
 
 C_POPULATION_DTD: str = tc.high_contrast.black
-"""Whole-class delay-time distribution over its channel curves in Section 3f
+"""Whole-class delay-time distribution over its channel curves in Section 4.3
 (black, thin and dashed), matching its power-law fit lines; blue and red stay
 for channels I and IV."""
 
 C_INK: str = tc.high_contrast.black
 """Black linework: marker outlines, fitted and published reference curves, the
-summed curve under per-class curves, and the Section 12 decision-tree lines."""
+summed curve under per-class curves, and the Section 2.2 decision-tree lines."""
 
 C_INK_SOFT: str = tc.dark.dark_grey
 """Dark grey for neutral legend entries that stand in for coloured curves or
@@ -93,7 +93,7 @@ C_SHADE: str = tc.pale.pale_grey
 """Light fill behind the data: grid lines and shaded flagged rows."""
 
 C_SLOPE_GUIDE: str = tc.dark.dark_grey
-"""Power-law slope guides (t^-1, t^-2) in Section 3c: solid dark grey, so a
+"""Power-law slope guides (t^-1, t^-2) in Section 4.2: solid dark grey, so a
 reference slope reads apart from both the model curves and the dashed
 literature fits."""
 
@@ -108,8 +108,8 @@ LITERATURE_DTD_PALETTE: dict[str, str] = {
     "MN25_fast": tc.muted.purple,
     "Chen25": tc.muted.teal,
 }
-"""Published delay-time constraints in Section 3c, keyed like
-``grb_rates.SGRB_DTD_POWERLAW_LITERATURE``.  Eight colours of Tol's muted set.
+"""Published delay-time constraints in Section 4.2, keyed like
+``grb_delay_times.SGRB_DTD_POWERLAW_LITERATURE``.  Eight colours of Tol's muted set.
 Its indigo is left out because it sits close to Model A's dark blue, which
 this panel also draws.  The two Maoz and Nakar populations share one colour:
 they are one fit, told apart by marker fill."""
@@ -117,9 +117,9 @@ they are one fit, told apart by marker fill."""
 
 # Canonical display labels, keyed by the bns_display_classes / classify_bhns
 # output strings so a figure looks up its legend text by the same key it uses
-# to index the mask dict.  Values match grb_classify.GRID_CLASS_LABELS so every
+# to index the mask dict.  Values match grb_classification.GRID_CLASS_LABELS so every
 # panel names the seven classes identically; kept as literals here (not imported
-# from grb_classify) so the plotting layer stays free of the classifier module.
+# from grb_classification) so the plotting layer stays free of the classifier module.
 # Drift is caught by
 # tests/unit/test_palette_and_rcparams.py.
 CLASS_LABELS: dict[str, str] = {
@@ -132,7 +132,7 @@ CLASS_LABELS: dict[str, str] = {
     "No GRB": "No GRB",
 }
 
-# Two-line forms for the crowded axes (the Section 12 decision-tree boxes)
+# Two-line forms for the crowded axes (the Section 2.2 decision-tree boxes)
 # where the full label overruns the width budget.
 CLASS_LABELS_SHORT: dict[str, str] = {
     "sbGRB + blue KN": "sbGRB\n+ blue KN",
@@ -146,7 +146,7 @@ CLASS_LABELS_SHORT: dict[str, str] = {
 
 
 # Channels take Tol's muted set and classes his bright set, so a figure that
-# shows a class panel beside a channel panel (Section 11.1) does not reuse a
+# shows a class panel beside a channel panel (Section 3.4) does not reuse a
 # colour for two meanings.
 # Broekgaarden+ 2021 formation channels I-V (Sec. 4, Fig. 9).  Fixed once and
 # reused wherever a figure splits a population by channel, so a reader tracks
@@ -174,7 +174,7 @@ CHANNEL_PALETTE: dict[str, str] = {
     "V": C_CHANNEL_V,
 }
 
-# Channels I and IV in the Section 3f sequence figure.  The muted indigo and
+# Channels I and IV in the Section 4.3 sequence figure.  The muted indigo and
 # wine are both dark, so with the black population curve they merged there, and
 # in the index panel they sat close to the muted literature colours.  Tol's
 # vibrant set spreads them in lightness (cyan 71, red 46) and in hue: at least
@@ -231,7 +231,7 @@ LITERATURE_DTD_TAGS: dict[str, str] = {
     "MN25_fast": "MN25 fast",
     "Chen25": "Chen25",
 }
-"""Short tags for published DTD indices, as on the Section 3c axis."""
+"""Short tags for published DTD indices, as on the Section 4.2 axis."""
 
 
 def draw_dtd_literature_indices(
@@ -320,7 +320,7 @@ def label_dtd_literature_groups(
 
 
 DTD_WINDOW_MARKERS = ("o", "^")
-"""Marker per fixed delay window, in the order of ``grb_rates.DTD_INDEX_WINDOWS_MYR``.
+"""Marker per fixed delay window, in the order of ``grb_delay_times.DTD_INDEX_WINDOWS_MYR``.
 Circles and upward triangles, since squares, diamonds and downward triangles already
 mean published fits, other constraints and off-axis values in the same panels."""
 
@@ -336,7 +336,7 @@ def draw_dtd_window_indices(
 ) -> None:
     """Draw one curve's fixed-window indices: cosmic Z filled, grid Z open, joined by a line.
 
-    ``fits_*`` come from ``grb_rates.powerlaw_indices_in_windows``, or are None for a
+    ``fits_*`` come from ``grb_delay_times.powerlaw_indices_in_windows``, or are None for a
     weighting with no fit.  A window under ``ess_min`` effective systems is not drawn.
     Sampling errors are not drawn; the captions quote them.
     """
@@ -463,7 +463,7 @@ def weighted_kde_per_dex(
     Evaluated as a binned KDE: the weights are histogrammed on ``n_grid``
     points in log10(x) and convolved with the kernel, which matches the exact
     estimator to second order in the grid step (1.2e-3 dex at the default over
-    the Section 3 range, against kernels of a few 1e-2 dex).  Both ends reflect,
+    the Section 4.1 range, against kernels of a few 1e-2 dex).  Both ends reflect,
     so a sample cut off sharply at ``x_hi`` keeps its full height there instead
     of rolling off over a kernel width; at an end where the density is already
     zero the reflection changes nothing.  Normalised to the weight inside
@@ -535,7 +535,7 @@ def plot_flagged_curve(
     """Draw ``y(x)`` with a marker per point, fading the flagged points.
 
     ``artifact`` marks points the caller attributes to the simulation rather
-    than to physics (Section 5: the Broekgaarden+ 2022 common-envelope lambda
+    than to physics (Section 3.2: the Broekgaarden+ 2022 common-envelope lambda
     range).  They keep the curve's linestyle and marker and are drawn at
     ``faded_alpha``, so the values stay visible with their provenance and two
     classes that share a colour stay apart.  ``alpha`` scales the whole curve,

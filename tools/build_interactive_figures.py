@@ -2,21 +2,21 @@
 
 Two standalone HTML pages, one per notebook figure:
 
-* ``composition.html``: Section 11.1, the joint (GRB class x formation
+* ``composition.html``: Section 3.4, the joint (GRB class x formation
   channel) share of R(z) and R(z) itself for the 20 models, on a redshift
   grid, with the BHNS classes also on a BH spin grid.
-* ``mass_plane.html``: Section 1, Model A rate density on the mass plane on
+* ``mass_plane.html``: Section 2.3, Model A rate density on the mass plane on
   the same redshift grid, with the BHNS disk-mass contours and class shares
   on the spin grid.
 
 Both are computed on each of the TNG50-1, TNG100-1 (fiducial) and TNG300-1
-S(Z, z) tables, as Sections 3d and 7e compare them.
+S(Z, z) tables.
 
 Everything comes from the science path the notebook uses: the loaders with
 failed CE dropped, the cold-stability cut at M_TOV, the TNG100-1 S(Z, z)
 (and TNG50-1, TNG300-1) binned to the COMPAS grid, one simulation_star_forming_mass for every model,
 and per_system_rate_weights (unsmoothed).  The script checks its z = 0 values
-against the Section 11 cache and its rate sums against compute_merger_rate
+against the Section 3.4 cache and its rate sums against compute_merger_rate
 before it writes anything.
 
     conda run -n grb-env python tools/build_interactive_figures.py
@@ -25,7 +25,7 @@ Writes the pages and their JSON to paper/interactive/ (gitignored).  The page
 templates live next to this script in tools/interactive/; index.html there holds
 both explorers as tabs.  ``--site DIR`` also copies the three pages, without the
 JSON, into DIR with a .nojekyll file, ready to serve as a static site (for
-example GitHub Pages from docs/).  ``--pages-only`` rebuilds the pages from the
+example on GitHub Pages).  ``--pages-only`` rebuilds the pages from the
 saved JSON.
 """
 
@@ -47,16 +47,22 @@ from compas_python_utils.cosmic_integration import FastCosmicIntegration as fci 
 from matplotlib.colors import to_hex  # noqa: E402
 
 import grb_plot_style as ps  # noqa: E402
-from grb_classify import (  # noqa: E402
+from grb_classification import (  # noqa: E402
+    A_BH_FID,
     BNS_DISPLAY_CLASSES,
     BNS_NO_GRB,
-    FORMATION_CHANNEL_INPUTS,
+    K_LS_CG26,
+    K_PC_CG26,
+    K_VL_CG26,
+    MDISK_LONG,
+    MDISK_SHORT,
+    Q_LOW_CG26,
     bns_boundary_lines_chen_gottlieb,
     bns_display_classes,
-    channel_class_crosstab,
     classify_bhns,
-    classify_formation_channels,
+    foucart_disk_mass,
 )
+from grb_constants import COSMOLOGY, M_TOV  # noqa: E402
 from grb_io import (  # noqa: E402
     ALL_MODEL_SUFFIXES,
     BROEKGAARDEN22_PAPER_II_GROUPS,
@@ -69,22 +75,16 @@ from grb_io import (  # noqa: E402
     load_bns,
     load_bns_with_channels,
 )
-from grb_physics import (  # noqa: E402
-    A_BH_FID,
-    COSMOLOGY,
-    K_LS_CG26,
-    K_PC_CG26,
-    K_VL_CG26,
-    M_TOV,
-    MDISK_LONG,
-    MDISK_SHORT,
-    Q_LOW_CG26,
+from grb_population import (  # noqa: E402
+    FORMATION_CHANNEL_INPUTS,
+    channel_class_crosstab,
+    classify_formation_channels,
     cold_stable_bhns_mask,
     cold_stable_ns_mask,
-    foucart_disk_mass,
 )
 from grb_rates import (  # noqa: E402
     LVK_GWTC5_LOCAL_RATES,
+    Z_FIRST_SF_LEVINA26,
     compute_merger_rate,
     dPdlogZ_binned_to_grid,
     fine_metallicity_grid,
@@ -117,7 +117,7 @@ CH_KEYS = [
     "V   Other",
 ]
 
-# Row order of the Section 11.1 figure: Table 1 clusters, letter order inside each.
+# Row order of the Section 3.4 figure: Table 1 clusters, letter order inside each.
 ROW_GROUPS = BROEKGAARDEN22_PAPER_II_GROUPS
 
 # Plain-text versions of BROEKGAARDEN22_PAPER_II_LABELS for HTML.
@@ -144,11 +144,11 @@ MODEL_LABELS_TEXT = {
     "T": "f_WR = 5",
 }
 
-# Section 1 binning (grb_main.ipynb, Section 1 cell): 0.02 Msun NS cells
+# Section 2.3 binning (grb_main.ipynb, Section 2.3 cell): 0.02 Msun NS cells
 # ending at M_TOV, about 0.02 dex M_BH rows between 2.5 and 25 Msun.
 NS_LO, BH_LO, BH_HI = 1.22, 2.5, 25.0
 NS_BW = 0.02
-DENSITY_FLOOR = 1.0  # Gpc^-3 yr^-1 Msun^-2, the Section 1 colour floor (display only)
+DENSITY_FLOOR = 1.0  # Gpc^-3 yr^-1 Msun^-2, the Section 2.3 colour floor (display only)
 
 
 def _path(kind: str, suffix: str) -> str:
@@ -156,8 +156,14 @@ def _path(kind: str, suffix: str) -> str:
 
 
 def _rate_inputs(box: str):
+    # Star formation from z = 14 over 0 < z < 14, as in the notebook figures
+    # (Levina et al. 2026, v2, Sec. IV.1.1); the z = 0 check against the 3.4
+    # cache below fails on any other grid.
     redshifts, _, times, t_first, _, _ = fci.calculate_redshift_related_params(
-        max_redshift=10.0, redshift_step=0.01, cosmology=COSMOLOGY
+        max_redshift=Z_FIRST_SF_LEVINA26,
+        redshift_step=0.01,
+        z_first_SF=Z_FIRST_SF_LEVINA26,
+        cosmology=COSMOLOGY,
     )
     z53 = METALLICITY_GRID[np.concatenate(([True], np.diff(METALLICITY_GRID) != 0))]
     met, p_draw = fine_metallicity_grid(float(METALLICITY_GRID[0]), float(METALLICITY_GRID[-1]))
@@ -247,7 +253,7 @@ def build_composition(fins: dict, redshifts) -> dict:
             q7 = (bhns["M_BH"] / bhns["M_NS"] > 7.0)[None, :]
             k = cache_sfx.index(s)
 
-            # Masks against the Section 11 scan: its formation-weighted
+            # Masks against the Section 3.4 scan: its formation-weighted
             # (channel x class) table, P(class | channel).
             xt = channel_class_crosstab(chb, cb, bns["weights"], normalise="channel").to_numpy()
             assert np.allclose(xt, cache["crosstab_bns"][k], equal_nan=True), (s, "crosstab")
@@ -280,7 +286,7 @@ def build_composition(fins: dict, redshifts) -> dict:
 
                 if box != FID_BOX:
                     continue
-                # z = 0 must reproduce the Section 11 cache at the fiducial spin.
+                # z = 0 must reproduce the Section 3.4 cache at the fiducial spin.
                 checks = [
                     (rb[0].sum(), cache["R0_bns"][k]),
                     (rh[0].sum(), cache["R0_bhns"][k]),
@@ -385,7 +391,7 @@ def build_mass_plane(fins: dict) -> dict:
     m_cls_h = [_bhns_class_masks(bhns, a) for a in SPIN_GRID]
     q7 = (bhns["M_BH"] / bhns["M_NS"] > 7.0)[None, :]
 
-    # Disk-mass contours per spin on a (M_NS, log M_BH) grid, as Section 1 draws them.
+    # Disk-mass contours per spin on a (M_NS, log M_BH) grid, as Section 2.3 draws them.
     mns = np.linspace(0.9, 2.24, 250)
     mbh = np.geomspace(BH_LO, BH_HI, 600)
     mns_g, mbh_g = np.meshgrid(mns, mbh)

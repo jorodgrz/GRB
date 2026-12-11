@@ -87,104 +87,6 @@ def test_check_dPdlogZ_normalization_runs_on_compas_output():
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Per-class partition invariant for Section 7 BNS rate plot
-# ─────────────────────────────────────────────────────────────────────
-@pytest.mark.requires_compas
-def test_per_class_rates_partition_total_bns_2024():
-    """The four ``classify_bns_2024`` classes partition the BNS sample,
-    so ``sum_c R_c(z) == R_total(z)`` to floating-point precision when
-    ``compute_merger_rate`` is called with the same ``n_formed``,
-    ``p_draw``, and shared FCI ``dPdlogZ``/``metallicities`` for each
-    subset.
-
-    Locks the invariant the Section 7 BNS rate plot relies on:
-    ``compute_merger_rate`` is a pure additive accumulator (FCI's
-    ``find_formation_and_merger_rates`` summed axis-0 across chunks),
-    so disjoint masks that union to the full sample must produce rates
-    that sum to the all-sample rate.
-    """
-    from astropy.cosmology import Planck15
-    from compas_python_utils.cosmic_integration.FastCosmicIntegration import (
-        calculate_redshift_related_params,
-        find_metallicity_distribution,
-        find_sfr,
-    )
-
-    from grb_classify import classify_bns_2024
-    from grb_rates import compute_merger_rate
-
-    rng = np.random.default_rng(0)
-
-    m1 = np.concatenate(
-        [
-            np.full(15, 1.20),
-            np.full(15, 1.40),
-            np.full(10, 2.10),
-            np.full(10, 1.55),
-        ]
-    )
-    m2 = np.concatenate(
-        [
-            np.full(15, 1.20),
-            np.full(15, 1.30),
-            np.full(10, 1.40),
-            np.full(10, 1.45),
-        ]
-    )
-    cls = classify_bns_2024(m1, m2)
-    for label, c in cls.items():
-        assert int(c.sum()) > 0, f"no test systems land in class {label!r}"
-
-    Z_full = np.array([1e-4, 1e-3, 1e-2, 3e-2])
-    Z_compas = rng.choice(Z_full, size=len(m1))
-    delays = rng.uniform(50.0, 5000.0, size=len(m1))
-    weights = rng.uniform(0.5, 2.0, size=len(m1))
-
-    # Use FCI's coherent (z, t, time_first_SF) grid so the times_to_z
-    # interpolation does not run out of bounds for any (binary, z) pair.
-    redshifts, _, times, time_first_SF, _, _ = calculate_redshift_related_params(
-        max_redshift=10.0, redshift_step=0.1, cosmology=Planck15
-    )
-    sfr = find_sfr(redshifts)
-
-    dPdlogZ, metallicities, p_draw = find_metallicity_distribution(
-        redshifts,
-        min_logZ_COMPAS=np.log(Z_full[0]),
-        max_logZ_COMPAS=np.log(Z_full[-1]),
-    )
-
-    common = dict(
-        redshifts=redshifts,
-        times=times,
-        time_first_SF=time_first_SF,
-        n_formed=sfr,
-        p_draw=p_draw,
-        dPdlogZ=dPdlogZ,
-        metallicities=metallicities,
-        smooth_sigma=0,
-    )
-
-    R_total = compute_merger_rate(
-        COMPAS_Z=Z_compas,
-        COMPAS_delay_times=delays,
-        COMPAS_weights=weights,
-        **common,
-    )
-
-    R_per_class = {}
-    for label, mask in cls.items():
-        R_per_class[label] = compute_merger_rate(
-            COMPAS_Z=Z_compas[mask],
-            COMPAS_delay_times=delays[mask],
-            COMPAS_weights=weights[mask],
-            **common,
-        )
-    R_sum = sum(R_per_class.values())
-
-    np.testing.assert_allclose(R_total, R_sum, rtol=1e-12, atol=0)
-
-
-# ─────────────────────────────────────────────────────────────────────
 # Calibration anchor: MEAN_MASS_EVOLVED must be redshift_step-invariant
 # ─────────────────────────────────────────────────────────────────────
 @pytest.mark.requires_compas
@@ -663,11 +565,11 @@ def test_per_system_rate_weights_equal_fci_merger_rate_rows_with_delays():
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Kish (1965) effective sample size; Section 5 small-N diagnostic.
+# Kish (1965) effective sample size; Section 3.2 small-N diagnostic.
 # ─────────────────────────────────────────────────────────────────────
 def test_kish_effective_sample_size_uniform_weights_equals_N():
     """Uniform weights yield n_eff = N exactly (Kish 1965 Sec. 1.6)."""
-    from grb_rates import kish_effective_sample_size
+    from grb_population import kish_effective_sample_size
 
     for N in (1, 10, 100, 10_000):
         w = np.ones(N)
@@ -676,7 +578,7 @@ def test_kish_effective_sample_size_uniform_weights_equals_N():
 
 def test_kish_effective_sample_size_single_dominant_weight_approaches_one():
     """One weight much larger than the rest collapses n_eff toward 1."""
-    from grb_rates import kish_effective_sample_size
+    from grb_population import kish_effective_sample_size
 
     w = np.concatenate(([1e9], np.ones(999)))
     n_eff = kish_effective_sample_size(w)
@@ -685,7 +587,7 @@ def test_kish_effective_sample_size_single_dominant_weight_approaches_one():
 
 def test_kish_effective_sample_size_bounded_by_N():
     """n_eff <= N for any non-negative weight distribution."""
-    from grb_rates import kish_effective_sample_size
+    from grb_population import kish_effective_sample_size
 
     rng = np.random.default_rng(0)
     for _ in range(20):
@@ -697,14 +599,14 @@ def test_kish_effective_sample_size_bounded_by_N():
 
 def test_kish_effective_sample_size_two_equal_weights_returns_two():
     """A textbook case: two equal weights give n_eff = 2."""
-    from grb_rates import kish_effective_sample_size
+    from grb_population import kish_effective_sample_size
 
     assert kish_effective_sample_size([3.0, 3.0]) == pytest.approx(2.0)
 
 
 def test_kish_effective_sample_size_zero_array_returns_zero():
     """All-zero weight array degenerates to n_eff = 0 (handled without ZeroDiv)."""
-    from grb_rates import kish_effective_sample_size
+    from grb_population import kish_effective_sample_size
 
     assert kish_effective_sample_size(np.zeros(10)) == 0.0
     assert kish_effective_sample_size([]) == 0.0
@@ -712,7 +614,7 @@ def test_kish_effective_sample_size_zero_array_returns_zero():
 
 def test_kish_effective_sample_size_rejects_negative_weights():
     """Negative weights are not a valid importance-sample input."""
-    from grb_rates import kish_effective_sample_size
+    from grb_population import kish_effective_sample_size
 
     with pytest.raises(ValueError, match="non-negative"):
         kish_effective_sample_size([1.0, -0.1, 0.5])
@@ -722,7 +624,7 @@ def test_kish_effective_sample_size_rejects_negative_weights():
 # Bootstrap class-fraction intervals
 # ─────────────────────────────────────────────────────────────────────
 def test_bootstrap_class_fractions_shape_and_ordering():
-    from grb_rates import bootstrap_class_fractions
+    from grb_population import bootstrap_class_fractions
 
     rng = np.random.default_rng(0)
     n = 2000
@@ -742,7 +644,7 @@ def test_bootstrap_class_fractions_shape_and_ordering():
 
 
 def test_bootstrap_class_fractions_reproducible_under_seed():
-    from grb_rates import bootstrap_class_fractions
+    from grb_population import bootstrap_class_fractions
 
     n = 1000
     masks = np.zeros((2, n), dtype=bool)
@@ -755,7 +657,7 @@ def test_bootstrap_class_fractions_reproducible_under_seed():
 
 
 def test_bootstrap_class_fractions_empty_population_returns_nan():
-    from grb_rates import bootstrap_class_fractions
+    from grb_population import bootstrap_class_fractions
 
     out = bootstrap_class_fractions(np.zeros((2, 0), dtype=bool), np.zeros(0), n_boot=10)
     assert out.shape == (2, 3)
@@ -785,7 +687,7 @@ def test_smooth_rate_curve_linear_edge_does_not_lift_z0():
     """A rising curve keeps its z = 0 value under edge='linear'.
 
     The reflective default lifts R(z=0) on a rising curve, which misplaces
-    the curve against z = 0 markers (Section 6c).  Point reflection through
+    the curve against z = 0 markers (Section 3.5).  Point reflection through
     R[0] leaves a linear curve exactly unbiased and a convex one close.
     """
     from grb_rates import smooth_rate_curve
@@ -803,7 +705,7 @@ def test_smooth_rate_curve_linear_edge_does_not_lift_z0():
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Weighted power-law index MLE; Section 3c delay-time tail fit.
+# Weighted power-law index MLE; Section 4.2 delay-time tail fit.
 # ─────────────────────────────────────────────────────────────────────
 def _draw_truncated_powerlaw(rng, alpha, lo, hi, n):
     u = rng.uniform(size=n)
@@ -816,7 +718,7 @@ def _draw_truncated_powerlaw(rng, alpha, lo, hi, n):
 @pytest.mark.parametrize("alpha", [-2.0, -1.3, -1.0, -0.5, 0.5])
 def test_powerlaw_index_mle_recovers_injected_index(alpha):
     """Unweighted draws from dp/dt ~ t^alpha on [100, 1e4] return alpha within 4 sigma."""
-    from grb_rates import powerlaw_index_mle
+    from grb_delay_times import powerlaw_index_mle
 
     rng = np.random.default_rng(3)
     t = _draw_truncated_powerlaw(rng, alpha, 100.0, 1e4, 50_000)
@@ -831,7 +733,7 @@ def test_powerlaw_index_mle_uses_the_weights():
     This is the STROOPWAFEL situation: the sampled distribution is not the
     physical one, and an unweighted fit would return the sampling index.
     """
-    from grb_rates import powerlaw_index_mle
+    from grb_delay_times import powerlaw_index_mle
 
     rng = np.random.default_rng(4)
     t = _draw_truncated_powerlaw(rng, -1.0, 100.0, 1e4, 200_000)
@@ -842,7 +744,7 @@ def test_powerlaw_index_mle_uses_the_weights():
 
 
 def test_powerlaw_index_mle_ignores_systems_outside_the_window():
-    from grb_rates import powerlaw_index_mle
+    from grb_delay_times import powerlaw_index_mle
 
     rng = np.random.default_rng(5)
     t = _draw_truncated_powerlaw(rng, -1.5, 100.0, 1e4, 20_000)
@@ -853,14 +755,14 @@ def test_powerlaw_index_mle_ignores_systems_outside_the_window():
 
 
 def test_powerlaw_index_mle_too_few_systems_returns_nan():
-    from grb_rates import powerlaw_index_mle
+    from grb_delay_times import powerlaw_index_mle
 
     a, s = powerlaw_index_mle(np.array([150.0, 200.0, 5.0]), np.ones(3), 100.0, 1e4)
     assert np.isnan(a) and np.isnan(s)
 
 
 def test_powerlaw_index_mle_rejects_bad_window():
-    from grb_rates import powerlaw_index_mle
+    from grb_delay_times import powerlaw_index_mle
 
     with pytest.raises(ValueError):
         powerlaw_index_mle(np.ones(5), np.ones(5), 1e4, 100.0)
@@ -868,7 +770,7 @@ def test_powerlaw_index_mle_rejects_bad_window():
 
 def test_powerlaw_index_mle_sandwich_error_matches_bootstrap_on_weighted_data():
     """With importance weights the sandwich error tracks a bootstrap over sampled units."""
-    from grb_rates import powerlaw_index_mle
+    from grb_delay_times import powerlaw_index_mle
 
     rng = np.random.default_rng(11)
     t = _draw_truncated_powerlaw(rng, -1.0, 100.0, 1e4, 20_000)
@@ -903,18 +805,15 @@ def test_cosmic_sf_mass_fraction_per_grid_point_sums_to_one_and_weights_high_z()
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Pracchia & Salafia (2026) Eq. 9 forward model; Section 3c.
+# Pracchia & Salafia (2026) Eq. 9 forward model; Section 4.2.
 # ─────────────────────────────────────────────────────────────────────
 _Z_PS26 = np.linspace(0.0, 3.0, 61)
 
 
 def test_ps26_powerlaw_shapes_match_module_rate_curve():
     """The grid helper reproduces pracchia_salafia_2026_Rz's Table 2 shapes."""
-    from grb_rates import (
-        madau_fragos_2017_sfr,
-        pracchia_salafia_2026_powerlaw_shapes,
-        pracchia_salafia_2026_Rz,
-    )
+    from grb_delay_times import pracchia_salafia_2026_powerlaw_shapes
+    from grb_rates import madau_fragos_2017_sfr, pracchia_salafia_2026_Rz
 
     for row, a, t in (("ELF_powerlaw", 3.20, 0.03), ("QUSJ_powerlaw", 3.33, 0.04)):
         ref = pracchia_salafia_2026_Rz(_Z_PS26, row=row)["R_best"]
@@ -926,11 +825,8 @@ def test_ps26_powerlaw_shapes_match_module_rate_curve():
 
 def test_sfr_delay_convolution_of_power_law_sample_matches_parametric_shape():
     """A dense weighted sample of a power law convolves to the parametric shape."""
-    from grb_rates import (
-        madau_fragos_2017_sfr,
-        pracchia_salafia_2026_powerlaw_shapes,
-        sfr_delay_convolution_shape,
-    )
+    from grb_delay_times import pracchia_salafia_2026_powerlaw_shapes, sfr_delay_convolution_shape
+    from grb_rates import madau_fragos_2017_sfr
 
     mf = madau_fragos_2017_sfr
     tau = np.logspace(np.log10(0.02), np.log10(14.0), 40_000)
@@ -944,11 +840,8 @@ def test_sfr_delay_convolution_of_power_law_sample_matches_parametric_shape():
 )
 def test_fit_ps26_powerlaw_recovers_injected_dtd(alpha_tau, tau_min, tol):
     """Exact at the model indices; steep DTDs trade alpha_tau against tau_min."""
-    from grb_rates import (
-        fit_pracchia_salafia_2026_powerlaw,
-        madau_fragos_2017_sfr,
-        sfr_delay_convolution_shape,
-    )
+    from grb_delay_times import fit_pracchia_salafia_2026_powerlaw, sfr_delay_convolution_shape
+    from grb_rates import madau_fragos_2017_sfr
 
     mf = madau_fragos_2017_sfr
     tau = np.logspace(np.log10(tau_min), np.log10(14.0), 40_000)
@@ -965,7 +858,8 @@ def test_fit_ps26_powerlaw_recovers_injected_dtd(alpha_tau, tau_min, tol):
 
 
 def test_sfr_delay_convolution_rejects_sample_with_no_weight_at_z0():
-    from grb_rates import madau_fragos_2017_sfr, sfr_delay_convolution_shape
+    from grb_delay_times import sfr_delay_convolution_shape
+    from grb_rates import madau_fragos_2017_sfr
 
     with pytest.raises(ValueError):
         sfr_delay_convolution_shape(
@@ -986,16 +880,16 @@ def test_sfr_history_helpers_have_no_default_star_formation_history(name):
     """None of these may fall back to an analytic SFR: the caller names one."""
     import inspect
 
-    import grb_rates
+    import grb_delay_times
 
-    p = inspect.signature(getattr(grb_rates, name)).parameters["sfr"]
+    p = inspect.signature(getattr(grb_delay_times, name)).parameters["sfr"]
     assert p.kind is inspect.Parameter.KEYWORD_ONLY
     assert p.default is inspect.Parameter.empty
 
 
 def test_merger_weighted_mean_delay_constant_sfr_single_delay():
     """With one delay and a flat SFR every merger has that delay."""
-    from grb_rates import merger_weighted_mean_delay_Gyr
+    from grb_delay_times import merger_weighted_mean_delay_Gyr
 
     r = merger_weighted_mean_delay_Gyr(
         np.array([0.5]), np.array([1.0]), sfr=lambda z: np.ones_like(z)
@@ -1006,7 +900,8 @@ def test_merger_weighted_mean_delay_constant_sfr_single_delay():
 def test_merger_weighted_mean_delay_below_intrinsic_mean_for_long_tail():
     """Long delays cannot merge at high z, so the all-mergers mean sits below the
     intrinsic mean, while mergers at z = 0 favour the long delays."""
-    from grb_rates import madau_fragos_2017_sfr, merger_weighted_mean_delay_Gyr
+    from grb_delay_times import merger_weighted_mean_delay_Gyr
+    from grb_rates import madau_fragos_2017_sfr
 
     tau = np.logspace(np.log10(0.02), np.log10(13.0), 4000)
     w = tau**-1.0 * np.gradient(tau)
@@ -1047,7 +942,7 @@ def test_cosmic_z_weights_rejects_mismatched_shares():
 
 def test_powerlaw_index_from_dpdt_peak_uses_dpdt_not_the_per_dex_maximum():
     """A flat per-dex curve has no per-dex maximum, but its dp/dt peaks at the low end."""
-    from grb_rates import powerlaw_index_from_dpdt_peak
+    from grb_delay_times import powerlaw_index_from_dpdt_peak
 
     x = np.logspace(1, 4, 301)
     t = np.logspace(1.0, 4.0, 2000)
@@ -1059,7 +954,7 @@ def test_powerlaw_index_from_dpdt_peak_uses_dpdt_not_the_per_dex_maximum():
 
 
 def test_powerlaw_index_from_dpdt_peak_counts_the_weight_above_the_peak():
-    from grb_rates import powerlaw_index_from_dpdt_peak
+    from grb_delay_times import powerlaw_index_from_dpdt_peak
 
     x = np.logspace(1, 4, 301)
     density = np.where(x < 100.0, 0.0, 100.0 / x)
@@ -1084,7 +979,7 @@ def _powerlaw_delays(rng, alpha, t_lo, t_hi, n):
 @pytest.mark.parametrize("alpha", [-2.0, -1.5, -1.0, -0.7])
 def test_powerlaw_index_mle_recovers_an_injected_slope_with_an_honest_error(alpha):
     """Importance-style weights: no bias, and the sandwich error matches the scatter."""
-    from grb_rates import powerlaw_index_mle
+    from grb_delay_times import powerlaw_index_mle
 
     rng = np.random.default_rng(11)
     found, sigmas = [], []
@@ -1100,8 +995,8 @@ def test_powerlaw_index_mle_recovers_an_injected_slope_with_an_honest_error(alph
 @pytest.mark.unit
 @pytest.mark.parametrize("t0", [20.0, 40.0, 100.0, 300.0])
 def test_peak_start_fit_is_unbiased_on_a_clean_rise(t0):
+    from grb_delay_times import powerlaw_index_from_dpdt_peak
     from grb_plot_style import weighted_kde_per_dex
-    from grb_rates import powerlaw_index_from_dpdt_peak
 
     rng = np.random.default_rng(3)
     t = _powerlaw_delays(rng, -1.2, t0, 14100.0, 200000)
@@ -1116,8 +1011,8 @@ def test_peak_start_fit_is_unbiased_on_a_clean_rise(t0):
 @pytest.mark.unit
 def test_peak_start_fit_is_pulled_by_an_early_bump_and_a_fixed_start_is_not():
     """A bump below the tail moves the start onto it, so the index stops describing the tail."""
+    from grb_delay_times import powerlaw_index_from_dpdt_peak, powerlaw_index_mle
     from grb_plot_style import weighted_kde_per_dex
-    from grb_rates import powerlaw_index_from_dpdt_peak, powerlaw_index_mle
 
     rng = np.random.default_rng(11)
     n, n_bump = 200000, 120000
@@ -1135,7 +1030,7 @@ def test_peak_start_fit_is_pulled_by_an_early_bump_and_a_fixed_start_is_not():
 
 
 def _loglog_by_hand(t, w, lo, hi, bin_dex=0.1):
-    """The same line from np.polyfit, without grb_rates."""
+    """The same line from np.polyfit, without grb_delay_times."""
     n = max(int(round(np.log10(hi / lo) / bin_dex)), 3)
     e = np.geomspace(lo, hi, n + 1)
     h = np.histogram(t, e, weights=w)[0]
@@ -1148,7 +1043,7 @@ def _loglog_by_hand(t, w, lo, hi, bin_dex=0.1):
 @pytest.mark.unit
 @pytest.mark.parametrize("alpha", [-2.0, -1.5, -1.0, -0.7])
 def test_powerlaw_index_loglog_recovers_an_injected_slope(alpha):
-    from grb_rates import powerlaw_index_loglog
+    from grb_delay_times import powerlaw_index_loglog
 
     rng = np.random.default_rng(5)
     t = _powerlaw_delays(rng, alpha, 40.0, 14100.0, 200000)
@@ -1160,7 +1055,7 @@ def test_powerlaw_index_loglog_recovers_an_injected_slope(alpha):
 
 @pytest.mark.unit
 def test_powerlaw_index_loglog_matches_polyfit_and_recovers_the_normalisation():
-    from grb_rates import powerlaw_index_loglog
+    from grb_delay_times import powerlaw_index_loglog
 
     rng = np.random.default_rng(6)
     t = _powerlaw_delays(rng, -1.3, 40.0, 14100.0, 300000)
@@ -1176,7 +1071,7 @@ def test_powerlaw_index_loglog_matches_polyfit_and_recovers_the_normalisation():
 
 @pytest.mark.unit
 def test_powerlaw_index_loglog_error_matches_the_scatter_and_a_bootstrap():
-    from grb_rates import powerlaw_index_loglog
+    from grb_delay_times import powerlaw_index_loglog
 
     rng = np.random.default_rng(7)
     fits = [
@@ -1204,7 +1099,7 @@ def test_powerlaw_index_loglog_error_matches_the_scatter_and_a_bootstrap():
 
 @pytest.mark.unit
 def test_powerlaw_index_loglog_does_not_depend_on_the_weight_scale_or_the_bin_width():
-    from grb_rates import powerlaw_index_loglog
+    from grb_delay_times import powerlaw_index_loglog
 
     rng = np.random.default_rng(8)
     t = _powerlaw_delays(rng, -1.1, 40.0, 14100.0, 400000)
@@ -1221,7 +1116,7 @@ def test_powerlaw_index_loglog_does_not_depend_on_the_weight_scale_or_the_bin_wi
 
 @pytest.mark.unit
 def test_powerlaw_index_loglog_counts_a_system_on_the_upper_edge_and_ignores_those_outside():
-    from grb_rates import powerlaw_index_loglog
+    from grb_delay_times import powerlaw_index_loglog
 
     rng = np.random.default_rng(9)
     t = _powerlaw_delays(rng, -1.0, 40.0, 14100.0, 50000)
@@ -1237,7 +1132,7 @@ def test_powerlaw_index_loglog_counts_a_system_on_the_upper_edge_and_ignores_tho
 
 @pytest.mark.unit
 def test_powerlaw_index_loglog_edge_cases():
-    from grb_rates import powerlaw_index_loglog
+    from grb_delay_times import powerlaw_index_loglog
 
     with pytest.raises(ValueError):
         powerlaw_index_loglog([1.0], [1.0], 10.0, 5.0)
@@ -1261,8 +1156,8 @@ def test_powerlaw_index_loglog_edge_cases():
 
 @pytest.mark.unit
 def test_powerlaw_loglog_from_dpdt_peak_starts_at_the_maximum_and_is_unbiased():
+    from grb_delay_times import powerlaw_loglog_from_dpdt_peak
     from grb_plot_style import weighted_kde_per_dex
-    from grb_rates import powerlaw_loglog_from_dpdt_peak
 
     rng = np.random.default_rng(11)
     t = _powerlaw_delays(rng, -1.2, 40.0, 14100.0, 200000)
@@ -1277,7 +1172,7 @@ def test_powerlaw_loglog_from_dpdt_peak_starts_at_the_maximum_and_is_unbiased():
 
 @pytest.mark.unit
 def test_powerlaw_indices_in_windows_recovers_each_slope_of_a_broken_law():
-    from grb_rates import DTD_INDEX_WINDOWS_MYR, powerlaw_indices_in_windows
+    from grb_delay_times import DTD_INDEX_WINDOWS_MYR, powerlaw_indices_in_windows
 
     rng = np.random.default_rng(21)
     (lo, mid), (_, hi) = DTD_INDEX_WINDOWS_MYR
@@ -1296,7 +1191,7 @@ def test_powerlaw_indices_in_windows_recovers_each_slope_of_a_broken_law():
 
 @pytest.mark.unit
 def test_powerlaw_indices_in_windows_sigma_matches_a_bootstrap():
-    from grb_rates import powerlaw_indices_in_windows
+    from grb_delay_times import powerlaw_indices_in_windows
 
     rng = np.random.default_rng(22)
     t = _powerlaw_delays(rng, -1.2, 100.0, 14100.0, 20000)
@@ -1311,7 +1206,7 @@ def test_powerlaw_indices_in_windows_sigma_matches_a_bootstrap():
 
 @pytest.mark.unit
 def test_powerlaw_indices_in_windows_ignores_a_change_outside_the_windows():
-    from grb_rates import powerlaw_indices_in_windows
+    from grb_delay_times import powerlaw_indices_in_windows
 
     rng = np.random.default_rng(23)
     t = _powerlaw_delays(rng, -1.2, 100.0, 14100.0, 5000)
@@ -1325,7 +1220,7 @@ def test_powerlaw_indices_in_windows_ignores_a_change_outside_the_windows():
 
 @pytest.mark.unit
 def test_powerlaw_indices_in_windows_empty_and_sparse_windows_are_nan():
-    from grb_rates import powerlaw_indices_in_windows
+    from grb_delay_times import powerlaw_indices_in_windows
 
     empty = powerlaw_indices_in_windows(np.array([]), np.array([]))
     assert all(
@@ -1357,7 +1252,8 @@ def _capped_mixture_delays(rng, alpha, f_expl, n, lo=1e3, hi=14100.0, mu=0.6, sd
 @pytest.mark.parametrize("f_expl, ess_low, ess_high", [(0.05, 100.0, 260.0), (0.1, 180.0, 360.0)])
 def test_mle_error_stays_calibrated_for_capped_mixture_weights(f_expl, ess_low, ess_high):
     """Weights capped at 1/f, a bulk with a high-weight group, at the sparsest sizes drawn."""
-    from grb_rates import kish_effective_sample_size, powerlaw_index_mle
+    from grb_delay_times import powerlaw_index_mle
+    from grb_population import kish_effective_sample_size
 
     rng = np.random.default_rng(41)
     alpha = -1.5
@@ -1378,8 +1274,9 @@ def test_mle_error_stays_calibrated_for_capped_mixture_weights(f_expl, ess_low, 
 
 @pytest.mark.unit
 def test_powerlaw_index_from_dpdt_peak_reports_the_effective_sample_of_its_fit_range():
+    from grb_delay_times import powerlaw_index_from_dpdt_peak
     from grb_plot_style import weighted_kde_per_dex
-    from grb_rates import kish_effective_sample_size, powerlaw_index_from_dpdt_peak
+    from grb_population import kish_effective_sample_size
 
     rng = np.random.default_rng(42)
     t = _powerlaw_delays(rng, -1.2, 40.0, 14100.0, 20000)

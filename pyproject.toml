@@ -5,12 +5,14 @@
 # pytest, ruff, mypy, and coverage configuration.
 
 [tool.pytest.ini_options]
+# Every tool cache lives under .cache/ so the project root stays clean.
+cache_dir = ".cache/pytest"
 minversion = "7.4"
 testpaths = ["tests"]
 # The grb_*.py modules live in src/; put it on sys.path so the flat
-# ``import grb_physics`` style keeps working without a packaging step.
+# ``import grb_constants`` style keeps working without a packaging step.
 pythonpath = ["src"]
-addopts = "-q --strict-markers --cov=grb_classify --cov=grb_io --cov=grb_offsets --cov=grb_physics --cov=grb_plot_style --cov=grb_rates --cov-report=term-missing:skip-covered --no-cov-on-fail"
+addopts = "-q --strict-markers --cov=grb_classification --cov=grb_constants --cov=grb_delay_times --cov=grb_io --cov=grb_offsets --cov=grb_plot_style --cov=grb_population --cov=grb_rates --cov-report=term-missing:skip-covered --no-cov-on-fail"
 markers = [
     "slow: tests that take more than ~5 s wall-clock (deselect with '-m \"not slow\"')",
     "requires_data: tests that need the COMPAS HDF5 catalogues in data/ (skipped if absent)",
@@ -18,18 +20,23 @@ markers = [
     "unit: pure module-level tests (auto-applied to tests/unit/)",
     "integration: data-bound or notebook-coupled tests (auto-applied to tests/integration/)",
     "anchors: literature-anchor / physics-audit tests (auto-applied to tests/anchors/)",
-    "section_1: Mass Plane (BNS and BHNS)",
-    "section_3: Delay Time Distributions by GRB Class",
-    "section_3c: sbGRB Delay Times Across the 20-Model Grid",
-    "section_3f: sbGRB Channels I and IV Along the alpha_CE Sequence",
-    "section_4: Cosmic Integration / MSSFR Grid Setup",
-    "section_5: Metallicity Dependence of GRB Formation Efficiency",
-    "section_6: BNS local-rate checks against LVK (6c holds the beamed sbGRB figure)",
-    "section_6c: sbGRB + blue KN Rate vs Swift-BAT Short GRB Detections",
-    "section_7: BNS and BHNS Merger Rate R(z) per Class (two panels, BH spin band)",
-    "section_8: Physical Host-Galaxy Offset Distributions",
-    "section_11: Full 20-Model Broekgaarden+ 2021 Grid Scan",
-    "section_12: GRB Engine Classification Scheme",
+    "section_1: Population (load, failed-CE drop, cold-stability cut)",
+    "section_1_1: Load Model A and cut",
+    "section_2: Classification",
+    "section_2_1: Classes for Model A",
+    "section_2_2: Decision tree",
+    "section_2_3: Mass plane",
+    "section_3: Rates",
+    "section_3_1: Integration setup and the w_000 audit",
+    "section_3_2: Formation efficiency eta(Z)",
+    "section_3_3: R(z) per class, and Model A against LVK",
+    "section_3_4: The 20-model grid",
+    "section_3_5: sbGRB rate against Swift and LVK",
+    "section_4: Delay times",
+    "section_4_1: Delay times per class",
+    "section_4_2: sbGRB across the 20 models vs published DTDs",
+    "section_4_3: sbGRB channels I and IV along alpha_CE",
+    "section_5: Offsets",
 ]
 filterwarnings = [
     # The COMPAS Foucart calibration warnings are intentional bulk-call
@@ -43,15 +50,14 @@ filterwarnings = [
 ]
 
 [tool.ruff]
+cache-dir = ".cache/ruff"
 line-length = 100
 target-version = "py310"
 extend-exclude = [
     "COMPAS",
-    "demos",
-    "papers",
+    "literature",
     "plots",
     "data",
-    "TNG_S(Z,z)",
     "*.ipynb",
 ]
 
@@ -83,14 +89,17 @@ indent-style = "space"
 skip-magic-trailing-comma = false
 
 [tool.mypy]
+cache_dir = ".cache/mypy"
 python_version = "3.10"
 mypy_path = "src"
 files = [
-    "src/grb_classify.py",
+    "src/grb_classification.py",
+    "src/grb_constants.py",
+    "src/grb_delay_times.py",
     "src/grb_io.py",
     "src/grb_offsets.py",
-    "src/grb_physics.py",
     "src/grb_plot_style.py",
+    "src/grb_population.py",
     "src/grb_rates.py",
 ]
 ignore_missing_imports = true
@@ -102,12 +111,15 @@ check_untyped_defs = false
 disallow_untyped_defs = false
 
 [tool.coverage.run]
+data_file = ".cache/coverage"
 source = [
-    "grb_classify",
+    "grb_classification",
+    "grb_constants",
+    "grb_delay_times",
     "grb_io",
     "grb_offsets",
-    "grb_physics",
     "grb_plot_style",
+    "grb_population",
     "grb_rates",
 ]
 omit = [
