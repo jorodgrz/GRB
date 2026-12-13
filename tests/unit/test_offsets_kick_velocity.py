@@ -4,7 +4,7 @@ A smaller systemic velocity keeps a binary closer to its birth site, so the
 projected offset distribution shifts to smaller radii.  This pins that
 monotonicity on synthetic populations, so it needs neither COMPAS data nor
 ``compas_python_utils``; the orbit integration is kept cheap (small sample,
-small ``max_systems``).  It also checks that the observed offset overlays
+400 systems).  It also checks that the observed offset overlays
 the Section 5 figure draws are present and positive.
 
 The kick prescriptions this bounds are the fiducial Hobbs+ 2005 dispersion
@@ -49,14 +49,12 @@ def test_lower_kick_velocity_gives_smaller_offsets():
         v_low,
         t_delay,
         weights=weights,
-        max_systems=400,
         rng=np.random.default_rng(11),
     )
     res_high = compute_offsets_mixed_hosts(
         v_high,
         t_delay,
         weights=weights,
-        max_systems=400,
         rng=np.random.default_rng(11),
     )
 

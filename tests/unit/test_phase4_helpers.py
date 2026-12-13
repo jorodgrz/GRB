@@ -94,7 +94,7 @@ def test_offsets_vectorized_zero_kick_returns_birth_radius():
     # the systems are admitted but their orbits stay essentially at r0.
     v[:] = 1e-3
     t = np.full(N, 1000.0)  # 1 Gyr delay
-    res = compute_offsets_population(v, t, max_systems=N, rng=np.random.default_rng(7))
+    res = compute_offsets_population(v, t, rng=np.random.default_rng(7))
     a_kpc = hernquist_scale_radius(DEFAULT_R_E) / KPC_CM
     # Cap is enforced; offsets must be finite and bounded above by r_cap.
     assert np.isfinite(res["offsets_kpc"]).all()
@@ -119,7 +119,7 @@ def test_offsets_vectorized_unbound_returns_finite():
 
     v = np.array([1e5, 5e4, 2e4])  # km/s -- super-escape
     t = np.array([100.0, 1000.0, 5000.0])
-    res = compute_offsets_population(v, t, max_systems=3, rng=np.random.default_rng(11))
+    res = compute_offsets_population(v, t, rng=np.random.default_rng(11))
     a_kpc = hernquist_scale_radius(DEFAULT_R_E) / KPC_CM
     assert np.isfinite(res["offsets_kpc"]).all()
     assert (res["offsets_kpc"] <= _R_CAP_FACTOR * a_kpc).all()

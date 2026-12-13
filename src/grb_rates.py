@@ -866,29 +866,77 @@ def verify_mean_mass_evolved(
 # Beaming correction
 # ═══════════════════════════════════════════════════════════════════════════
 CLASS_THETA_J = {
-    # Fong et al. 2015, ApJ 815, 102, Sec. 5.2 and Fig. 8
-    "sbGRB": {"lo": 6.0, "fid": 16.0, "hi": 26.0},
+    # Rouco Escorial et al. 2023, ApJ 959, 13 (arXiv:2210.05695v1), Sec. 5.2
+    "sbGRB": {"lo": 2.9, "fid": 6.1, "hi": 15.4},
     # CODE HEURISTIC; not from any single paper
     "lbGRB": {"lo": 5.0, "fid": 6.5, "hi": 8.0},
 }
 """Class-dependent jet half-opening angles [deg].
 
-sbGRB is the Fong et al. (2015) short-GRB median, 16 +/- 10 deg (1 sigma),
-from 11 bursts (4 jet-break measurements, 7 lower limits) with the
-lower limits spread uniformly up to theta_j,max = 30 deg.  That cap is an
-assumption of theirs, motivated by merger simulations: with 90 deg the
-median is 33 (+38 / -27) deg, and the four measurements alone give
-6 +/- 1 deg.  The band maps to f_b = 1 - cos(theta_j) = 0.0055 to 0.101.
-Fong et al. quote the beaming factor separately, rounded, as
-f_b = 0.04 (+0.07 / -0.03), i.e. 8.1 to 27.1 deg, and
-f_b^-1 = 27 (+158 / -18), i.e. 6.0 to 27.3 deg; the angle interval is
-used here because ``beamed_rate`` takes angles.
+sbGRB is the Rouco Escorial et al. (2023) short-GRB median, 6.1 (+9.3 / -3.2)
+deg (68 percent), from the 10 bursts with a measured jet break.  The band
+maps to f_b = 1 - cos(theta_j) = 0.0013 to 0.036.  Wide jets break late and
+faint, so the authors call the beaming factor of this sample a minimum:
+adding six wide jets near 20 deg (their mock sample) moves the median f_b from
+0.006 to 0.028, an angle of about 14 deg.  ``THETA_J_FONG15_DEG`` is the
+earlier, wider value, kept as the comparison.
 
-lbGRB has no published source.  Gottlieb et al. (2023, 2024) apply the
-same Fong f_b range to every class, so the narrower lbGRB band is a
-project choice that encodes the expectation that BH-engine jets are more
-collimated.
+lbGRB has no published source and no figure uses it.  Gottlieb et al. (2023,
+2024) apply one beaming range to every class.
 """
+
+THETA_J_FONG15_DEG = 16.0
+"""Short-GRB median jet half-opening angle of Fong et al. (2015), ApJ 815, 102,
+Sec. V.2 and Fig. 8: 16 +/- 10 deg (1 sigma) from 11 bursts, 4 of them
+measured and 7 lower limits spread uniformly up to an assumed 30 deg.  With a
+90 deg cap the median is 33 (+38 / -27) deg.  f_b = 0.0387, which they round to
+0.04 (+0.07 / -0.03)."""
+
+ROUCO23_JET_ANGLES_DEG = {
+    # burst: (theta_j, +1 sigma, -1 sigma)
+    "050724A": (33.9, 3.5, 4.6),
+    "051221A": (6.9, 0.8, 0.7),
+    "111020A": (8.0, 1.7, 1.4),
+    "130603B": (3.7, 0.3, 0.3),
+    "140903A": (3.2, 0.8, 2.0),
+    "150424A": (4.3, 2.1, 2.5),
+    "160821B": (8.4, 4.9, 3.2),
+    "200411A": (1.6, 0.7, 0.5),
+    "200522A": (6.2, 2.4, 1.8),
+    "211106A": (15.5, 1.4, 1.4),
+}
+"""The ten short GRBs with a measured jet break, Rouco Escorial et al. (2023,
+arXiv:2210.05695v1) Table 4, column 8 [deg]."""
+
+ROUCO23_WIDE_JETS_DEG = (20.0,) * 6
+"""The six wide jets that Rouco Escorial et al. (2023, Sec. 5.3) add for the
+bursts whose lower limit exceeds 10 deg, "centered around theta_j ~ 20 deg"."""
+
+
+def mean_beaming_angle(theta_j_deg, axis=-1):
+    """Jet half-opening angle whose beaming factor is the mean over all jets [deg].
+
+    ``theta_j_deg`` are angles of *detected* bursts.  A jet points at us with
+    probability f_b = 1 - cos(theta_j), so wide jets are over-represented in
+    that sample by f_b.  Each detected burst stands for 1 / f_b mergers, as in
+    R_true = R_obs / f_b (Rouco Escorial et al. 2023, Sec. 5.4), so the mean f_b
+    over all jets is the harmonic mean over the detected ones.  The plain mean of
+    f_b counts wide jets twice and gives an angle that is far too large.
+    """
+    f_b = 1.0 - np.cos(np.radians(np.asarray(theta_j_deg, dtype=float)))
+    if np.any(f_b <= 0.0):
+        raise ValueError("jet angles must be positive")
+    return np.degrees(np.arccos(1.0 - 1.0 / np.mean(1.0 / f_b, axis=axis)))
+
+
+def jet_angle_to_match(rate_observed, rate_intrinsic):
+    """Smallest half-opening angle with R_int (1 - cos theta_j) = R_obs [deg].
+
+    NaN where the intrinsic rate is below the observed one: no jet, however
+    wide, can match it.
+    """
+    f_b = np.asarray(rate_observed, dtype=float) / np.asarray(rate_intrinsic, dtype=float)
+    return np.degrees(np.arccos(1.0 - np.where(f_b <= 1.0, f_b, np.nan)))
 
 
 T_SWIFT_BRIGHT_YR = 17.1
@@ -911,8 +959,6 @@ instrument description.  Using it keeps the Section 3.5 BRIGHT points on the
 same footing as the Du et al. marker on the same axis.  No duty-cycle
 factor is applied, following Du et al., who instead describe their rates
 as lower limits for the time lost to the South Atlantic Anomaly (Sec. 4.4).
-The earlier value, 1/6, was attributed to Ghirlanda et al. (2016), who
-keep Delta Omega / 4pi symbolic (their Eq. 4) and quote no BAT value.
 """
 
 

@@ -21,10 +21,10 @@ Fiducial model, intrinsic rates at $z = 0$ in Gpc$^{-3}$ yr$^{-1}$. Every GRB ra
 - **Sample:** 137,482 BNS and 1,197,779 BHNS after the cuts.
 - **BNS:** $R(0) = 25.5$, of which sbGRB 22.9 (89.8%). LVK GWTC-5 allows 5.1 to 154.7.
 - **BHNS:** $R(0) = 71.0$, above the LVK 6.7 to 32.8 band. 4.4% of it reaches the 0.1 $M_\odot$ disk class at $a_\mathrm{BH} = 0.5$, and 61.8% at 0.9.
-- **20 models** (paper-II letters): sbGRB is the majority of the BNS rate in 19 of 20 (not L), and no GRB is the majority of the BHNS rate in 18 of 20 (not G, R). BNS $R(0)$ runs from 0.58 (E) to 132.7 (Q), inside the LVK band for all but E.
-- **Swift:** the beamed sbGRB rate is 0.89 at a 16 degree jet (Fong et al. 2015), inside the 0.18 to 5.4 implied by LVK.
+- **20 models** (paper-II letters): sbGRB is the majority of the BNS rate in 19 of 20 (not L), and no GRB is the majority of the BHNS rate in 18 of 20 (not G, R). BNS $R(0)$ runs from 0.58 (E) to 132.7 (Q), inside the LVK band for all but E. The sbGRB rate is inside the 10 to 2630 (90%) short-GRB rate of Pracchia and Salafia (2026, Table 2, ELF with a power-law DTD) for all but E and L, but inside their structured-jet fit (56 to 603) only for J and Q. Moving the lower mass edge of the class over its 68% interval takes Model A from 3.0 to 22.9.
+- **Swift:** to match Swift at z = 0.3, Model A needs a jet half-opening angle of at least 9.8 degrees and the grid median is the same. The measured jets have a median of 6.1 degrees (Rouco Escorial et al. 2023) and, weighted by beaming, a mean of 3.8 to 4.7. At 6.1 degrees 17 of 20 models fall short (not I, J, Q); at 16 degrees (Fong et al. 2015) only E and L do.
 - **Delay times:** sbGRB index $\alpha = -1.32$ for Model A, median $-1.33$ over the grid.
-- **Offsets:** sbGRB median 5.97 kpc, or 1.26 $R_e$ against 1.41 $R_e$ observed. Offsets do not tell the engines apart.
+- **Offsets:** sbGRB median 6.58 kpc, or 1.38 $R_e$ against 1.41 $R_e$ observed. Offsets do not tell the engines apart.
 
 ## Interactive figures
 
@@ -90,12 +90,11 @@ jupyter lab grb_main.ipynb
 | 3.2 | `07_appendix/appendix_01_formation_efficiency_vs_metallicity` |
 | 3.3 | `04_rates/rates_09_bns_bhns_vs_z_two_panel` |
 | 3.4 | `04_rates/rates_08_class_channel_shares_local_rate_20models` |
-| 3.5 | `04_rates/rates_03_sbgrb_beamed_vs_swift_lvk` |
+| 3.5 | `07_appendix/appendix_03_sbgrb_beamed_vs_swift_lvk`, `04_rates/rates_10_jet_angle_vs_swift_20models` |
 | 4.1 | `07_appendix/appendix_02_delay_times_per_class` |
 | 4.2 | `05_delay_times/delay_times_04_sbgrb_20models_vs_literature` |
 | 4.3 | `05_delay_times/delay_times_07_sbgrb_channels_alpha_ce` |
-| 5.1 | `06_offsets/offsets_02_projected_offsets_kpc` |
-| 5.2 | `06_offsets/offsets_03_projected_offsets_host_normalised` |
+| 5.2 | `06_offsets/offsets_04_projected_offsets_kpc_and_host_normalised` |
 
 ## Assumptions worth knowing
 
@@ -147,6 +146,8 @@ Rates
 - Planck Collaboration (2016), A&A 594, A13; Asplund et al. (2009), ARA&A 47, 481
 - LVK, GWTC-5 populations (2026), [arXiv:2605.27226](https://arxiv.org/abs/2605.27226)
 - Abbott et al. (2019), PRX 9, 031040; Abbott et al. (2020), ApJL 892, L3
+- Rouco Escorial et al. (2023), ApJ 959, 13; De Santis et al. (2026), A&A 710, A388
+- Kunnumkai et al. (2026), [arXiv:2604.05046](https://arxiv.org/abs/2604.05046)
 - Fong et al. (2015), ApJ 815, 102; Du et al. (2025), ApJL 987, L13
 - Pracchia and Salafia (2026), A&A 710, A267; Madau and Fragos (2017), ApJ 840, 39
 

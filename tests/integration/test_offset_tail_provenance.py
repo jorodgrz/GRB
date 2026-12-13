@@ -57,6 +57,7 @@ from grb_offsets import (
     hernquist_birth_radius,
     hernquist_scale_radius,
     make_host_potential,
+    post_sn2_speed,
 )
 from grb_population import cold_stable_ns_mask
 
@@ -88,7 +89,7 @@ def model_a_kicks(bns_a_path):
     """Model A BNS systemic velocities and delay times, cold-stability cut applied."""
     d = load_bns_with_kicks(path=bns_a_path, expected_model="A")
     d = filter_systems(d, cold_stable_ns_mask(d["m1"], d["m2"], m_tov=M_TOV))
-    v = np.asarray(d["v_sys"], dtype=float)
+    v = post_sn2_speed(d["v_sys_1"], d["v_sys_2"])
     t = np.asarray(d["delay_time"], dtype=float)
     w = np.asarray(d["weights"], dtype=float)
     ok = np.isfinite(v) & np.isfinite(t) & (v > 0) & (t > 0)

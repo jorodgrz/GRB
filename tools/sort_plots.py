@@ -51,11 +51,19 @@ FIGURES = [
         "appendix A1",
     ),
     (
-        "04_rates",
-        "rates_03_sbgrb_beamed_vs_swift_lvk",
+        "07_appendix",
+        "appendix_03_sbgrb_beamed_vs_swift_lvk",
         "rate_sbgrb_vs_swift",
         "3.5",
-        "Beamed sbGRB rate against Swift BRIGHT, Du+ 2025, PS26, LVK",
+        "Model A beamed sbGRB rate against Swift BRIGHT, Du+ 2025, PS26, LVK",
+        "appendix A3",
+    ),
+    (
+        "04_rates",
+        "rates_10_jet_angle_vs_swift_20models",
+        "(new)",
+        "3.5",
+        "Smallest jet angle with which each of the 20 models matches Swift",
         "main",
     ),
     (
@@ -63,7 +71,7 @@ FIGURES = [
         "rates_08_class_channel_shares_local_rate_20models",
         "composition_20models",
         "3.4",
-        "Class and channel shares of R(z=0) and R(z=0) vs LVK, 20 models",
+        "R(z=0) in total, per class and per channel vs LVK and PS26, 20 models",
         "main",
     ),
     (
@@ -100,18 +108,10 @@ FIGURES = [
     ),
     (
         "06_offsets",
-        "offsets_02_projected_offsets_kpc",
+        "offsets_04_projected_offsets_kpc_and_host_normalised",
         "projected_offsets",
-        "5.1",
-        "Projected host offsets against BRIGHT and kilonova samples",
-        "main",
-    ),
-    (
-        "06_offsets",
-        "offsets_03_projected_offsets_host_normalised",
-        "projected_offsets_host_normalised",
         "5.2",
-        "Offsets in host effective radii",
+        "Projected host offsets in kpc and in R_e against BRIGHT and kilonova samples",
         "main",
     ),
 ]

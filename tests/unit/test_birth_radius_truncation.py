@@ -51,7 +51,6 @@ def test_truncation_reaches_the_integrated_offsets():
             v,
             t,
             weights=np.ones(n),
-            max_systems=n,
             rng=np.random.default_rng(1),
             r_birth_max_re=cut,
         )["mixed_offsets"]

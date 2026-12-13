@@ -3,10 +3,10 @@
 Two kinds of check.  Source-level checks on ``grb_main.ipynb`` pin the
 conventions the figure depends on, each of which has been wrong before:
 the Du et al. (2025) Table 5 rate is an observed rate and takes no beaming
-factor; the two panel (a) bands carry the same jet-angle range, and the
+factor; the two beamed bands carry the same jet-angle range, and the
 Pracchia and Salafia (2026) R_0 interval is never stacked on top of it; the
 LVK bar folds in Model A's sbGRB share of the z = 0 merger *rate*, not of the
-formation weight; model E is left off panel (b).  Numeric checks recompute
+formation weight; detected jets are averaged with weight 1 / f_b.  Numeric checks recompute
 the plotted values from the published constants, independently of the cell.
 """
 
@@ -63,17 +63,13 @@ def test_du25_cosmology_is_their_sec_1_choice():
     assert "_du25_H0_paper = 70.0   # Du et al. 2025, Sec. 1 (H0 = 70, Omega_M = 0.3)" in src
 
 
-def test_panel_a_bands_share_the_jet_angle_range_and_r0_is_not_stacked():
+def test_bands_share_the_jet_angle_range_and_r0_is_not_stacked():
     src = _cell_6c()
     for edge in ("lo", "fid", "hi"):
         assert f"_ps26_beamed_{edge} = _ps26_curve_6c['R_best'] * _f_beam_{edge}_6c" in src
-    # The R_0 interval appears only unbeamed, in panel (b).
+    # The R_0 interval is printed, never beamed on top of the angle band.
     assert "R_rate_lo'] * _f_beam" not in src
     assert "R_rate_hi'] * _f_beam" not in src
-    assert (
-        "ax_b.fill_between(\n    _z6c, _ps26_curve_6c['R_rate_lo'], _ps26_curve_6c['R_rate_hi']"
-        in src
-    )
 
 
 @pytest.mark.unit
@@ -94,28 +90,27 @@ def test_swift_points_use_the_exact_volume_integral():
 
 
 @pytest.mark.unit
-def test_panel_b_omits_model_e_and_keeps_the_pracchia_curve_unsmoothed():
+def test_display_curves_are_smoothed_and_the_pracchia_curve_is_not():
     src = _cell_6c()
-    assert "_OMIT_6c = ('E',)" in src
     assert "smooth_rate_curve(_ps26" not in src
     assert "smooth_rate_curve(_R_A_beam_fid_6c, edge='linear')" in src
 
 
 @pytest.mark.unit
-def test_pracchia_salafia_values_at_z0_in_both_panels():
+def test_pracchia_salafia_values_at_z0():
     from grb_rates import CLASS_THETA_J, pracchia_salafia_2026_Rz
 
     th = CLASS_THETA_J["sbGRB"]
     c = pracchia_salafia_2026_Rz(np.array([0.0]))
     r0 = float(c["R_best"][0])
     assert r0 == pytest.approx(10**1.92, rel=1e-9)
-    # Panel (a): best-fit R_0 over 6, 16, 26 deg.
+    # Beamed: best-fit R_0 over 2.9, 6.1, 15.4 deg.
     np.testing.assert_allclose(
         [r0 * _f_b(th["lo"]), r0 * _f_b(th["fid"]), r0 * _f_b(th["hi"])],
-        [0.4556, 3.222, 8.418],
+        [0.10652, 0.47094, 2.98640],
         rtol=1e-3,
     )
-    # Panel (b): the Table 2 90 percent CR, unbeamed.
+    # The Table 2 90 percent CR, unbeamed.
     np.testing.assert_allclose(
         [c["R_rate_lo"][0], c["R_rate_hi"][0]], [10**1.00, 10**3.42], rtol=1e-9
     )
@@ -133,8 +128,8 @@ def _sb_rate_at_z0():
 )
 def test_lvk_bar_endpoints_from_the_model_a_rate_fraction():
     """f_sb(0) = R_sb(0) / R_BNS(0) = 0.898 (Chen and Gottlieb 2026 classes,
-    star formation from z = 14) and f_b(16 deg) = 0.0387 put the panel (a) bar
-    at [0.1773, 5.3787], with Model A's 0.8873 inside it."""
+    star formation from z = 14) and f_b(6.1 deg) = 0.00566 put the LVK
+    bar at [0.02592, 0.78616], with Model A's 0.1297 inside it."""
     from grb_rates import CLASS_THETA_J, LVK_GWTC5_LOCAL_RATES
 
     suffixes, r_sb = _sb_rate_at_z0()
@@ -145,22 +140,10 @@ def test_lvk_bar_endpoints_from_the_model_a_rate_fraction():
     lvk = LVK_GWTC5_LOCAL_RATES["BNS"]
 
     assert f_sb0 == pytest.approx(0.8975245, rel=1e-5)
-    assert f_b == pytest.approx(0.038738, rel=1e-4)
+    assert f_b == pytest.approx(0.0056621, rel=1e-4)
     lo, hi = lvk["R_lo"] * f_sb0 * f_b, lvk["R_hi"] * f_sb0 * f_b
-    np.testing.assert_allclose([lo, hi], [0.177320, 5.378699], rtol=1e-5)
+    np.testing.assert_allclose([lo, hi], [0.025918, 0.786160], rtol=1e-4)
     assert lo <= r_sb0 * f_b <= hi
-
-
-@pytest.mark.skipif(not os.path.exists(_CACHE_6C), reason="Section 3.5 cache not built")
-def test_panel_b_model_e_is_the_outlier_it_is_omitted_for():
-    """E sits a factor 8 below the next model (L) and 38 below the rest at
-    z = 0, the reason the cell gives for leaving it off the drawing."""
-    suffixes, r_sb = _sb_rate_at_z0()
-    i_e = suffixes.index("E")
-    others = np.delete(r_sb, i_e)
-    assert r_sb[i_e] == pytest.approx(0.434, abs=5e-4)
-    assert others.min() / r_sb[i_e] > 8
-    assert np.sort(others)[1] / r_sb[i_e] > 35
 
 
 # ---------------------------------------------------------------------------
@@ -212,3 +195,74 @@ def test_du25_marker_values():
     scale = (COSMOLOGY.H0.value / 70.0) ** 3
     got = np.array([np.median(vals), (vals - errs).min(), (vals + errs).max()]) * scale
     np.testing.assert_allclose(got, [0.5437, 0.3625, 1.1146], rtol=1e-3)
+
+
+def _needed_angles():
+    """Smallest angle per model and BRIGHT bin, recomputed from the cache: the
+    model rate averaged over the bin with weight dV_c / (1 + z), the observed
+    rate and its counting error."""
+    from scipy.integrate import quad
+
+    from grb_constants import COSMOLOGY
+    from grb_io import BROEKGAARDEN22_PAPER_II_LETTERS
+    from grb_offsets import (
+        FONG22_SGRB_ASSUMED_Z1,
+        FONG22_SGRB_NAMES,
+        FONG22_SGRB_REDSHIFTS,
+        SGRB_RECLASSIFIED_AS_LGRB_KN,
+    )
+    from grb_rates import F_SKY_BAT, T_SWIFT_BRIGHT_YR, jet_angle_to_match
+
+    drop = set(FONG22_SGRB_ASSUMED_Z1) | set(SGRB_RECLASSIFIED_AS_LGRB_KN)
+    z = np.sort([q for n, q in zip(FONG22_SGRB_NAMES, FONG22_SGRB_REDSHIFTS) if n not in drop])
+    parts = np.array_split(z, 4)
+    edges = [z[0]] + [0.5 * (a[-1] + b[0]) for a, b in zip(parts, parts[1:])] + [z[-1]]
+
+    def weight(x):
+        return 4 * np.pi * COSMOLOGY.differential_comoving_volume(x).value / 1e9 / (1 + x)
+
+    c = np.load(_CACHE_6C, allow_pickle=False)
+    letters = [BROEKGAARDEN22_PAPER_II_LETTERS[str(s)] for s in c["suffixes"]]
+    out = []
+    for part, lo, hi in zip(parts, edges, edges[1:]):
+        obs = len(part) / (quad(weight, lo, hi)[0] * T_SWIFT_BRIGHT_YR * F_SKY_BAT)
+        err = obs / np.sqrt(len(part))
+        model = [
+            quad(lambda x: np.interp(x, c["redshifts"], r) * weight(x), lo, hi, epsrel=1e-5)[0]
+            / quad(weight, lo, hi)[0]
+            for r in c["R_sb_int"]
+        ]
+        out.append([jet_angle_to_match(np.array([obs - err, obs, obs + err]), m) for m in model])
+    return letters, np.array(out)
+
+
+@pytest.mark.skipif(not os.path.exists(_CACHE_6C), reason="Section 3.5 cache not built")
+def test_smallest_jet_angle_per_model():
+    """The jet-angle figure: Model A 9.8 deg (8.6 to 10.9), grid median 9.8, and
+    which models the measured angles reach."""
+    from grb_rates import (
+        CLASS_THETA_J,
+        ROUCO23_JET_ANGLES_DEG,
+        ROUCO23_WIDE_JETS_DEG,
+        THETA_J_FONG15_DEG,
+        mean_beaming_angle,
+    )
+
+    letters, need = _needed_angles()
+    # The nearest bin asks for the widest jet in every model.
+    assert np.all(need[0, :, 1] > need[1:, :, 1].max(axis=0))
+    lo, mid, hi = need[0].T
+    a = letters.index("A")
+    np.testing.assert_allclose([lo[a], mid[a], hi[a]], [8.6, 9.8, 10.9], atol=0.06)
+    assert np.median(mid) == pytest.approx(9.8, abs=0.06)
+    got = {m: mid[letters.index(m)] for m in "QJILE"}
+    np.testing.assert_allclose(list(got.values()), [4.8, 6.0, 6.5, 25.2, 87.1], atol=0.06)
+
+    def reached(angle):
+        return {m for m, x in zip(letters, lo) if x <= angle}
+
+    jets = [t[0] for t in ROUCO23_JET_ANGLES_DEG.values()]
+    assert reached(mean_beaming_angle([*jets, *ROUCO23_WIDE_JETS_DEG])) == {"Q"}
+    assert reached(CLASS_THETA_J["sbGRB"]["fid"]) == {"I", "J", "Q"}
+    for wide in (CLASS_THETA_J["sbGRB"]["hi"], THETA_J_FONG15_DEG):
+        assert set(letters) - reached(wide) == {"E", "L"}

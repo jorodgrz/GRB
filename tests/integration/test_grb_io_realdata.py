@@ -130,6 +130,53 @@ def test_match_sn_to_dco_no_nan_on_merging_subset(compas_file, capsys):
     )
 
 
+_SN_RECOIL_COLUMNS = (
+    "randomSeed",
+    "whichStar",
+    "MassStarSN",
+    "MassStarCompanion",
+    "kickVelocity",
+    "vRel",
+    "systemicVelocity",
+    "previousStellarTypeCompanion",
+)
+
+
+@pytest.mark.requires_data
+@pytest.mark.parametrize("kind", ["BNS", "BHNS"])
+def test_systemic_velocity_is_the_recoil_of_one_supernova(kind):
+    """COMPAS ``systemicVelocity`` at SN2 does not include the SN1 recoil.
+
+    Every stored value lies between |A - B| and A + B, with A the kick term and
+    B the mass-loss term of that supernova alone.  A running total could not: for
+    the BNS it would break this for a large share of the rows.  The two-leg
+    integrator adds the two recoils as vectors because of this.
+    """
+    import os as _os
+
+    from grb_io import DEFAULT_BHNS_PATH, DEFAULT_BNS_PATH
+
+    path = DEFAULT_BNS_PATH if kind == "BNS" else DEFAULT_BHNS_PATH
+    if not _os.path.exists(path):
+        pytest.skip("COMPAS data not available")
+    with h5.File(path, "r") as f:
+        sn = {k: f["supernovae"][k][...].squeeze() for k in _SN_RECOIL_COLUMNS}
+        dco = f["doubleCompactObjects"]
+        seed, m1, m2 = (dco[k][...].squeeze() for k in ("seed", "M1", "M2"))
+    order = np.argsort(seed)
+    row = order[np.clip(np.searchsorted(seed[order], sn["randomSeed"]), 0, seed.size - 1)]
+    second = sn["previousStellarTypeCompanion"] >= 13  # the companion is already an NS or BH
+    ok = (seed[row] == sn["randomSeed"]) & second
+    assert ok.sum() > 1000
+    m_new = np.where(sn["whichStar"] == 1, m1[row], m2[row])[ok]
+    m, mc, vk = (sn[k][ok] for k in ("MassStarSN", "MassStarCompanion", "kickVelocity"))
+    v_rel, v_sys = sn["vRel"][ok] / 1e3, sn["systemicVelocity"][ok]  # vRel is in m/s
+    kick = m_new / (m_new + mc) * vk
+    loss = (m - m_new) * mc / ((m + mc) * (m_new + mc)) * v_rel
+    inside = (v_sys >= 0.99 * np.abs(kick - loss) - 0.1) & (v_sys <= 1.01 * (kick + loss) + 0.1)
+    assert inside.mean() > 0.999
+
+
 @pytest.mark.requires_data
 @pytest.mark.parametrize("compas_file", _AUDIT_FILES, indirect=True)
 def test_sn_timing_columns_are_ordered_and_close_the_delay_time(compas_file):

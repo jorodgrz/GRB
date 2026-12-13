@@ -50,6 +50,10 @@ C_MODEL_A: str = tc.high_contrast.blue
 C_PS26: str = tc.muted.indigo
 """Pracchia and Salafia 2026 R(z) overlay (indigo, dashed)."""
 
+C_PS26_BAND: str = tc.light.light_blue
+"""Pracchia and Salafia 2026 short-GRB rate band in the 20-model figure (light
+blue).  The indigo of ``C_PS26`` is channel I there."""
+
 C_DU25: str = tc.muted.teal
 """Du et al. 2025 Swift/BAT local-rate marker (teal square).  Teal rather than
 the bright green, which a tritanope cannot tell from ``C_SB_BLUE``."""
@@ -79,7 +83,8 @@ for channels I and IV."""
 
 C_INK: str = tc.high_contrast.black
 """Black linework: marker outlines, fitted and published reference curves, the
-summed curve under per-class curves, and the Section 2.2 decision-tree lines."""
+summed curve under per-class curves, the Section 2.2 decision-tree lines, and the
+classical short-GRB offsets in Section 5, which sit on blue and red model curves."""
 
 C_INK_SOFT: str = tc.dark.dark_grey
 """Dark grey for neutral legend entries that stand in for coloured curves or
@@ -145,9 +150,11 @@ CLASS_LABELS_SHORT: dict[str, str] = {
 }
 
 
-# Channels take Tol's muted set and classes his bright set, so a figure that
-# shows a class panel beside a channel panel (Section 3.4) does not reuse a
-# colour for two meanings.
+# Section 3.4 draws channel dots over the class stars and lines, the totals
+# and the pale rate bands.  No single Tol set keeps five colours clear of all of
+# those, so the channels are picked across his sets: CIELab distance at least 14
+# from each other, 11 from the class colours and black, and 19 from the bands, in
+# normal vision and the three colour-vision deficiencies.
 # Broekgaarden+ 2021 formation channels I-V (Sec. 4, Fig. 9).  Fixed once and
 # reused wherever a figure splits a population by channel, so a reader tracks
 # a channel across panels by colour.
@@ -157,13 +164,13 @@ C_CHANNEL_I: str = tc.muted.indigo
 C_CHANNEL_II: str = tc.muted.teal
 """Channel II: stable mass transfer only (no CE)."""
 
-C_CHANNEL_III: str = tc.muted.olive
+C_CHANNEL_III: str = tc.high_contrast.yellow
 """Channel III: single-core CE."""
 
-C_CHANNEL_IV: str = tc.muted.wine
+C_CHANNEL_IV: str = tc.dark.dark_red
 """Channel IV: double-core CE."""
 
-C_CHANNEL_V: str = tc.muted.purple
+C_CHANNEL_V: str = tc.bright.purple
 """Channel V: other / unclassified."""
 
 CHANNEL_PALETTE: dict[str, str] = {

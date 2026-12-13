@@ -26,12 +26,42 @@ def test_channel_palette_covers_broekgaarden_channels_I_to_V():
     """The five Broekgaarden+ 2021 formation channels each carry a hex."""
     assert set(CHANNEL_PALETTE) == {"I", "II", "III", "IV", "V"}
     assert CHANNEL_PALETTE["I"].lower() == "#332288"
-    assert CHANNEL_PALETTE["IV"].lower() == "#882255"
+    assert CHANNEL_PALETTE["III"].lower() == "#ddaa33"
+    assert CHANNEL_PALETTE["IV"].lower() == "#663333"
+    assert CHANNEL_PALETTE["V"].lower() == "#aa3377"
     distinct = {v.lower() for v in CHANNEL_PALETTE.values()}
     assert len(distinct) == len(CHANNEL_PALETTE), "channel colours are not distinct"
     # Section 3.4 draws classes and channels side by side: no shared colour.
     classes = {grb_plot_style.C_SB_BLUE, grb_plot_style.C_LB_HMNS, grb_plot_style.C_FAINT}
     assert not classes & set(CHANNEL_PALETTE.values())
+
+
+def test_channel_colours_stand_clear_of_everything_in_the_20_model_figure():
+    """Section 3.4 draws channel dots over the class stars, the black
+    totals and the rate bands.  The muted palette it replaced fell to 6.6 between
+    channel V and the sbGRB blue under protanopia."""
+    # The page and the PS26 band, as composited in the cell.
+    bands = ("#FFFFFF", "#D6E5F5")
+    marks = (grb_plot_style.C_SB_BLUE, grb_plot_style.C_LB_HMNS, grb_plot_style.C_TEXT)
+    for kind in _VISIONS:
+        assert _min_separation(list(CHANNEL_PALETTE.values()), kind) >= 14.0, kind
+        for channel, colour in CHANNEL_PALETTE.items():
+            for mark in marks:
+                assert _min_separation([colour, mark], kind) >= 11.0, (kind, channel, mark)
+            for band in bands:
+                assert _min_separation([colour, band], kind) >= 19.0, (kind, channel, band)
+
+
+def test_ps26_band_shows_against_the_page_and_the_lvk_lines():
+    """Section 3.4: the light blue PS26 band (alpha 0.30) is the only fill; the
+    LVK interval is two dark lines drawn over it."""
+    from matplotlib.colors import to_hex, to_rgb
+
+    fill = 0.30 * np.array(to_rgb(grb_plot_style.C_PS26_BAND)) + 0.70
+    ps26 = to_hex(fill).upper()
+    for kind in _VISIONS:
+        assert _min_separation(["#FFFFFF", ps26], kind) >= 11.0, kind
+        assert _min_separation([ps26, grb_plot_style.C_INK_SOFT], kind) >= 40.0, kind
 
 
 def _classifier_class_keys():
@@ -259,7 +289,7 @@ def test_model_grid_separation_survives_colour_vision_deficiency():
 @pytest.mark.parametrize(
     "names",
     [
-        # GRB classes with the observed overlay (Sections 3 to 5).
+        # GRB classes with the observed overlay (Sections 3 and 4).
         ("C_SB_BLUE", "C_LB_HMNS", "C_FAINT", "C_NO_GRB", "C_OBSERVED"),
         # Formation channels (Section 3.4).
         ("C_CHANNEL_I", "C_CHANNEL_II", "C_CHANNEL_III", "C_CHANNEL_IV", "C_CHANNEL_V"),
@@ -267,6 +297,8 @@ def test_model_grid_separation_survives_colour_vision_deficiency():
         ("C_SEQ_CHANNEL_I", "C_SEQ_CHANNEL_IV", "C_POPULATION_DTD"),
         # Section 3.5: the sbGRB model, two references and the observations.
         ("C_SB_BLUE", "C_PS26", "C_DU25", "C_OBSERVED"),
+        # Section 5: model curves, the observed curves and the stellar-light reference.
+        ("C_SB_BLUE", "C_LB_HMNS", "C_INK", "C_GUIDE"),
     ],
 )
 def test_colours_sharing_a_figure_stay_apart_under_colour_vision_deficiency(names):

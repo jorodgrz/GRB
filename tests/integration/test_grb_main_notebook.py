@@ -58,8 +58,10 @@ _REQUIRED_PLOT_FILES = (
     "01_classification/classification_02_mass_plane_rate_density.png",
     "07_appendix/appendix_01_formation_efficiency_vs_metallicity.pdf",
     "07_appendix/appendix_01_formation_efficiency_vs_metallicity.png",
-    "04_rates/rates_03_sbgrb_beamed_vs_swift_lvk.pdf",
-    "04_rates/rates_03_sbgrb_beamed_vs_swift_lvk.png",
+    "07_appendix/appendix_03_sbgrb_beamed_vs_swift_lvk.pdf",
+    "04_rates/rates_10_jet_angle_vs_swift_20models.pdf",
+    "07_appendix/appendix_03_sbgrb_beamed_vs_swift_lvk.png",
+    "04_rates/rates_10_jet_angle_vs_swift_20models.png",
     "04_rates/rates_08_class_channel_shares_local_rate_20models.pdf",
     "04_rates/rates_08_class_channel_shares_local_rate_20models.png",
     "04_rates/rates_09_bns_bhns_vs_z_two_panel.pdf",
@@ -70,10 +72,8 @@ _REQUIRED_PLOT_FILES = (
     "05_delay_times/delay_times_04_sbgrb_20models_vs_literature.png",
     "05_delay_times/delay_times_07_sbgrb_channels_alpha_ce.pdf",
     "05_delay_times/delay_times_07_sbgrb_channels_alpha_ce.png",
-    "06_offsets/offsets_02_projected_offsets_kpc.pdf",
-    "06_offsets/offsets_02_projected_offsets_kpc.png",
-    "06_offsets/offsets_03_projected_offsets_host_normalised.pdf",
-    "06_offsets/offsets_03_projected_offsets_host_normalised.png",
+    "06_offsets/offsets_04_projected_offsets_kpc_and_host_normalised.pdf",
+    "06_offsets/offsets_04_projected_offsets_kpc_and_host_normalised.png",
 )
 
 

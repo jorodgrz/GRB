@@ -112,11 +112,17 @@ def test_module_constants_have_expected_cgs_values():
 # compute_offsets_mixed_hosts
 # ---------------------------------------------------------------------------
 def test_compute_offsets_mixed_hosts_returns_the_documented_keys():
-    """``'per_host'``, ``'mixed_offsets'``, ``'mixed_offsets_re'`` and ``'mixed_weights'``."""
+    """The per-host results and the four concatenated arrays."""
     v = np.array([100.0, 200.0, 300.0])
     t = np.array([100.0, 500.0, 1000.0])
-    out = compute_offsets_mixed_hosts(v, t, max_systems=3, rng=np.random.default_rng(0))
-    assert set(out.keys()) == {"per_host", "mixed_offsets", "mixed_offsets_re", "mixed_weights"}
+    out = compute_offsets_mixed_hosts(v, t, rng=np.random.default_rng(0))
+    assert set(out.keys()) == {
+        "per_host",
+        "mixed_offsets",
+        "mixed_offsets_re",
+        "mixed_weights",
+        "mixed_systems",
+    }
     assert set(out["per_host"].keys()) == set(HOST_MODELS.keys())
 
 
@@ -130,7 +136,7 @@ def test_compute_offsets_mixed_hosts_weights_carry_host_factor():
     v = np.array([100.0, 200.0, 300.0])
     t = np.array([100.0, 500.0, 1000.0])
     w = np.ones(3)
-    out = compute_offsets_mixed_hosts(v, t, weights=w, max_systems=3, rng=np.random.default_rng(0))
+    out = compute_offsets_mixed_hosts(v, t, weights=w, rng=np.random.default_rng(0))
     # The concatenation order follows ``HOST_MODELS.items()``.
     expected = np.concatenate([np.full(3, host["weight"]) for host in HOST_MODELS.values()])
     np.testing.assert_array_equal(out["mixed_weights"], expected)
@@ -140,15 +146,21 @@ def test_compute_offsets_mixed_hosts_defaults_to_HOST_MODELS_when_none():
     """``host_models=None`` falls back to the project-wide ``HOST_MODELS``."""
     v = np.array([100.0, 200.0])
     t = np.array([100.0, 500.0])
-    out = compute_offsets_mixed_hosts(
-        v, t, host_models=None, max_systems=2, rng=np.random.default_rng(0)
-    )
+    out = compute_offsets_mixed_hosts(v, t, host_models=None, rng=np.random.default_rng(0))
     assert set(out["per_host"].keys()) == set(HOST_MODELS.keys())
 
 
 # ---------------------------------------------------------------------------
 # host_weight_by_delay
 # ---------------------------------------------------------------------------
+@pytest.mark.parametrize("bad", [-0.1, 1.1])
+def test_host_models_with_sf_fraction_rejects_a_non_fraction(bad):
+    from grb_offsets import host_models_with_sf_fraction
+
+    with pytest.raises(ValueError, match="sf_fraction"):
+        host_models_with_sf_fraction(bad)
+
+
 def test_host_weight_by_delay_is_a_normalised_membership_probability():
     """Each system's three host probabilities sum to one."""
     t = np.array([10.0, 1500.0, SF_HOST_TRANSITION_T_MYR, 9000.0])
@@ -174,7 +186,7 @@ def test_delay_routing_moves_weight_without_changing_the_total():
     rng = np.random.default_rng(3)
     v = rng.uniform(50.0, 250.0, size=300)
     t = np.logspace(1.0, 4.0, 300)
-    kw = dict(max_systems=300, weights=np.full(300, 2.0))
+    kw = dict(weights=np.full(300, 2.0))
     mix = compute_offsets_mixed_hosts(v, t, rng=np.random.default_rng(5), **kw)
     dly = compute_offsets_mixed_hosts(v, t, rng=np.random.default_rng(5), t_host_myr=t, **kw)
     np.testing.assert_allclose(mix["mixed_offsets"], dly["mixed_offsets"])
@@ -187,9 +199,7 @@ def test_delay_routing_sends_short_delay_systems_to_star_forming_hosts():
     n = 200
     v = np.full(n, 150.0)
     t = np.full(n, 100.0)
-    out = compute_offsets_mixed_hosts(
-        v, t, max_systems=n, rng=np.random.default_rng(5), t_host_myr=t
-    )
+    out = compute_offsets_mixed_hosts(v, t, rng=np.random.default_rng(5), t_host_myr=t)
     n_per_host = len(out["mixed_weights"]) // len(HOST_MODELS)
     ell = list(HOST_MODELS).index("Elliptical")
     w_ell = out["mixed_weights"][ell * n_per_host : (ell + 1) * n_per_host]
@@ -636,7 +646,7 @@ def test_two_leg_zero_leg1_matches_single_leg_distribution():
     """Two-leg with a null first leg reproduces the single-leg composite path.
 
     With ``t_leg1 = 0`` the binary makes no pre-SN2 drift, so the two-leg
-    integrator reduces to a single leg at ``v_sys_2`` over the same duration.
+    integrator reduces to a single leg at the SN2 recoil speed over the same duration.
     The velocity constructions differ per system (a uniform radial/tangential
     split versus an isotropic 3-vector), but both are isotropic relative to the
     radial direction with the same speed, so the offset distributions must agree.
@@ -658,7 +668,7 @@ def test_two_leg_zero_leg1_matches_single_leg_distribution():
         v2 * KM_CM, t2 * MYR_S, host, np.random.default_rng(1), sigma_interp=None
     )
     r_two = go._vectorized_orbit_composite_two_leg(
-        np.zeros(N),  # v_sys_1 irrelevant when t_leg1 = 0
+        np.zeros(N),  # no SN1 recoil, so the SN2 recoil is the whole velocity
         v2 * KM_CM,
         np.zeros(N),  # t_leg1 = 0
         t2 * MYR_S,
@@ -670,6 +680,60 @@ def test_two_leg_zero_leg1_matches_single_leg_distribution():
     assert ks.statistic < 0.05, (
         f"two-leg with null first leg differs from single leg (KS = {ks.statistic:.3f})"
     )
+
+
+def test_two_leg_carries_the_first_recoil_through_the_second_supernova():
+    """The SN1 recoil survives SN2: the two add as vectors, v1 is not replaced.
+
+    In a galaxy of negligible mass the binary flies freely, so the distance from
+    the birth site is |v1 + dv2| t, with rms sqrt(v1^2 + dv2^2) t at isotropic
+    relative angles.  Dropping v1 at SN2 would leave dv2 t.
+    """
+    import grb_offsets as go
+
+    a = 1e-3 * KPC_CM  # birth radii negligible against the distance flown
+    host = go.HostPotential(M_star=1e-3 * MSUN_G, a=a, Mc=0.0, r_s=1.0)
+    N = 40_000
+    v1, dv2, t2 = 60.0, 25.0, 10.0 * MYR_S
+    r = go._vectorized_orbit_composite_two_leg(
+        np.full(N, v1 * KM_CM),
+        np.full(N, dv2 * KM_CM),
+        np.full(N, 1e-6 * MYR_S),
+        np.full(N, t2),
+        host,
+        np.random.default_rng(3),
+        r_birth_max_re=5.0,
+    )
+    speed = r / t2 / KM_CM
+    # Birth radii reach 5 R_e = 0.009 kpc, against about 0.66 kpc flown.
+    assert np.sqrt(np.mean(speed**2)) == pytest.approx(np.hypot(v1, dv2), rel=0.01)
+
+
+def test_planar_state_return_conserves_energy_and_angular_momentum():
+    """The (r, v_r, v_t) handed from leg 1 to leg 2 lies on the same orbit."""
+    import grb_offsets as go
+    from grb_offsets import make_host_potential, total_potential
+
+    host = make_host_potential(DEFAULT_M_GAL, DEFAULT_R_E, with_halo=True)
+    r0 = np.array([1.0, 3.0, 10.0, 30.0]) * KPC_CM
+    vr = np.array([50.0, -80.0, 20.0, 150.0]) * KM_CM
+    vt = np.array([100.0, 60.0, 150.0, 40.0]) * KM_CM
+    r, vr1, vt1 = go._advance_planar_composite(
+        r0, vr, vt, np.full(4, 25.0 * MYR_S), host, None, phase_cap=False, return_state=True
+    )
+    assert np.all(np.abs(r / r0 - 1.0) > 1e-3), "the orbits did not move"
+    np.testing.assert_allclose(r * vt1, r0 * vt, rtol=1e-6)
+    e0 = 0.5 * (vr**2 + vt**2) + total_potential(r0, host)
+    e1 = 0.5 * (vr1**2 + vt1**2) + total_potential(r, host)
+    np.testing.assert_allclose(e1, e0, rtol=1e-3)
+
+
+def test_post_sn2_speed_is_the_isotropic_vector_sum():
+    from grb_offsets import post_sn2_speed
+
+    v = post_sn2_speed(np.full(200_000, 60.0), np.full(200_000, 25.0))
+    assert v.min() >= 35.0 - 1e-9 and v.max() <= 85.0 + 1e-9
+    assert np.sqrt(np.mean(v**2)) == pytest.approx(65.0, rel=0.005)
 
 
 def test_two_leg_longer_pre_sn1_gives_smaller_offset():
@@ -686,7 +750,9 @@ def test_two_leg_longer_pre_sn1_gives_smaller_offset():
     host = make_host_potential(DEFAULT_M_GAL, DEFAULT_R_E, with_halo=True)
 
     N = 6000
-    v = 200.0 * KM_CM
+    # Fast enough that most systems escape: bound orbits phase-mix, so their
+    # offsets do not depend on the drift time.
+    v = 500.0 * KM_CM
     total = 3000.0 * MYR_S
     t_leg1 = 1.0 * MYR_S  # short SN1 -> SN2 leg in both cases
 
@@ -864,11 +930,11 @@ def test_compute_offsets_population_returns_three_documented_keys():
     """Output dict has exactly the three documented keys."""
     v = np.array([100.0, 200.0, 300.0])
     t = np.array([100.0, 500.0, 1000.0])
-    out = compute_offsets_population(v, t, max_systems=3, rng=np.random.default_rng(0))
-    assert set(out.keys()) == {"offsets_kpc", "indices", "weights_sub"}
+    out = compute_offsets_population(v, t, rng=np.random.default_rng(0))
+    assert set(out.keys()) == {"offsets_kpc", "indices", "weights"}
     assert out["offsets_kpc"].shape == (3,)
     assert out["indices"].shape == (3,)
-    assert out["weights_sub"].shape == (3,)
+    assert out["weights"].shape == (3,)
 
 
 def test_compute_offsets_population_filters_nan_and_non_positive():
@@ -880,78 +946,62 @@ def test_compute_offsets_population_filters_nan_and_non_positive():
     """
     v = np.array([100.0, np.nan, 200.0, 0.0, -50.0, 150.0])
     t = np.array([100.0, 200.0, np.nan, 300.0, 100.0, 500.0])
-    out = compute_offsets_population(v, t, max_systems=10, rng=np.random.default_rng(0))
+    out = compute_offsets_population(v, t, rng=np.random.default_rng(0))
     # Survivors: indices 0 (100, 100) and 5 (150, 500).
     np.testing.assert_array_equal(out["indices"], np.array([0, 5]))
     assert out["offsets_kpc"].shape == (2,)
-    assert out["weights_sub"].shape == (2,)
+    assert out["weights"].shape == (2,)
 
 
-def test_compute_offsets_population_subsample_is_unbiased():
-    """The ``max_systems`` cap draws a simple random subsample, which is
-    unbiased for the weighted distribution.
+def test_every_binary_is_used_with_its_full_weight():
+    """No subsampling: each valid row appears ``n_orbits`` times per host and its
+    entries carry its whole weight."""
+    rng = np.random.default_rng(0)
+    n, n_orbits = 60_000, 2
+    v, t, w = rng.uniform(50, 60, n), np.full(n, 0.1), rng.uniform(0.1, 10.0, n)
+    v[5] = np.nan
+    out = compute_offsets_mixed_hosts(v, t, weights=w, n_orbits=n_orbits)
+    counts = np.bincount(out["mixed_systems"], minlength=n)
+    assert counts[5] == 0
+    assert np.all(np.delete(counts, 5) == n_orbits * len(HOST_MODELS))
+    per_system = np.bincount(out["mixed_systems"], weights=out["mixed_weights"], minlength=n)
+    np.testing.assert_allclose(np.delete(per_system, 5), np.delete(w, 5))
 
-    A weight-proportional draw that then kept the weights would apply them
-    twice (the estimator would go as ``w**2``); when the weight correlates
-    with delay time (as it does in the STROOPWAFEL samples) that pulls the
-    weighted offset distribution toward the long-delay, large-offset tail.
-    Here the weight rises with delay time, so the bug would inflate the
-    weighted-mean offset.  The simple random subsample must instead reproduce
-    the full-population weighted mean once Monte Carlo noise is averaged over
-    several subsample draws.
-    """
-    rng_pop = np.random.default_rng(0)
-    N = 8000
-    v = rng_pop.uniform(50.0, 500.0, size=N)
-    t = rng_pop.uniform(10.0, 5000.0, size=N)
-    # Weight increases with delay time, so the weighted offset distribution is
-    # sensitive to how the subsample treats the weights.
-    tz = (t - t.mean()) / t.std()
-    w = np.exp(1.2 * tz)
 
-    def _wmean(res):
-        o, ww = res["offsets_kpc"], res["weights_sub"]
-        return float(np.average(o, weights=ww))
-
-    full_mean = _wmean(
-        compute_offsets_population(v, t, weights=w, max_systems=N, rng=np.random.default_rng(7))
+def test_repeated_orbits_are_independent_draws():
+    out = compute_offsets_mixed_hosts(
+        np.full(3, 100.0), np.full(3, 500.0), n_orbits=4, rng=np.random.default_rng(1)
     )
+    assert np.unique(out["mixed_offsets"]).size == out["mixed_offsets"].size == 36
+    with pytest.raises(ValueError, match="n_orbits"):
+        compute_offsets_mixed_hosts(np.ones(2), np.ones(2), n_orbits=0)
 
-    # Average the subsample weighted-mean offset over several seeds to suppress
-    # Monte Carlo noise; the estimator is unbiased only if this tracks the full.
-    sub_means = [
-        _wmean(
-            compute_offsets_population(
-                v, t, weights=w, max_systems=1500, rng=np.random.default_rng(s)
-            )
-        )
-        for s in range(8)
-    ]
-    sub_mean = float(np.mean(sub_means))
-    assert abs(sub_mean - full_mean) / full_mean < 0.06, (
-        f"subsampled weighted-mean offset {sub_mean:.3f} deviates from the full "
-        f"{full_mean:.3f} by more than 6 percent; the subsample looks biased."
-    )
 
-    # A simple random subsample does not preferentially pick high-weight
-    # systems, so its mean weight is close to the population mean.
-    one = compute_offsets_population(
-        v, t, weights=w, max_systems=1500, rng=np.random.default_rng(7)
+def test_orbits_per_system_reaches_the_floor():
+    from grb_offsets import ORBITS_PER_CLASS_MIN, orbits_per_system
+
+    for n in (1, 5101, 21312, ORBITS_PER_CLASS_MIN, 300_000):
+        k = orbits_per_system(n)
+        assert k >= 1 and k * n >= ORBITS_PER_CLASS_MIN
+        assert k == 1 or (k - 1) * n < ORBITS_PER_CLASS_MIN
+    with pytest.raises(ValueError, match="empty"):
+        orbits_per_system(0)
+
+
+def test_bootstrap_median_error_counts_binaries_not_orbits():
+    """Ten copies of each binary do not shrink the error; it matches 1 / (2 f sqrt(N))."""
+    from grb_offsets import bootstrap_median_error
+
+    rng = np.random.default_rng(2)
+    n = 4000
+    x = rng.normal(10.0, 1.0, n)
+    analytic = np.sqrt(np.pi / 2.0 / n)
+    single = bootstrap_median_error(x, np.ones(n), np.arange(n), n_boot=600)
+    tiled = bootstrap_median_error(
+        np.repeat(x, 10), np.ones(10 * n), np.repeat(np.arange(n), 10), n_boot=600
     )
-    assert one["indices"].shape == (1500,)
-    pop_mean = float(w.mean())
-    sub_w = np.mean(
-        [
-            compute_offsets_population(
-                v, t, weights=w, max_systems=1500, rng=np.random.default_rng(s)
-            )["weights_sub"].mean()
-            for s in range(8)
-        ]
-    )
-    assert abs(sub_w - pop_mean) / pop_mean < 0.06, (
-        f"mean retained weight {sub_w:.3f} is far from pop_mean = {pop_mean:.3f}; "
-        f"a uniform draw should not bias the retained weights."
-    )
+    assert single == pytest.approx(analytic, rel=0.25)
+    assert tiled == pytest.approx(single, rel=0.15)
 
 
 def test_compute_offsets_population_projection_follows_isotropic_law():
@@ -985,6 +1035,6 @@ def test_compute_offsets_population_projection_follows_isotropic_law():
     # And the code path returns one offset per system (no hidden averaging).
     v = np.full(20, 200.0)
     t = np.full(20, 500.0)
-    out = compute_offsets_population(v, t, max_systems=20, rng=np.random.default_rng(3))
+    out = compute_offsets_population(v, t, rng=np.random.default_rng(3))
     assert out["offsets_kpc"].shape == (20,)
     assert np.isfinite(out["offsets_kpc"]).all()

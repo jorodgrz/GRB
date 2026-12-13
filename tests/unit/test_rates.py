@@ -20,17 +20,17 @@ import pytest
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Beaming round-trip: f_beam = 1 - cos(theta_j); Fong+ 2015 ApJ 815, 102
+# Beaming round-trip: f_beam = 1 - cos(theta_j); Rouco Escorial+ 2023 ApJ 959, 13
 # ─────────────────────────────────────────────────────────────────────
 def test_beaming_round_trip_sbgrb():
-    """sbGRB fiducial: theta_j = 16 deg => f_beam ~ 0.0387 (Fong+ 2015 median)."""
+    """sbGRB fiducial: theta_j = 6.1 deg => f_beam ~ 0.00566 (Rouco Escorial+ 2023)."""
     from grb_rates import CLASS_THETA_J, beamed_rate
 
     theta_fid = CLASS_THETA_J["sbGRB"]["fid"]
     expected = 100.0 * (1.0 - np.cos(np.radians(theta_fid)))
     got = beamed_rate(100.0, theta_fid)
     assert np.isclose(got, expected, rtol=1e-12)
-    assert 3.87 < got < 3.88, got
+    assert 0.566 < got < 0.567, got
 
 
 def test_beaming_round_trip_lbgrb():

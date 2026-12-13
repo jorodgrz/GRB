@@ -1221,13 +1221,16 @@ def _match_sn_to_dco(f):
     The supernovae group holds two rows per system, one per SN.  Ordered by
     event time within each seed, the first row is the post-SN1 state and the
     second is the post-SN2 state that forms the DCO.  ``systemicVelocity`` is
-    the cumulative center-of-mass speed after each kick, so ``v_sys_2`` is the
-    post-second-SN value the older code returned as ``v_sys``.
+    the centre-of-mass recoil from that supernova alone, in the frame the binary
+    moved in before it, not a running total: the stored SN2 value is
+    ``|(m_NS/M') v_kick + (dM m_comp / (M M')) v_rel|`` of SN2 and carries no
+    memory of SN1.  The velocity after SN2 is the vector sum of the two recoils,
+    which ``grb_offsets`` forms.
 
     Returns a dict of full-length (pre-merger-mask) arrays aligned to the DCO
     table:
 
-        ``v_sys_1`` / ``v_sys_2`` : COM speed [km/s] after SN1 / SN2.
+        ``v_sys_1`` / ``v_sys_2`` : COM recoil speed [km/s] from SN1 / SN2 alone.
         ``t_sn1`` / ``t_sn2``     : time of SN1 / SN2 [Myr].
 
     A DCO seed with no matching SN pair gets NaN in all four (dropped
@@ -1314,7 +1317,7 @@ def load_bns_with_kicks(
     For the two-leg kinematic treatment (drift at the post-SN1 velocity until
     the second supernova, then at the post-SN2 velocity through the inspiral)
     it also returns:
-        'v_sys_1', 'v_sys_2' : COM speed [km/s] after SN1 / SN2
+        'v_sys_1', 'v_sys_2' : COM recoil speed [km/s] from SN1 / SN2 alone
         't_sn1', 't_sn2'     : time of SN1 / SN2 [Myr]
         't_inspiral'         : ``tc`` [Myr], the post-DCO gravitational-wave
                                inspiral time

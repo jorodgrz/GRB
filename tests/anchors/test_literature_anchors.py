@@ -559,6 +559,22 @@ def test_fong_berger_2013_host_model_weights_sum_to_one():
     assert abs(el_weight - 0.25) <= 0.10, el_weight
 
 
+def test_nugent_2022_star_forming_host_fraction():
+    """Nugent et al. (2022) Abstract, Fig. 1: about 84 percent of hosts are star-forming."""
+    from grb_offsets import HOST_MODELS, NUGENT22_SF_HOST_FRACTION, host_models_with_sf_fraction
+
+    assert NUGENT22_SF_HOST_FRACTION == 0.84
+    w = {k: h["weight"] for k, h in host_models_with_sf_fraction(0.84).items()}
+    assert sum(w.values()) == pytest.approx(1.0)
+    assert w["Elliptical"] == pytest.approx(0.16)
+    assert w["SF_disk"] / w["SF_massive"] == pytest.approx(
+        HOST_MODELS["SF_disk"]["weight"] / HOST_MODELS["SF_massive"]["weight"]
+    )
+    # The fiducial fraction reproduces the fiducial mixture.
+    for name, h in host_models_with_sf_fraction(0.75).items():
+        assert h["weight"] == pytest.approx(HOST_MODELS[name]["weight"])
+
+
 # ─────────────────────────────────────────────────────────────────────
 # Leibler and Berger (2010) ApJ 725, 1202 [arXiv:1009.1147]
 # Nugent et al. (2022) ApJ 940, 57 [literature/hosts_offsets_kicks/Nugent_2022.pdf]
@@ -1336,35 +1352,59 @@ def test_gao25_fermi_gbm_gaussian_dtd_local_rate_matches_table2():
 
 
 # ─────────────────────────────────────────────────────────────────────
+# Rouco Escorial et al. (2023) ApJ 959, 13
+#   [literature/sgrb_rates_beaming/RoucoEscorial_2023.pdf]
 # Fong et al. (2015) ApJ 815, 102 [literature/sgrb_rates_beaming/Fong_2015.pdf]
 # Jet half-opening angle bands per class.
 # ─────────────────────────────────────────────────────────────────────
-def test_class_theta_j_sbgrb_band_is_fong_2015_median_and_1sigma():
-    """`CLASS_THETA_J['sbGRB']` is the Fong et al. (2015) median, 16 +/- 10 deg.
+def test_class_theta_j_sbgrb_band_is_rouco_escorial_2023():
+    """`CLASS_THETA_J['sbGRB']` is the Rouco Escorial et al. (2023) median.
 
-    Fong et al. (2015) Sec. 5.2 and Fig. 8: 11 short GRBs, four with
-    jet-break measurements and seven with lower limits, the limits spread
-    uniformly up to an assumed theta_j,max = 30 deg, give a median of
-    "16 +/- 10 deg (1 sigma)".  The band is that median and its 1 sigma
-    edges, unmodified.
+    Their Sec. 5.2 and abstract: theta_j = 6.1 (+9.3 / -3.2) deg, 68 percent
+    on the full distribution, from jet measurements alone.  Their median
+    beaming factor for that sample is 0.6e-2 (Sec. 5.4).
     """
-    from grb_rates import CLASS_THETA_J
+    from grb_rates import CLASS_THETA_J, beamed_rate
 
     sb = CLASS_THETA_J["sbGRB"]
-    assert sb["fid"] == pytest.approx(16.0, abs=1e-12), sb["fid"]
-    assert sb["lo"] == pytest.approx(6.0, abs=1e-12), sb["lo"]
-    assert sb["hi"] == pytest.approx(26.0, abs=1e-12), sb["hi"]
+    assert sb["fid"] == pytest.approx(6.1, abs=1e-12), sb["fid"]
+    assert sb["lo"] == pytest.approx(6.1 - 3.2, abs=1e-12), sb["lo"]
+    assert sb["hi"] == pytest.approx(6.1 + 9.3, abs=1e-12), sb["hi"]
+    assert float(beamed_rate(1.0, sb["fid"])) == pytest.approx(0.006, abs=5e-4)
 
 
-def test_class_theta_j_lbgrb_band_is_narrower_than_sbgrb():
+def test_rouco_escorial_2023_table_4_angles():
+    """The ten measured jets of Table 4, against the beaming factors printed in
+    its column 9 and the mean-beaming angles quoted in Section 3.5."""
+    from grb_rates import (
+        ROUCO23_JET_ANGLES_DEG,
+        ROUCO23_WIDE_JETS_DEG,
+        beamed_rate,
+        mean_beaming_angle,
+    )
+
+    f_b_table = {
+        "050724A": 1.7e-1, "051221A": 7.2e-3, "111020A": 1.0e-2, "130603B": 2.1e-3,
+        "140903A": 1.6e-3, "150424A": 2.8e-3, "160821B": 1.1e-2, "200411A": 3.9e-4,
+        "200522A": 5.8e-3, "211106A": 3.9e-2,
+    }  # fmt: skip
+    assert set(ROUCO23_JET_ANGLES_DEG) == set(f_b_table)
+    for burst, (theta, _, _) in ROUCO23_JET_ANGLES_DEG.items():
+        assert float(beamed_rate(1.0, theta)) == pytest.approx(f_b_table[burst], rel=0.07), burst
+    jets = [t[0] for t in ROUCO23_JET_ANGLES_DEG.values()]
+    assert mean_beaming_angle(jets) == pytest.approx(3.8, abs=0.05)
+    assert ROUCO23_WIDE_JETS_DEG == (20.0,) * 6
+    assert mean_beaming_angle([*jets, *ROUCO23_WIDE_JETS_DEG]) == pytest.approx(4.7, abs=0.05)
+
+
+def test_class_theta_j_lbgrb_band_is_the_project_heuristic():
     """`CLASS_THETA_J['lbGRB']` is the project's 5 to 8 deg band.
 
     CODE HEURISTIC; not from any single paper.  Gottlieb et al. (2023)
     Sec. 3 and Gottlieb et al. (2024) Eq. 10 both adopt the Fong et al.
     (2015) beaming range 0.01 <= f_b <= 0.11 for every class, so they do
-    not supply a narrower lbGRB angle.  The band encodes the expectation
-    that BH-engine jets are more collimated than HMNS-engine jets; this
-    test pins the numbers and that ordering, nothing more.
+    not supply an lbGRB angle.  No figure uses this band; the test pins the
+    numbers.
     """
     from grb_rates import CLASS_THETA_J
 
@@ -1372,30 +1412,21 @@ def test_class_theta_j_lbgrb_band_is_narrower_than_sbgrb():
     assert lb["lo"] == pytest.approx(5.0, abs=1e-12), lb["lo"]
     assert lb["fid"] == pytest.approx(6.5, abs=1e-12), lb["fid"]
     assert lb["hi"] == pytest.approx(8.0, abs=1e-12), lb["hi"]
-    assert lb["fid"] < CLASS_THETA_J["sbGRB"]["fid"]
 
 
-def test_fong_2015_beaming_factor_at_fiducial_sbgrb_angle():
-    """f_beam at the sbGRB fiducial reproduces Fong et al. (2015) f_b ~ 0.04.
+def test_fong_2015_comparison_angle_gives_their_beaming_factor():
+    """`THETA_J_FONG15_DEG` is the Fong et al. (2015) median, 16 +/- 10 deg.
 
-    Fong Sec. 5.2 quote the median beaming factor as f_b = 0.04 (+0.07 /
-    -0.03) and its inverse as f_b^-1 = 27 (+158 / -18).  1 - cos(16 deg) =
-    0.0387, which rounds to their 0.04 and inverts to 25.8, inside the
-    rounding of their 27.  The 1 sigma edges are checked loosely because
-    Fong et al. round the angle and the beaming factor independently: the
-    6 deg edge gives 0.0055 against their 1/185 = 0.0054, and the 26 deg edge
-    gives 0.101 against their 0.11.
+    Sec. V.2 and Fig. 8 (11 bursts, 30 deg cap).  They quote the median
+    beaming factor as f_b = 0.04 (+0.07 / -0.03) and f_b^-1 = 27;
+    1 - cos(16 deg) = 0.0387 rounds to the first and inverts to 25.8.
     """
-    from grb_rates import CLASS_THETA_J, beamed_rate
+    from grb_rates import THETA_J_FONG15_DEG, beamed_rate
 
-    sb = CLASS_THETA_J["sbGRB"]
-    f_fid = float(beamed_rate(1.0, sb["fid"]))
-    f_lo = float(beamed_rate(1.0, sb["lo"]))
-    f_hi = float(beamed_rate(1.0, sb["hi"]))
-    assert f_fid == pytest.approx(0.04, abs=0.005), f_fid
-    assert 1.0 / f_fid == pytest.approx(27.0, abs=1.5), 1.0 / f_fid
-    assert f_lo == pytest.approx(1.0 / (27.0 + 158.0), rel=0.05), f_lo
-    assert f_hi == pytest.approx(0.04 + 0.07, abs=0.01), f_hi
+    assert THETA_J_FONG15_DEG == pytest.approx(16.0, abs=1e-12)
+    f_b = float(beamed_rate(1.0, THETA_J_FONG15_DEG))
+    assert f_b == pytest.approx(0.04, abs=0.005), f_b
+    assert 1.0 / f_b == pytest.approx(27.0, abs=1.5), 1.0 / f_b
 
 
 # ─────────────────────────────────────────────────────────────────────

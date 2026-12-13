@@ -48,6 +48,7 @@ GRID_SCAN_KEYS = {
     "dropped_bns", "dropped_bhns", "chfrac_bns", "chfrac_bhns",
     "crosstab_bns",
     "r0frac_bns", "r0frac_bhns", "r0chfrac_bns", "r0chfrac_bhns",
+    "r0sb_kvl", "r0lb_spin", "spin_grid",
     "mbh_hist", "mtot_hist", "mbh_bins", "mtot_bins",
     "bns_class_keys", "bhns_class_keys", "norm", "ch_keys",
 }  # fmt: skip
@@ -58,7 +59,7 @@ def test_bns_class_fractions_sum_to_one():
 
     The scan computes weighted fractions over exactly these four mutually
     exclusive, exhaustive masks; if the partition ever stops closing, the
-    14.2 stacked bars would not reach 1.0.
+    class rates in the 3.4 figure would not add up to the total.
     """
     from grb_classification import bns_display_classes
 
@@ -148,6 +149,9 @@ def test_grid_scan_npz_schema_roundtrip(tmp_path):
         r0frac_bhns=np.zeros((n_models, len(BHNS_CLASS_KEYS))),
         r0chfrac_bns=np.zeros((n_models, len(CH_KEYS))),
         r0chfrac_bhns=np.zeros((n_models, len(CH_KEYS))),
+        r0sb_kvl=np.zeros((n_models, 2)),
+        r0lb_spin=np.zeros((n_models, 5)),
+        spin_grid=np.array([0.0, 0.3, 0.5, 0.7, 0.9]),
         mbh_hist=np.zeros((n_models, n_bins)),
         mtot_hist=np.zeros((n_models, n_bins)),
         mbh_bins=np.linspace(2.0, 25.0, n_bins + 1),
@@ -184,7 +188,7 @@ def test_cached_grid_scan_on_disk_matches_the_schema():
     n = d["suffixes"].shape[0]
     assert d["frac_bns"].shape == (n, len(BNS_CLASS_KEYS))
     assert d["crosstab_bns"].shape == (n, len(CH_KEYS), len(BNS_CLASS_KEYS))
-    # Section 3.4 stacks the shares of R(z=0); each row is a partition.
+    # Section 3.4 draws share times R(z=0); each row is a partition.
     for key in ("r0frac_bns", "r0frac_bhns", "r0chfrac_bns", "r0chfrac_bhns"):
         rows = d[key][~np.isnan(d[key]).any(axis=1)]
         assert np.allclose(rows.sum(axis=1), 1.0, atol=1e-10), key
@@ -211,8 +215,8 @@ def test_scan_suffix_order_matches_registry():
 def test_bns_channel_fractions_sum_to_one():
     """The five Broekgaarden I-V channels partition the population.
 
-    Section 3.4 stacks the weighted channel fractions over exactly these
-    five masks; the bars only reach 1.0 if the partition stays closed.
+    Section 3.4 draws one rate per channel from exactly these five masks; the
+    rates only add up to the total if the partition stays closed.
     """
     from grb_population import classify_formation_channels
 
@@ -237,8 +241,8 @@ def test_bns_channel_fractions_sum_to_one():
 def test_drop_nan_channel_rows_filters_and_stays_aligned():
     """Models with an unaligned channel group (NaN fractions) drop out.
 
-    Section 3.4 omits those rows so no empty bar is drawn; the kept rows,
-    rates, and suffix labels must stay row-aligned after the filter.
+    A NaN channel share draws no marker; the kept rows, rates, and suffix
+    labels must stay row-aligned after the filter.
     """
     frac = np.array([[0.2, 0.8], [np.nan, np.nan], [0.5, 0.5]])
     R = np.array([10.0, 20.0, 30.0])
@@ -247,3 +251,91 @@ def test_drop_nan_channel_rows_filters_and_stays_aligned():
     assert list(suf[good]) == ["A", "K"]
     assert R[good].tolist() == [10.0, 30.0]
     assert frac[good].shape == (2, 2)
+
+
+def test_local_rates_against_lvk_and_pracchia_salafia():
+    """The counts printed under the 3.4 figure, from the tracked cache.
+
+    The short-GRB band is Pracchia and Salafia (2026, v2) Table 2, ELF with a
+    power-law DTD: log10 R0 = 1.92 (+1.50, -0.92), 90 percent, no beaming
+    factor, set against merger rates directly in their Sec. 3.3.
+    """
+    from grb_io import BROEKGAARDEN22_PAPER_II_LETTERS
+    from grb_rates import (
+        LVK_GWTC5_LOCAL_RATES,
+        PRACCHIA_SALAFIA_2026_ELF_POWERLAW,
+        PRACCHIA_SALAFIA_2026_QUSJ_LOGNORMAL,
+    )
+
+    path = Path(__file__).resolve().parents[2] / "plots" / "cache" / "grid_scan_results.npz"
+    if not path.exists():
+        pytest.skip("plots/cache/grid_scan_results.npz not present")
+    d = np.load(path, allow_pickle=False)
+    letters = np.array([BROEKGAARDEN22_PAPER_II_LETTERS[str(s)] for s in d["suffixes"]])
+    sb = d["R0_bns"] * d["r0frac_bns"][:, 0]
+    lb_bns = d["R0_bns"] * d["r0frac_bns"][:, 1:3].sum(axis=1)
+    lb_bhns = d["R0_bhns"] * d["r0frac_bhns"][:, 0]
+
+    ps = PRACCHIA_SALAFIA_2026_ELF_POWERLAW
+    lo = 10.0 ** (ps["log10_R0"] - ps["log10_R0_minus90"])
+    mid = 10.0 ** ps["log10_R0"]
+    hi = 10.0 ** (ps["log10_R0"] + ps["log10_R0_plus90"])
+    assert (lo, mid, hi) == pytest.approx((10.0, 83.2, 2630.0), rel=1e-3)
+    assert set(letters[(sb < lo) | (sb > hi)]) == {"E", "L"}
+    assert set(letters[sb > mid]) == {"Q"}
+
+    def n_inside(rate, kind):
+        band = LVK_GWTC5_LOCAL_RATES[kind]
+        return int(((rate >= band["R_lo"]) & (rate <= band["R_hi"])).sum())
+
+    assert n_inside(d["R0_bns"], "BNS") == 19
+    assert n_inside(sb, "BNS") == 18
+    assert n_inside(lb_bns, "BNS") == 5
+    assert n_inside(d["R0_bhns"], "NSBH") == 7
+    assert n_inside(lb_bhns, "NSBH") == 3
+    assert sb.min() == pytest.approx(0.43, abs=0.01)
+    assert sb.max() == pytest.approx(96.9, abs=0.1)
+
+    # Structured-jet fit, log-normal DTD: 2.25 (+0.53, -0.50) dex.
+    qj = PRACCHIA_SALAFIA_2026_QUSJ_LOGNORMAL
+    q_lo = 10.0 ** (qj["log10_R0"] - qj["log10_R0_minus90"])
+    q_hi = 10.0 ** (qj["log10_R0"] + qj["log10_R0_plus90"])
+    assert (q_lo, q_hi) == pytest.approx((56.2, 602.6), rel=1e-3)
+    assert set(letters[(sb >= q_lo) & (sb <= q_hi)]) == {"J", "Q"}
+
+    # Lower mass edge at 1.04 and 1.24 M_TOV, the 68 percent ends of Chen and
+    # Gottlieb (2026, v2) Table 1.  A higher edge can only shrink the class.
+    edge = d["R0_bns"][:, None] * d["r0sb_kvl"]
+    assert np.all(edge[:, 0] >= sb * (1 - 1e-12)) and np.all(edge[:, 1] <= sb * (1 + 1e-12))
+    a = int(np.flatnonzero(letters == "A")[0])
+    assert edge[a] == pytest.approx([22.9, 3.0], abs=0.05)
+    assert [int(((e >= lo) & (e <= hi)).sum()) for e in edge.T] == [19, 3]
+
+
+def test_bhns_lbgrb_rate_over_bh_spin():
+    """The printed lbGRB (BHNS) rate at each BH spin; the star is a_BH = 0.5.
+
+    A higher prograde spin shrinks the ISCO and can only add disk mass, so the
+    rate rises with spin; at 0.3 and below it is under 0.1 in every model.
+    """
+    from grb_classification import A_BH_FID
+    from grb_io import BROEKGAARDEN22_PAPER_II_LETTERS
+    from grb_rates import LVK_GWTC5_LOCAL_RATES
+
+    path = Path(__file__).resolve().parents[2] / "plots" / "cache" / "grid_scan_results.npz"
+    if not path.exists():
+        pytest.skip("plots/cache/grid_scan_results.npz not present")
+    d = np.load(path, allow_pickle=False)
+    spins, share = d["spin_grid"], d["r0lb_spin"]
+    assert spins.tolist() == [0.0, 0.3, 0.5, 0.7, 0.9]
+    np.testing.assert_allclose(share[:, spins == A_BH_FID][:, 0], d["r0frac_bhns"][:, 0])
+    assert np.all(np.diff(share, axis=1) >= 0.0)
+
+    rate = d["R0_bhns"][:, None] * share
+    assert rate[:, spins <= 0.3].max() < 0.1
+    letters = [BROEKGAARDEN22_PAPER_II_LETTERS[str(s)] for s in d["suffixes"]]
+    assert rate[letters.index("A")] == pytest.approx([0.0, 0.0, 3.11, 11.3, 43.9], abs=0.06)
+    assert rate[letters.index("L")][-1] == pytest.approx(157, abs=1.5)
+    band = LVK_GWTC5_LOCAL_RATES["NSBH"]
+    inside = ((rate >= band["R_lo"]) & (rate <= band["R_hi"])).sum(axis=0)
+    assert inside.tolist() == [0, 0, 3, 11, 5]

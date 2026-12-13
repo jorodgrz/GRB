@@ -68,6 +68,33 @@ HOST_MODELS = {
 }
 
 
+NUGENT22_SF_HOST_FRACTION = 0.84
+"""Star-forming share of short-GRB hosts, Nugent et al. (2022) Abstract and Fig. 1
+(about 6 percent of the rest are transitioning and 10 percent quiescent)."""
+
+
+def host_models_with_sf_fraction(sf_fraction, host_models=None):
+    """``HOST_MODELS`` with the star-forming templates rescaled to ``sf_fraction``.
+
+    The split between the two star-forming templates is kept and the elliptical
+    takes the remainder; only the mixture weights change.
+    """
+    if not 0.0 <= sf_fraction <= 1.0:
+        raise ValueError(f"sf_fraction must lie in [0, 1], got {sf_fraction}")
+    if host_models is None:
+        host_models = HOST_MODELS
+    sf_now = sum(h["weight"] for name, h in host_models.items() if name != "Elliptical")
+    return {
+        name: {
+            **h,
+            "weight": 1.0 - sf_fraction
+            if name == "Elliptical"
+            else h["weight"] * sf_fraction / sf_now,
+        }
+        for name, h in host_models.items()
+    }
+
+
 SF_HOST_TRANSITION_T_MYR = 3000.0
 """Delay-time threshold [Myr] separating star-forming and elliptical hosts.
 
@@ -566,7 +593,9 @@ def _vectorized_orbit_composite(v_cm, t_s, host, rng, sigma_interp=None, r_birth
     return np.where(np.isfinite(r_3d), r_3d, r_cap)
 
 
-def _advance_planar_composite(r_init, vr_init, vt_init, t_s, host, rng, phase_cap=True):
+def _advance_planar_composite(
+    r_init, vr_init, vt_init, t_s, host, rng, phase_cap=True, return_state=False
+):
     """Advance planar orbits in the composite potential and return final |r|.
 
     Given each system's initial galactocentric radius ``r_init``, radial speed
@@ -581,6 +610,10 @@ def _advance_planar_composite(r_init, vr_init, vt_init, t_s, host, rng, phase_ca
     Bound orbits are phase-mixed over their radial period when ``phase_cap`` is
     True; the first (pre-second-supernova) leg passes ``phase_cap=False`` so its
     short baseline is integrated in full and it draws no random numbers.
+
+    With ``return_state`` the return value is ``(r, v_r, v_t)``, the final radius
+    and the signed radial and tangential speeds, so that a later leg can
+    continue the same orbit.
     """
     a = host.a
     a_eps = 1e-3 * a
@@ -591,7 +624,7 @@ def _advance_planar_composite(r_init, vr_init, vt_init, t_s, host, rng, phase_ca
     vt0_i = np.asarray(vt_init, dtype=float)
     t_i = np.asarray(t_s, dtype=float)
     if r0_i.size == 0:
-        return np.zeros(0)
+        return (np.zeros(0),) * 3 if return_state else np.zeros(0)
 
     r0_safe = np.maximum(r0_i, a_eps)
 
@@ -646,6 +679,8 @@ def _advance_planar_composite(r_init, vr_init, vt_init, t_s, host, rng, phase_ca
         return a_rad * xx / rr, a_rad * yy / rr
 
     r_out = np.empty_like(r0_i)
+    vr_out = np.empty_like(r0_i)
+    vt_out = np.empty_like(r0_i)
     log2n = np.ceil(np.log2(np.maximum(n_steps_arr, 1))).astype(int)
     for k in np.unique(log2n):
         bucket = np.where(log2n == k)[0]
@@ -674,37 +709,36 @@ def _advance_planar_composite(r_init, vr_init, vt_init, t_s, host, rng, phase_ca
         tb = t_ball[bucket]
         x = x + vx * tb
         y = y + vy * tb
-        r_out[bucket] = np.hypot(x, y)
+        r = np.hypot(x, y)
+        r_out[bucket] = r
+        r = np.maximum(r, np.finfo(float).tiny)
+        vr_out[bucket] = (x * vx + y * vy) / r
+        vt_out[bucket] = (x * vy - y * vx) / r
 
-    return np.minimum(r_out, r_cap)
+    r_out = np.minimum(r_out, r_cap)
+    return (r_out, vr_out, vt_out) if return_state else r_out
 
 
 def _vectorized_orbit_composite_two_leg(
-    v1_cm, v2_cm, t1_s, t2_s, host, rng, sigma_interp=None, r_birth_max_re=None
+    v1_cm, dv2_cm, t1_s, t2_s, host, rng, sigma_interp=None, r_birth_max_re=None
 ):
     """Two-leg composite-potential orbit integrator returning final |r| [cm].
 
-    The systemic velocity COMPAS reports is the post-supernova center-of-mass
-    speed, so a binary only travels at ``v_sys`` from the supernova that
-    produced it, not from zero-age.  This splits the drift into the two legs
-    the data actually support:
+    COMPAS stores, for each supernova, the recoil of the binary's centre of
+    mass from that supernova alone, in the frame the binary moved in before it
+    (``grb_io._match_sn_to_dco``).  The two recoils therefore add as vectors:
 
-    - Leg 1 (SN1 -> SN2, ``t1_s``): the binary starts from its equilibrium
-      birth radius with an isotropic kick of magnitude ``v1_cm`` plus, when
-      ``sigma_interp`` is given, the progenitor's pre-kick Jeans dispersion.
-      This leg is short (median ~1 Myr) and is integrated in full without a
-      phase cap.  Only the resulting galactocentric radius is carried forward;
-      the orientation is irrelevant for a spherical potential.
-    - Leg 2 (SN2 -> merger, ``t2_s``): the kick contribution to the
-      center-of-mass velocity is reassigned to a fresh isotropic vector of
-      magnitude ``v2_cm`` (COMPAS reports the cumulative COM kick speed, so
-      ``v2_cm`` replaces rather than adds to the leg-1 kick ``v1_cm``), and the
-      binary's ambient orbital velocity is redrawn from the Jeans dispersion at
-      the leg-1 end radius, exactly as the single-leg path builds its launch
-      velocity.  The orbit is then integrated with the same bound/unbound,
-      phase-cap, and ballistic-coast treatment.  Dropping the dispersion here
-      would discard the galactic orbital velocity, which COMPAS's ``v_sys``
-      does not include.
+    - Leg 1 (SN1 -> SN2, ``t1_s``): the binary starts at its equilibrium birth
+      radius with the progenitor's Jeans velocity (when ``sigma_interp`` is
+      given) plus an isotropic SN1 recoil of magnitude ``v1_cm``.  The leg is
+      short (median ~1 Myr) and integrated in full, without a phase cap.
+    - Leg 2 (SN2 -> merger, ``t2_s``): the binary keeps the position and
+      velocity it reached at SN2 and gains an isotropic SN2 recoil of magnitude
+      ``dv2_cm``, then moves with the same bound/unbound, phase-cap and
+      ballistic-coast treatment as the single-leg path.
+
+    The angle between the two recoils is drawn isotropically: the supernova
+    table has no common frame for them.
 
     The pre-SN1 interval is deliberately not integrated: before the first
     supernova the binary is an ordinary star sitting in equilibrium, so its
@@ -715,48 +749,41 @@ def _vectorized_orbit_composite_two_leg(
     r_cap = _R_CAP_FACTOR * a
 
     v1 = np.asarray(v1_cm, dtype=float)
-    v2 = np.asarray(v2_cm, dtype=float)
+    dv2 = np.asarray(dv2_cm, dtype=float)
     t1 = np.asarray(t1_s, dtype=float)
     t2 = np.asarray(t2_s, dtype=float)
-    N = v2.size
+    N = dv2.size
     if N == 0:
         return np.zeros(0)
 
     # Birth radii trace the stellar light regardless of the halo.
     r0 = hernquist_birth_radius(a, rng=rng, size=N, r_max_re=r_birth_max_re)
 
-    # Leg-1 launch velocity: isotropic kick of magnitude v1 plus the pre-kick
-    # Jeans dispersion.  r-hat = z-hat without loss of generality.
+    # Leg-1 launch velocity, r-hat = z-hat without loss of generality.
     kv = rng.standard_normal((N, 3))
     kv /= np.linalg.norm(kv, axis=1, keepdims=True)
     v_vec = kv * v1[:, None]
     if sigma_interp is not None:
         sig = np.asarray(sigma_interp(r0), dtype=float)
         v_vec = v_vec + rng.standard_normal((N, 3)) * sig[:, None]
-    vr1 = v_vec[:, 2]
-    vt1 = np.hypot(v_vec[:, 0], v_vec[:, 1])
 
-    # Leg 1: integrate the short pre-SN2 drift in full (no phase cap).  Systems
-    # with a non-positive leg-1 baseline stay at their birth radius.
+    # State at SN2.  A null first leg leaves the launch state untouched.
     r1 = r0.copy()
+    vr1 = v_vec[:, 2].copy()
+    vt1 = np.hypot(v_vec[:, 0], v_vec[:, 1])
     leg1 = t1 > 0
     if leg1.any():
         j = np.where(leg1)[0]
-        r1[j] = _advance_planar_composite(r0[j], vr1[j], vt1[j], t1[j], host, rng, phase_cap=False)
+        r1[j], vr1[j], vt1[j] = _advance_planar_composite(
+            r0[j], vr1[j], vt1[j], t1[j], host, rng, phase_cap=False, return_state=True
+        )
 
-    # Leg 2: rebuild the launch velocity at the leg-1 end radius exactly as the
-    # single-leg path does at r0, a fresh isotropic kick of magnitude v2 plus
-    # the Jeans dispersion.  r1 is the radius; the position is placed on the
-    # +x axis of a rotated frame, which is exact for a spherical potential
-    # because only |r| is returned (the "arbitrary planar state" entry).
+    # SN2 recoil on the local (radial, in-plane tangential, out-of-plane) axes.
     kv2 = rng.standard_normal((N, 3))
     kv2 /= np.linalg.norm(kv2, axis=1, keepdims=True)
-    v_vec2 = kv2 * v2[:, None]
-    if sigma_interp is not None:
-        sig2 = np.asarray(sigma_interp(r1), dtype=float)
-        v_vec2 = v_vec2 + rng.standard_normal((N, 3)) * sig2[:, None]
-    vr2 = v_vec2[:, 2]
-    vt2 = np.hypot(v_vec2[:, 0], v_vec2[:, 1])
+    dv = kv2 * dv2[:, None]
+    vr2 = vr1 + dv[:, 0]
+    vt2 = np.hypot(vt1 + dv[:, 1], dv[:, 2])
 
     r_final = r1.copy()
     leg2 = t2 > 0
@@ -767,6 +794,20 @@ def _vectorized_orbit_composite_two_leg(
         )
 
     return np.where(np.isfinite(r_final), np.minimum(r_final, r_cap), r_cap)
+
+
+def post_sn2_speed(v1_kms, dv2_kms, rng=None):
+    """Systemic speed after the second supernova [km/s]: ``|v1 + dv2|``.
+
+    The two recoils are added at an isotropic relative angle, as in the two-leg
+    integrator.  One draw per system; defaults to ``default_rng(42)``.
+    """
+    if rng is None:
+        rng = np.random.default_rng(42)
+    v1 = np.asarray(v1_kms, dtype=float)
+    dv2 = np.asarray(dv2_kms, dtype=float)
+    mu = rng.uniform(-1.0, 1.0, size=v1.shape)
+    return np.sqrt(np.maximum(v1 * v1 + dv2 * dv2 + 2.0 * mu * v1 * dv2, 0.0))
 
 
 # Cache of (HostPotential, sigma interpolant) keyed by the physical inputs, so
@@ -798,7 +839,6 @@ def compute_offsets_population(
     weights=None,
     M_gal=DEFAULT_M_GAL,
     R_e=DEFAULT_R_E,
-    max_systems=50000,
     rng=None,
     with_halo=True,
     with_dispersion=None,
@@ -818,17 +858,11 @@ def compute_offsets_population(
     v_sys_km, t_delay_myr : array-like
         Systemic velocity [km/s] and drift time [Myr].  Rows that are NaN or
         non-positive are dropped.  With the two-leg inputs these are the
-        post-SN2 velocity and the inspiral time.
+        recoil from SN2 alone and the inspiral time.
     weights : array-like, optional
         STROOPWAFEL weights aligned with the inputs; defaults to ones.
     M_gal, R_e : float
         Host stellar mass [g] and projected effective radius [cm].
-    max_systems : int
-        Subsample cap.  The draw is a simple random subsample without
-        replacement, which is unbiased for any weighted functional, so the
-        retained ``weights_sub`` are the original STROOPWAFEL weights.  A
-        weight-proportional draw that also kept the weights would apply them
-        twice.
     rng : np.random.Generator, optional
         Defaults to ``default_rng(42)``.
     with_halo : bool, optional
@@ -840,15 +874,15 @@ def compute_offsets_population(
     halo_z : float or None, optional
         Redshift at which the halo is built; ``None`` uses ``HALO_FIDUCIAL_Z``.
     v_sys_1_km, t_leg1_myr : array-like or None, optional
-        Post-SN1 systemic velocity [km/s] and the SN1-to-SN2 baseline [Myr].
-        When both are given the orbit is integrated in two legs.
+        SN1 recoil [km/s] and the SN1-to-SN2 baseline [Myr].  When both are
+        given the orbit is integrated in two legs and the recoils add as vectors.
     r_birth_max_re : float or None, optional
         Truncate the birth profile at this many effective radii.
 
     Returns
     -------
     dict with ``offsets_kpc``, ``indices`` (into the inputs) and
-    ``weights_sub``, each of length min(N_valid, max_systems).
+    ``weights``, one entry per valid row.
     """
     if rng is None:
         rng = np.random.default_rng(42)
@@ -876,13 +910,8 @@ def compute_offsets_population(
     else:
         w_valid = np.ones(len(valid_idx))
 
-    if len(valid_idx) > max_systems:
-        chosen = rng.choice(len(valid_idx), size=max_systems, replace=False)
-        valid_idx = valid_idx[chosen]
-        w_valid = w_valid[chosen]
-
     if len(valid_idx) == 0:
-        return {"offsets_kpc": np.zeros(0), "indices": valid_idx, "weights_sub": w_valid}
+        return {"offsets_kpc": np.zeros(0), "indices": valid_idx, "weights": w_valid}
 
     v_cm = v_sys_km[valid_idx] * KM_CM
     t_s = t_delay_myr[valid_idx] * MYR_S
@@ -914,7 +943,7 @@ def compute_offsets_population(
     mu = rng.uniform(-1, 1, size=len(valid_idx))
     offsets = r_3d * np.sqrt(np.maximum(0.0, 1.0 - mu * mu)) / KPC_CM
 
-    return {"offsets_kpc": offsets, "indices": valid_idx, "weights_sub": w_valid}
+    return {"offsets_kpc": offsets, "indices": valid_idx, "weights": w_valid}
 
 
 def compute_offsets_mixed_hosts(
@@ -922,7 +951,6 @@ def compute_offsets_mixed_hosts(
     t_delay_myr,
     weights=None,
     host_models=None,
-    max_systems=50000,
     rng=None,
     with_halo=True,
     with_dispersion=None,
@@ -932,12 +960,12 @@ def compute_offsets_mixed_hosts(
     r_birth_max_re=None,
     t_host_myr=None,
     t_sf_max=SF_HOST_TRANSITION_T_MYR,
+    n_orbits=1,
 ):
     """Compute offsets for a population using a mixture of host galaxy types.
 
-    A single shared subsample is drawn once and then each host potential
-    is evaluated on the *same* set of binaries, avoiding inconsistent
-    subsampling across galaxy types.
+    Every valid binary is flown through every host potential; nothing is
+    subsampled.
 
     The fiducial science path (``with_halo=True``) adds an NFW dark-matter
     halo to each host and integrates with symplectic velocity-Verlet; pass
@@ -950,19 +978,20 @@ def compute_offsets_mixed_hosts(
         Keys are host names, values are dicts with ``M_gal``, ``R_e``,
         and ``weight`` (mixture fraction, should sum to 1).
         Defaults to ``HOST_MODELS``.
-    max_systems : int
-        Maximum population size.  The shared subsample is a simple random
-        (unbiased) draw without replacement; the original weights are kept.
+    n_orbits : int, optional
+        Independent orbits (birth radius, kick directions, sightline) drawn per
+        binary and host, each carrying ``1 / n_orbits`` of the weight.  Every
+        valid binary is always used; small classes need more than one orbit
+        each to bring the Monte Carlo noise down (``orbits_per_system``).
     rng : np.random.Generator, optional
     with_halo, with_dispersion, halo_z :
         Composite-potential controls forwarded to
         ``compute_offsets_population``.
     v_sys_1_km, t_leg1_myr : array-like or None, optional
-        Two-leg kinematic inputs (post-SN1 velocity [km/s] and SN1-to-SN2
+        Two-leg kinematic inputs (SN1 recoil [km/s] and SN1-to-SN2
         baseline [Myr]).  When both are given the offsets are computed with the
         two-leg composite integrator: ``v_sys_km`` / ``t_delay_myr`` are then
-        the post-SN2 velocity and inspiral time.  Subsampled with the same
-        shared indices as the other columns.
+        the SN2 recoil and inspiral time.
     t_host_myr : array-like or None, optional
         Delay time [Myr] used to route each system to a host type.  ``None``
         (default) gives every system the static ``HOST_MODELS`` mixture
@@ -982,6 +1011,7 @@ def compute_offsets_mixed_hosts(
         'mixed_offsets_re' : the same offsets divided by the effective radius
             of the host template each one was integrated in (host-normalised)
         'mixed_weights' : combined weight array (including host mixture)
+        'mixed_systems' : row of the input each entry belongs to
     """
     if host_models is None:
         host_models = HOST_MODELS
@@ -1008,12 +1038,11 @@ def compute_offsets_mixed_hosts(
     else:
         w_valid = np.ones(len(valid_idx))
 
-    # Shared simple random subsample (unbiased); the same indices are applied
-    # to every column so the two-leg arrays stay aligned with v_sys / delay.
-    if len(valid_idx) > max_systems:
-        chosen = rng.choice(len(valid_idx), size=max_systems, replace=False)
-        valid_idx = valid_idx[chosen]
-        w_valid = w_valid[chosen]
+    # Repeating the index keeps every column of a binary together.
+    if n_orbits < 1:
+        raise ValueError(f"n_orbits must be at least 1, got {n_orbits}")
+    valid_idx = np.repeat(valid_idx, n_orbits)
+    w_valid = np.repeat(w_valid, n_orbits) / n_orbits
 
     leg_kw = {}
     if two_leg:
@@ -1029,7 +1058,7 @@ def compute_offsets_mixed_hosts(
         host_w = host_weight_by_delay(t_host[valid_idx], host_models=host_models, t_sf_max=t_sf_max)
 
     per_host = {}
-    all_off, all_off_re, all_w = [], [], []
+    all_off, all_off_re, all_w, all_sys = [], [], [], []
     for name, hp in host_models.items():
         res = compute_offsets_population(
             v[valid_idx],
@@ -1037,7 +1066,6 @@ def compute_offsets_mixed_hosts(
             weights=w_valid,
             M_gal=hp["M_gal"],
             R_e=hp["R_e"],
-            max_systems=len(valid_idx),
             rng=rng,
             with_halo=with_halo,
             with_dispersion=with_dispersion,
@@ -1051,14 +1079,47 @@ def compute_offsets_mixed_hosts(
         w_host = host_w[name]
         if np.ndim(w_host):
             w_host = w_host[res["indices"]]
-        all_w.append(res["weights_sub"] * w_host)
+        all_w.append(res["weights"] * w_host)
+        all_sys.append(valid_idx[res["indices"]])
 
     return {
         "per_host": per_host,
         "mixed_offsets": np.concatenate(all_off),
         "mixed_offsets_re": np.concatenate(all_off_re),
         "mixed_weights": np.concatenate(all_w),
+        "mixed_systems": np.concatenate(all_sys),
     }
+
+
+ORBITS_PER_CLASS_MIN = 100_000
+"""Fewest orbits per host a class is drawn with.  CODE HEURISTIC: it brings the
+orbit noise of a class median to about 0.06 kpc or less."""
+
+
+def orbits_per_system(n_systems):
+    """Orbits per binary that give a class at least ``ORBITS_PER_CLASS_MIN`` per host."""
+    if n_systems < 1:
+        raise ValueError("the class is empty")
+    return int(np.ceil(ORBITS_PER_CLASS_MIN / n_systems))
+
+
+def bootstrap_median_error(offsets, weights, systems, n_boot=200, rng=None):
+    """Standard error of a weighted median from the finite number of binaries.
+
+    Poisson bootstrap over binaries: each gets one Poisson(1) count per draw,
+    shared by all its orbits and hosts, because those are not independent
+    samples of the population.  Defaults to ``default_rng(42)``.
+    """
+    if rng is None:
+        rng = np.random.default_rng(42)
+    order = np.argsort(offsets)
+    x, w = np.asarray(offsets)[order], np.asarray(weights)[order]
+    unique, member = np.unique(np.asarray(systems)[order], return_inverse=True)
+    medians = np.empty(n_boot)
+    for k in range(n_boot):
+        c = np.cumsum(w * rng.poisson(1.0, unique.size)[member])
+        medians[k] = x[np.searchsorted(c, 0.5 * c[-1])]
+    return float(np.std(medians, ddof=1))
 
 
 def host_weight_by_delay(t_delay_myr, host_models=None, t_sf_max=SF_HOST_TRANSITION_T_MYR):
@@ -1271,7 +1332,8 @@ def ad_gof_weighted(model_offsets, obs, weights=None, n_null=_AD_GOF_N_NULL_DEFA
     if n < 2 or x_model.size < 2 or w_model.sum() <= 0:
         return float("nan"), float("nan")
 
-    order = np.argsort(x_model)
+    # A stable sort is linear on the presorted model of classical_sgrb_ad_pvalues.
+    order = np.argsort(x_model, kind="stable")
     xs = x_model[order]
     cw = np.cumsum(w_model[order])
     cw /= cw[-1]
@@ -2018,6 +2080,13 @@ def classical_sgrb_ad_pvalues(model_offsets, model_weights=None, band=None):
     """
     if band is None:
         band = classical_sgrb_offset_band()
+
+    # Sort the model once: it is tested against every Rice realisation.
+    model_offsets = np.asarray(model_offsets, dtype=float)
+    order = np.argsort(model_offsets, kind="stable")
+    model_offsets = model_offsets[order]
+    if model_weights is not None:
+        model_weights = np.asarray(model_weights, dtype=float)[order]
 
     _, p_gold = ad_gof_weighted(model_offsets, band["gold"], weights=model_weights)
     _, p_obs = ad_gof_weighted(model_offsets, band["observed"], weights=model_weights)
