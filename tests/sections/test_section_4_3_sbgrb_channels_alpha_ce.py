@@ -318,7 +318,7 @@ def test_section_4_3_shares_do_not_depend_on_how_f_i_is_built():
         z, edges, sfr = f["Redshifts"][...], f["MetalBins"][...], f["Sfr"][...]
     order = np.argsort(z)
     z, sfr = z[order], sfr[order]
-    keep = z <= 14.0  # star formation from z = 14, Levina et al. 2026, v2, Sec. IV.1.1
+    keep = z <= 14.0  # star formation from z = 14, Levina et al. 2026, v2, Sec. 4.1.1
     per_bin = (sfr[keep] * np.gradient(Planck15.age(z[keep]).value)[:, None]).sum(0)
     grid = METALLICITY_GRID[np.concatenate(([True], np.diff(METALLICITY_GRID) != 0))]
     cell = np.r_[-np.inf, 0.5 * (np.log(grid[:-1]) + np.log(grid[1:])), np.inf]
@@ -834,7 +834,7 @@ def _direct_f(box, grid):
         z, edges, sfr = f["Redshifts"][...], f["MetalBins"][...], f["Sfr"][...]
     order = np.argsort(z)
     z, sfr = z[order], sfr[order]
-    keep = z <= 14.0  # star formation from z = 14, Levina et al. 2026, v2, Sec. IV.1.1
+    keep = z <= 14.0  # star formation from z = 14, Levina et al. 2026, v2, Sec. 4.1.1
     per_bin = (sfr[keep] * np.gradient(Planck15.age(z[keep]).value)[:, None]).sum(0)
     cell = np.r_[-np.inf, 0.5 * (np.log(grid[:-1]) + np.log(grid[1:])), np.inf]
     lb = np.log(edges)

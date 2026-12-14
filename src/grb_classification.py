@@ -84,6 +84,132 @@ are not a joint interval."""
 
 
 # ---------------------------------------------------------------------------
+# Named equations of state for the Section 6 sweep
+# ---------------------------------------------------------------------------
+EOS_FID = "fiducial"
+EOS_MODELS: dict[str, dict[str, float]] = {
+    EOS_FID: {"m_tov": M_TOV, "R_1p4_km": 12.0},
+    "SLy": {"m_tov": 2.05, "R_1p4_km": 11.75},
+    "SFHo": {"m_tov": 2.06, "R_1p4_km": 11.90},
+    "BLh": {"m_tov": 2.10, "R_1p4_km": 12.42},
+    "DSH": {"m_tov": 2.17, "R_1p4_km": 11.73},
+    "APR": {"m_tov": 2.20, "R_1p4_km": 11.57},
+    "DSH large Mmax": {"m_tov": 2.22, "R_1p4_km": 12.65},
+    "DD2": {"m_tov": 2.42, "R_1p4_km": 13.23},
+}
+"""Maximum non-rotating mass [Msun] and radius at 1.4 Msun [km] per equation of
+state.  SLy, SFHo, BLh and DD2: Kashyap et al. (2022, arXiv:2111.05183v2) Table I,
+columns M_g,max and R_1.4 (their SLy is SRO(SLy)).  APR and the two DSH tables
+("fiducial" and "large Mmax" of Du, Steiner and Holt 2022, arXiv:2107.06697v1, Table I): Kochankovski et al. (2025,
+arXiv:2501.12905v2) Table III, columns M_max and R_1.4, which also lists the other four
+with the same M_max and R_1.4 within 0.05 km.  APR versions differ between papers, so its
+three numbers all come from that one table.  The fiducial row is the project's ``M_TOV`` and the
+12 km default of ``ns_radius``, not a tabulated EOS.
+
+An EOS enters through these two numbers only: ``m_tov`` moves the cold-stability
+cut and every BNS edge together (the Chen and Gottlieb 2026 multiples are kept,
+although they were fitted jointly with M_TOV = 2.21 +0.18/-0.13), and
+``R_1p4_km`` sets the BHNS disk mass through the CODE HEURISTIC ``ns_radius``, which
+stays within 2 percent of the compactness Kruger and Foucart (2020, v3) Table II list
+for SFHo (1.2 to 1.46 Msun) and DD2 (1.2 to 1.6 Msun).  The prompt-collapse edge stays at ``K_PC_CG26`` =
+1.43, not the k_th of each EOS (``EOS_OWN_EDGES``).
+
+``eos_outside_95`` gives the status of each against ``EOS_INTERVALS_95``.  SLy, SFHo and
+BLh have an M_TOV below the 3 sigma limit of ``M_TOV_ROMANI26``; DD2 is the stiff extreme.
+LS220 is left out because its symmetry energy lies in the region excluded by the
+conjectured neutron-matter bound of Tews et al. (2017, arXiv:1611.07133v3) Fig. 9, and
+BHBLambdaPhi because its R_1.4 = 13.22 km misses every interval below."""
+
+EOS_INTERVALS_95 = {
+    "Mauviard et al. (2025) PP": {"m_tov": (1.95, 2.26), "R_1p4_km": (11.26, 12.61)},
+    "Mauviard et al. (2025) CS": {"m_tov": (1.89, 2.29), "R_1p4_km": (11.08, 12.42)},
+    "Koehn et al. (2025) set A": {"m_tov": (2.03, 2.67), "R_1p4_km": (11.35, 13.06)},
+    "Koehn et al. (2025) set C": {"m_tov": (2.10, 2.37), "R_1p4_km": (11.66, 12.63)},
+}
+"""95 percent credible intervals on M_TOV [Msun] and R_1.4 [km].
+
+Mauviard et al. (2025, arXiv:2506.14883v2) Table 2, N3LO chiral EFT up to 1.5 n_0, for
+two EOS models: 2.13 +0.13/-0.18 and 12.05 +0.56/-0.79 (PP), 2.05 +0.24/-0.16 and 11.71
++0.71/-0.63 (CS).  Koehn et al. (2025, arXiv:2402.04172v3)
+Table III: 2.25 +0.42/-0.22 and 12.26 +0.80/-0.91 (set A, the constraints they deem
+reliable), 2.30 +0.07/-0.20 and 12.17 +0.46/-0.51 (set C, everything, including data with
+potentially large systematics).  Their abstract gives 12.20 +0.50/-0.48 for set C.
+
+Left out because they are 68 percent intervals: Miller et al. (2026, arXiv:2609.00965v1)
+Table 3, 2.02 to 2.38 and 11.91 to 12.88, or 2.26 to 2.59 and 11.88 to 12.82 with
+PSR J0952-0607."""
+
+M_TOV_ROMANI26 = {"1 sigma": 2.27, "3 sigma": 2.12}
+"""Lower limits on M_TOV [Msun] with the mass of PSR J0952-0607, 2.35 +/- 0.11 Msun
+(Romani et al. 2026, arXiv:2512.05099v1, abstract).  Not in ``EOS_INTERVALS_95``: Miller
+et al. (2026, arXiv:2609.00965v1) advise caution with this class of pulsar, and the limit
+from Shapiro-delay pulsars alone is 1.93 Msun at 3 sigma (Romani et al.)."""
+
+
+EOS_LAMBDA_1P4 = {"SLy": 310.44, "SFHo": 332.67, "BLh": 430.29, "DD2": 769.37}
+"""Tidal deformability at 1.4 Msun, Kashyap et al. (2022, v2) Table I; Kochankovski et al.
+(2025) do not tabulate it for APR and DSH.  A consistency
+check on the EOS choice; no rate uses it."""
+
+LAMBDA_1P4_ABBOTT18 = (70.0, 580.0)
+"""GW170817 with a common EOS: Lambda_1.4 = 190 +390/-120 at 90 percent (Abbott et al.
+2018, arXiv:1805.11581v2, text on the Lambda_1 - Lambda_2 posterior)."""
+
+
+K_LS_PERNA25 = 1.30
+"""M_LS / M_TOV of the long-lived / short-lived HMNS split in 273 CoRe simulations of 12
+EOSs together (Perna et al. 2025, Sec. III.C, Fig. 5: a transition near 1.3, spanning 1.3
+to 1.4).  They leave a sharper split to later work, and no paper in ``literature/`` gives
+one per EOS."""
+
+EOS_OWN_EDGES: dict[str, dict[str, float]] = {
+    "SLy": {"k_vl": 1.19, "k_ls": K_LS_PERNA25, "k_pc": 1.36},
+    "SFHo": {"k_vl": 1.20, "k_ls": K_LS_PERNA25, "k_pc": 1.37},
+    "BLh": {"k_vl": 1.20, "k_ls": K_LS_PERNA25, "k_pc": 1.39},
+    "DSH": {"k_vl": 1.20, "k_ls": K_LS_PERNA25, "k_pc": 1.332},
+    "APR": {"k_vl": 1.19, "k_ls": K_LS_PERNA25, "k_pc": 1.305},
+    "DSH large Mmax": {"k_vl": 1.20, "k_ls": K_LS_PERNA25, "k_pc": 1.419},
+    "DD2": {"k_vl": 1.21, "k_ls": K_LS_PERNA25, "k_pc": 1.35},
+}
+"""M_tot edges of each EOS in units of its own M_TOV, the alternative to the Chen and
+Gottlieb (2026) multiples.
+
+k_vl: maximum mass of a uniformly rotating star, the Chen and Gottlieb (2026, Sec. 2)
+definition of M_VL.  SLy and DD2 from Gao et al. (2020) Eq. 10 with alpha, beta and P_k of
+Table 1 (1.189 and 1.206), APR from their AP4 (1.190); Margalit and Metzger 2017, Table 1, give 2.43 / 2.05 = 1.185 for
+SLy.  The rest are in neither table and take the Gao et al. typical value, 1.2.  The limit is
+for the remnant, the edge for the binary, which also loses mass to gravitational waves and
+ejecta, so k_vl is a lower estimate.
+k_ls: ``K_LS_PERNA25`` for every EOS; not a per-EOS value.
+k_pc: k_th of Kashyap et al. (2022, v2) Table I, standard resolution, equal masses; for APR
+and DSH, M_thresh / M_max of Kochankovski et al. (2025, v2) Table III (2.87 / 2.20,
+2.89 / 2.17, 3.15 / 2.22), equal masses, full temperature dependence.  That table is 0.02 to
+0.03 above Kashyap et al. for the four EOSs in both.  APR collapses so early that its
+short-lived class, 1.30 to 1.305, is almost empty."""
+
+
+def eos_edges(name, own=False):
+    """k_vl, k_ls and k_pc of a named EOS.  The fiducial has no simulations of its own and
+    keeps the Chen and Gottlieb (2026) multiples."""
+    if own and name in EOS_OWN_EDGES:
+        return dict(EOS_OWN_EDGES[name])
+    return {"k_vl": K_VL_CG26, "k_ls": K_LS_CG26, "k_pc": K_PC_CG26}
+
+
+def eos_outside_95(name):
+    """The ``EOS_INTERVALS_95`` entries that each input of a named EOS falls outside."""
+    eos = EOS_MODELS[name]
+    return {
+        key: [
+            source
+            for source, box in EOS_INTERVALS_95.items()
+            if not box[key][0] <= eos[key] <= box[key][1]
+        ]
+        for key in ("m_tov", "R_1p4_km")
+    }
+
+
+# ---------------------------------------------------------------------------
 # ISCO
 # ---------------------------------------------------------------------------
 def r_isco(a_BH):
@@ -179,11 +305,24 @@ def ns_radius(M_NS, R_1p4_km=12.0, M_TOV_local=None):
 # NS compactness helper
 # ---------------------------------------------------------------------------
 def _compactness(M_NS, R_km):
-    """Dimensionless NS compactness C = G*M/(R*c^2)."""
+    """Dimensionless NS compactness C = G*M/(R*c^2), as Foucart et al. (2018) define it."""
     G = 6.674e-11
     c = 2.99792458e8
     Msun = 1.989e30
     return G * np.asarray(M_NS, dtype=float) * Msun / (np.asarray(R_km, dtype=float) * 1e3 * c**2)
+
+
+FOUCART18_Q = (1.0, 7.0)
+FOUCART18_C_NS = (0.13, 0.182)
+"""Mass ratios and NS compactnesses of the simulations behind the Foucart et al. (2018)
+fit (the text that defines C_NS); their spins, -0.5 to 0.97, cover every spin used here."""
+
+
+def outside_foucart18(M_BH, M_NS, R_NS_km):
+    """True where the Foucart et al. (2018) remnant fit is extrapolated in Q or C_NS."""
+    q, c_ns = np.asarray(M_BH) / np.asarray(M_NS), _compactness(M_NS, R_NS_km)
+    inside = (q >= FOUCART18_Q[0]) & (q <= FOUCART18_Q[1])
+    return ~(inside & (c_ns >= FOUCART18_C_NS[0]) & (c_ns <= FOUCART18_C_NS[1]))
 
 
 # ---------------------------------------------------------------------------
@@ -284,8 +423,8 @@ def bhns_dynamical_ejecta(M_BH, M_NS, a_BH, R_NS_km=None, R_1p4_km=12.0):
     Q = np.asarray(M_BH, dtype=float) / np.asarray(M_NS, dtype=float)
     R_hat = r_isco(a_BH)
 
-    a1, a2, a4 = 0.007116, 0.001436, -0.02762  # Kruger & Foucart 2020 Eq. 9, Table I
-    n1, n2 = 0.8636, 1.6840  # Kruger & Foucart 2020 Eq. 9, Table I
+    a1, a2, a4 = 0.007116, 0.001436, -0.02762  # Kruger & Foucart 2020, text below Eq. 9
+    n1, n2 = 0.8636, 1.6840  # Kruger & Foucart 2020, text below Eq. 9
     bracket = a1 * Q**n1 * (1 - 2 * C_NS) / C_NS - a2 * Q**n2 * R_hat + a4
     return np.maximum(0.0, bracket) * M_b
 
@@ -366,7 +505,9 @@ def classify_bns_chen_gottlieb(
 
     Their disk window is q_low <= q <= q_high = 3.  q_high is not applied:
     after the cold-stability cut (both masses <= M_TOV), M_tot >= k_pc M_TOV
-    forces m_light >= (k_pc - 1) M_TOV, so q <= 1 / 0.43 = 2.33.
+    forces m_light >= (k_pc - 1) M_TOV, so q <= 1 / 0.43 = 2.33.  For the lower k_pc
+    of ``EOS_OWN_EDGES`` the NS masses bound it instead: the lightest of the 20 models
+    is 1.108 Msun, so q <= 2.42 / 1.108 = 2.18.
 
     The k values are posterior medians, not physics constants; the
     ``K_CG26_SIGMA`` intervals give the sensitivity range.

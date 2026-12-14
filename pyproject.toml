@@ -12,7 +12,7 @@ testpaths = ["tests"]
 # The grb_*.py modules live in src/; put it on sys.path so the flat
 # ``import grb_constants`` style keeps working without a packaging step.
 pythonpath = ["src"]
-addopts = "-q --strict-markers --cov=grb_classification --cov=grb_constants --cov=grb_delay_times --cov=grb_io --cov=grb_offsets --cov=grb_plot_style --cov=grb_population --cov=grb_rates --cov-report=term-missing:skip-covered --no-cov-on-fail"
+addopts = "-q --strict-markers --cov=grb_classification --cov=grb_constants --cov=grb_delay_times --cov=grb_interactive --cov=grb_io --cov=grb_offsets --cov=grb_plot_style --cov=grb_population --cov=grb_rates --cov-report=term-missing:skip-covered --no-cov-on-fail"
 markers = [
     "slow: tests that take more than ~5 s wall-clock (deselect with '-m \"not slow\"')",
     "requires_data: tests that need the COMPAS HDF5 catalogues in data/ (skipped if absent)",
@@ -37,6 +37,7 @@ markers = [
     "section_4_2: sbGRB across the 20 models vs published DTDs",
     "section_4_3: sbGRB channels I and IV along alpha_CE",
     "section_5: Offsets",
+    "section_6: Interactive figures",
 ]
 filterwarnings = [
     # The COMPAS Foucart calibration warnings are intentional bulk-call
@@ -96,6 +97,7 @@ files = [
     "src/grb_classification.py",
     "src/grb_constants.py",
     "src/grb_delay_times.py",
+    "src/grb_interactive.py",
     "src/grb_io.py",
     "src/grb_offsets.py",
     "src/grb_plot_style.py",
@@ -116,6 +118,7 @@ source = [
     "grb_classification",
     "grb_constants",
     "grb_delay_times",
+    "grb_interactive",
     "grb_io",
     "grb_offsets",
     "grb_plot_style",

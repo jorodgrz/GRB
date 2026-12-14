@@ -19,25 +19,22 @@ Code and figures for a population study of merger-driven gamma-ray bursts. Every
 Fiducial model, intrinsic rates at $z = 0$ in Gpc$^{-3}$ yr$^{-1}$. Every GRB rate assumes all engines launch a jet, so each one is an upper bound.
 
 - **Sample:** 137,482 BNS and 1,197,779 BHNS after the cuts.
-- **BNS:** $R(0) = 25.5$, of which sbGRB 22.9 (89.8%). LVK GWTC-5 allows 5.1 to 154.7.
-- **BHNS:** $R(0) = 71.0$, above the LVK 6.7 to 32.8 band. 4.4% of it reaches the 0.1 $M_\odot$ disk class at $a_\mathrm{BH} = 0.5$, and 61.8% at 0.9.
+- **BNS:** $R(0) = 25.5$, of which sbGRB 22.9 (89.8%), or 3.0 to 22.9 (11.7 to 89.8%) over the 68% interval of the lower mass edge, $1.12^{+0.12}_{-0.08}\,M_\mathrm{TOV}$. LVK GWTC-5 allows 5.1 to 154.7.
+- **BHNS:** $R(0) = 71.0$, above the LVK 6.7 to 32.8 band: 2.4 times its upper end, and 14 of the 20 models above it, with the LVK split of NSs and BHs at 2.5 $M_\odot$. The TNG50-1 and TNG300-1 tables give 107 and 41.2. 4.4% of it reaches the 0.1 $M_\odot$ disk class at $a_\mathrm{BH} = 0.5$, and 61.8% at 0.9.
 - **20 models** (paper-II letters): sbGRB is the majority of the BNS rate in 19 of 20 (not L), and no GRB is the majority of the BHNS rate in 18 of 20 (not G, R). BNS $R(0)$ runs from 0.58 (E) to 132.7 (Q), inside the LVK band for all but E. The sbGRB rate is inside the 10 to 2630 (90%) short-GRB rate of Pracchia and Salafia (2026, Table 2, ELF with a power-law DTD) for all but E and L, but inside their structured-jet fit (56 to 603) only for J and Q. Moving the lower mass edge of the class over its 68% interval takes Model A from 3.0 to 22.9.
 - **Swift:** to match Swift at z = 0.3, Model A needs a jet half-opening angle of at least 9.8 degrees and the grid median is the same. The measured jets have a median of 6.1 degrees (Rouco Escorial et al. 2023) and, weighted by beaming, a mean of 3.8 to 4.7. At 6.1 degrees 17 of 20 models fall short (not I, J, Q); at 16 degrees (Fong et al. 2015) only E and L do.
-- **Delay times:** sbGRB index $\alpha = -1.32$ for Model A, median $-1.33$ over the grid.
-- **Offsets:** sbGRB median 6.58 kpc, or 1.38 $R_e$ against 1.41 $R_e$ observed. Offsets do not tell the engines apart.
+- **Delay times:** sbGRB index $\alpha = -1.16$ for Model A over 0.1 to 14.1 Gyr, with the metallicities weighted by TNG100-1 star formation (better described by $t^{-0.99}$ then $t^{-1.36}$, with a break at 1.1 Gyr); median $-1.16$ over 19 models (F has too few mergers in that window).
+- **Offsets:** sbGRB median 6.61 kpc, or 1.39 $R_e$ against 1.41 $R_e$ observed. Offsets do not tell the engines apart.
 
 ## Interactive figures
 
-Two of the figures with sliders for redshift and BH spin, and a switch between the TNG50, TNG100 and TNG300 tables. GitHub does not run scripts inside a README, so they live on the project page:
+Section 6, at the bottom of `grb_main.ipynb`, draws two of the figures with controls: the rates per class and channel for the 20 models (6.1), and the mass plane of any one model (6.2). Run the setup cell and the two cells of Section 6; no COMPAS file is needed.
 
-**[jorodgrz.github.io/GRB](https://jorodgrz.github.io/GRB/)**
-
-| Class and channel shares, 20 models | Mass plane, Model A |
-|---|---|
-| [![Class and channel shares](docs/preview_composition.png)](https://jorodgrz.github.io/GRB/#composition) | [![Mass plane](docs/preview_mass_plane.png)](https://jorodgrz.github.io/GRB/#mass-plane) |
-
-- Rebuild from the data: `python tools/build_interactive_figures.py --site docs`
-- Rebuild the pages only, from the saved JSON: add `--pages-only`
+- **Sliders:** redshift (0 to 6) and BH spin (0 to 0.9).
+- **S(Z, z):** TNG50, TNG100 or TNG300.
+- **EOS:** the fiducial ($M_\mathrm{TOV} = 2.2\,M_\odot$, $R_{1.4} = 12$ km), SLy, SFHo, BLh or DD2 (Kashyap et al. 2022, Table I), or APR and two tables of Du, Steiner and Holt (2022, DSH; Kochankovski et al. 2025, Table III). $M_\mathrm{TOV}$ moves the cold-stability cut and the BNS edges, $R_{1.4}$ the BHNS disk mass. No EOS is agreed on: SLy, SFHo and BLh fit the radii of Mauviard et al. (2025) and Koehn et al. (2025) but fall below the $M_\mathrm{TOV}$ limit of Romani et al. (2026); DSH, APR and DSH large Mmax sit near the fiducial; DD2 is a stiff extreme. The sbGRB share of Model A drops above $M_\mathrm{TOV} \approx 2.27\,M_\odot$.
+- **BNS edges:** the Chen and Gottlieb (2026) multiples of $M_\mathrm{TOV}$ for every EOS, or each EOS's own: the maximum rotating mass (Gao et al. 2020) and the prompt-collapse threshold (Kashyap et al. 2022; Kochankovski et al. 2025). The long-lived / short-lived split is 1.3 for all of them (Perna et al. 2025), since no paper used here gives it per EOS.
+- The numbers come from `plots/cache/interactive_rates.npz` and `interactive_mass_plane.npz`. Rebuild both from the data with `python tools/build_interactive_grid.py`.
 
 ## Quick start
 
@@ -67,17 +64,17 @@ jupyter lab grb_main.ipynb
 
 | Path | What it is |
 |---|---|
-| `grb_main.ipynb` | The notebook. Five sections, one per module below. |
+| `grb_main.ipynb` | The notebook. Six sections, one per module below. |
 | `src/grb_population.py` | Cold-stability cut, formation channels, effective sample size, formation efficiency |
 | `src/grb_classification.py` | Thresholds, remnant and disk physics, the BNS and BHNS classifiers |
 | `src/grb_rates.py` | Cosmic integration, TNG tables, beaming, the Swift and LVK comparisons |
 | `src/grb_delay_times.py` | Power-law index fits and the published short-GRB delay-time distributions |
 | `src/grb_offsets.py` | Host potentials, orbit integration, the observed offset catalogues |
+| `src/grb_interactive.py` | The slider figures of Section 6 |
 | `src/grb_constants.py`, `grb_io.py`, `grb_plot_style.py` | Shared cosmology and $M_\mathrm{TOV}$, loaders and the model registry, figure style |
-| `tools/` | Data downloader, metadata writer, figure index, interactive pages, LVK event statistics |
+| `tools/` | Data downloader, metadata writer, figure index, slider grid, LVK event statistics |
 | `tests/` | `unit/`, `anchors/` (literature values), `sections/` (one file per notebook section), `integration/` |
 | `plots/` | The figures as PDF and PNG, listed in `plots/INDEX.md` |
-| `docs/` | The built interactive pages |
 
 ## Notebook to figure
 
@@ -95,6 +92,7 @@ jupyter lab grb_main.ipynb
 | 4.2 | `05_delay_times/delay_times_04_sbgrb_20models_vs_literature` |
 | 4.3 | `05_delay_times/delay_times_07_sbgrb_channels_alpha_ce` |
 | 5.2 | `06_offsets/offsets_04_projected_offsets_kpc_and_host_normalised` |
+| 6 Interactive figures | none (sliders, drawn in the notebook) |
 
 ## Assumptions worth knowing
 
@@ -104,7 +102,8 @@ jupyter lab grb_main.ipynb
 - **One normalisation.** $M_\mathrm{SF} = 53 \times 10^6 \times 79.11\,M_\odot = 4.19\times10^9\,M_\odot$ for both populations and all 20 models.
 - **Metallicity.** 53 grid points up to $Z = 0.03$. The top point absorbs the star formation above it: 22.1% of the $z = 0$ star formation, 14.9% of the BNS $R(0)$ and 0.2% of the BHNS $R(0)$.
 - **Failed CE.** The public files keep systems whose common envelope failed to eject. Dropping them removes 33.8% of the BNS and 1.2% of the BHNS merging weight.
-- **Foucart fit range.** Calibrated for $Q = M_\mathrm{BH}/M_\mathrm{NS} \le 7$ and spin up to 0.9. 31.3% of the BHNS $R(0)$ sits at $Q > 7$, and none of it reaches a 0.01 $M_\odot$ disk.
+- **NS/BH boundary.** The cold-stability cut uses $M_\mathrm{TOV} = 2.2\,M_\odot$; the LVK rates split NSs from BHs at 2.5 $M_\odot$ (GWTC-5.0, Sec. 4.2). With their split Model A's BHNS $R(0)$ is 79.9, not 71.0, and 5 of 20 models fall inside the NSBH interval, not 7.
+- **Foucart fit range.** The simulations cover $Q = M_\mathrm{BH}/M_\mathrm{NS} \le 7$ and NS compactness 0.13 to 0.182, with 15% accuracy quoted up to spin 0.9. In Model A, 31.3% of the BHNS $R(0)$ sits at $Q > 7$ and 52.0% above the compactness limit. At $a_\mathrm{BH} = 0.5$, 0.03% of the lbGRB disk class and 10.8% of the faint class are outside the range; at 0.9, half of the disk class is.
 - **BH spin.** One value for every BH. It moves the BHNS classes only, never the rates.
 - **LVK versus Swift.** LVK rates are compared with the intrinsic rate as is. Swift rates are compared after beaming.
 
@@ -149,11 +148,13 @@ Rates
 - Rouco Escorial et al. (2023), ApJ 959, 13; De Santis et al. (2026), A&A 710, A388
 - Kunnumkai et al. (2026), [arXiv:2604.05046](https://arxiv.org/abs/2604.05046)
 - Fong et al. (2015), ApJ 815, 102; Du et al. (2025), ApJL 987, L13
+- Burns (2026), [arXiv:2612.11665](https://arxiv.org/abs/2612.11665); Cao et al. (2026), [arXiv:2609.35994](https://arxiv.org/abs/2609.35994)
 - Pracchia and Salafia (2026), A&A 710, A267; Madau and Fragos (2017), ApJ 840, 39
 
 Delay times
 - D'Avanzo et al. (2014), MNRAS 442, 2342; Wanderman and Piran (2015), MNRAS 448, 3026
 - Zevin et al. (2022), ApJL 940, L18; Gao et al. (2025), MNRAS 542, 1841
+- Khadkikar et al. (2026), [arXiv:2612.08246](https://arxiv.org/abs/2612.08246)
 - Maoz and Nakar (2024), [arXiv:2406.08630](https://arxiv.org/abs/2406.08630); Chen et al. (2025), ApJ 985, 154
 
 Offsets

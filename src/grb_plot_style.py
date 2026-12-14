@@ -20,6 +20,8 @@ ApJ figure guidelines (single column 3.5 in, double column 7.0 in).
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import tol_colors as tc
 from cycler import cycler
@@ -52,11 +54,18 @@ C_PS26: str = tc.muted.indigo
 
 C_PS26_BAND: str = tc.light.light_blue
 """Pracchia and Salafia 2026 short-GRB rate band in the 20-model figure (light
-blue).  The indigo of ``C_PS26`` is channel I there."""
+blue), where the indigo of ``C_PS26`` would sit too close to channel III."""
+
+C_LVK_BAND: str = tc.high_contrast.yellow
+"""GWTC-5.0 merger-rate interval in the 20-model figure (gold): the edges as they are,
+the fill mixed with white."""
 
 C_DU25: str = tc.muted.teal
 """Du et al. 2025 Swift/BAT local-rate marker (teal square).  Teal rather than
 the bright green, which a tritanope cannot tell from ``C_SB_BLUE``."""
+
+C_BURNS26: str = tc.high_contrast.yellow
+"""Burns 2026 on-axis short-GRB rate at z = 0 (yellow bar) in Section 3.5."""
 
 C_OBSERVED: str = tc.bright.purple
 """Observed sample overlay (purple)."""
@@ -107,6 +116,7 @@ LITERATURE_DTD_PALETTE: dict[str, str] = {
     "PS26_QUSJ": tc.muted.rose,
     "Gao25": tc.muted.green,
     "Zevin22": tc.muted.cyan,
+    "Khadkikar26": tc.high_contrast.yellow,
     "DAvanzo14": tc.muted.sand,
     "WP15": tc.muted.olive,
     "MN25_slow": tc.muted.purple,
@@ -114,9 +124,9 @@ LITERATURE_DTD_PALETTE: dict[str, str] = {
     "Chen25": tc.muted.teal,
 }
 """Published delay-time constraints in Section 4.2, keyed like
-``grb_delay_times.SGRB_DTD_POWERLAW_LITERATURE``.  Eight colours of Tol's muted set.
-Its indigo is left out because it sits close to Model A's dark blue, which
-this panel also draws.  The two Maoz and Nakar populations share one colour:
+``grb_delay_times.SGRB_DTD_POWERLAW_LITERATURE``.  Eight colours of Tol's muted set,
+whose indigo is left out because it sits close to Model A's dark blue, which this
+panel also draws, and for the ninth study the yellow of the high-contrast set.  The two Maoz and Nakar populations share one colour:
 they are one fit, told apart by marker fill."""
 
 
@@ -151,23 +161,25 @@ CLASS_LABELS_SHORT: dict[str, str] = {
 
 
 # Section 3.4 draws channel dots over the class stars and lines, the totals
-# and the pale rate bands.  No single Tol set keeps five colours clear of all of
-# those, so the channels are picked across his sets: CIELab distance at least 14
-# from each other, 11 from the class colours and black, and 19 from the bands, in
-# normal vision and the three colour-vision deficiencies.
+# and the gold and blue rate bands.  No single Tol set keeps five colours clear of all
+# of those, so the channels are picked across his sets: CIELab distance at least 15
+# from each other, 18 from the class colours and black, and 30 from the bands, in
+# normal vision and the three colour-vision deficiencies.  Channels I and IV have the
+# colours of ``C_SEQ_CHANNEL_I`` and ``C_SEQ_CHANNEL_IV`` in Section 4.3.  No yellow or
+# brown: they would merge with the gold band.
 # Broekgaarden+ 2021 formation channels I-V (Sec. 4, Fig. 9).  Fixed once and
 # reused wherever a figure splits a population by channel, so a reader tracks
 # a channel across panels by colour.
-C_CHANNEL_I: str = tc.muted.indigo
+C_CHANNEL_I: str = tc.vibrant.cyan
 """Channel I: classic isolated binary (stable MT then CE)."""
 
-C_CHANNEL_II: str = tc.muted.teal
+C_CHANNEL_II: str = tc.dark.dark_green
 """Channel II: stable mass transfer only (no CE)."""
 
-C_CHANNEL_III: str = tc.high_contrast.yellow
+C_CHANNEL_III: str = tc.dark.dark_blue
 """Channel III: single-core CE."""
 
-C_CHANNEL_IV: str = tc.dark.dark_red
+C_CHANNEL_IV: str = tc.vibrant.red
 """Channel IV: double-core CE."""
 
 C_CHANNEL_V: str = tc.bright.purple
@@ -232,6 +244,7 @@ LITERATURE_DTD_TAGS: dict[str, str] = {
     "PS26_QUSJ": "PS26 QUSJ",
     "Gao25": "Gao25",
     "Zevin22": "Zevin22",
+    "Khadkikar26": "Khad26",
     "DAvanzo14": "D'Av14",
     "WP15": "WP15",
     "MN25_slow": "MN25 slow",
@@ -318,7 +331,7 @@ def label_dtd_literature_groups(
     ax.axvline(divider, color=divider_color, lw=0.6, ls=":", zorder=0)
     trans = ax.get_xaxis_transform()
     for x, label in (
-        (xs[~is_non].mean(), r"short GRBs: one power law from own $\tau_\mathrm{min}$"),
+        (xs[~is_non].mean(), "short GRBs: one power law, each over its own delay range"),
         (xs[is_non].mean(), "Milky Way"),
     ):
         ax.text(
@@ -585,3 +598,266 @@ def plot_flagged_curve(
             yb[0::3], yb[1::3] = y[cross], y[cross + 1]
             ax.plot(xb, yb, alpha=faded_alpha * alpha, zorder=1, **style)
     return handle
+
+
+def draw_model_rate_figure(
+    fig,
+    panels: dict[str, dict],
+    groups: dict[str, list[str]],
+    labels: dict[str, str],
+    ymax: dict[str, float],
+    epoch: str = "z{=}0",
+    lvk: dict[str, tuple[float, float]] | None = None,
+    ps26: dict[str, tuple[float, float]] | None = None,
+    cao26: tuple[float, float, float] | None = None,
+    floor: float = 0.1,
+):
+    """Intrinsic rate per model in total, per GRB class and per formation channel.
+
+    The Section 3.4 figure, also drawn by the Section 6.1 sliders.  ``panels`` maps
+    "BNS" and "BHNS" to ``{"total": rate, "classes": {label: (rate, colour)},
+    "channels": {name: rate}}`` with an optional ``"tag"`` for the corner label; every
+    rate array follows the model order of ``groups``, and a channel name starts with
+    its Roman numeral.  ``labels`` names the models on the axis.
+
+    ``lvk`` (one interval per panel, a gold band), ``ps26`` ("no jet angle", a blue band, and
+    "structured jet", a hatched one, BNS panel) and ``cao26`` (low, central, high; a bar in
+    the right margin of the BNS panel)
+    are local rates, so leave them out away from z = 0.  Rates under
+    ``floor`` are triangles on the axis floor.  Returns the two axes.
+    """
+    from matplotlib.colors import to_hex, to_rgb, to_rgba
+    from matplotlib.lines import Line2D
+    from matplotlib.patches import Patch, Rectangle
+
+    dx_dot, s_dot = 5.5, 11.0  # channel dots: offset right of the stars [pt], area
+    ring_gap = 2.0  # two dots closer than this [pt] are drawn as a dot inside a ring
+    arrow = 10.0  # upper-limit arrow under a star [pt]
+    # The classes are the result, so they get larger stars and heavier lines than
+    # the totals and the channels.
+    s_star, lw_star = 58, 1.7
+    # Two filled intervals overlap in the BNS panel.  The gold one is opaque, so the
+    # overlap is no third colour, and a line at each end keeps both readable there.
+    ps26_alpha, lw_edge = 0.30, 0.9
+    r, g, b = (0.38 * c + 0.62 for c in to_rgb(C_LVK_BAND))
+    lvk_fill = to_hex((r, g, b))
+
+    columns = [m for members in groups.values() for m in members]
+    x_model = np.arange(len(columns), dtype=float)
+    drawn_floor = 1.2 * floor
+
+    def points(ax, rate, **kw):
+        """Scatter, with rates under the floor flagged as triangles on it."""
+        low = rate < floor
+        kw["clip_on"] = False  # a marker at the floor keeps its full shape
+        ax.scatter(x_model[~low], rate[~low], **kw)
+        if low.any():
+            kw = dict(kw, marker="v", s=0.7 * kw["s"])
+            ax.scatter(x_model[low], np.full(low.sum(), drawn_floor), **kw)
+
+    def cluster_lines(ax, rate, **kw):
+        """Join the models of one cluster, never across a separator: a guide to the
+        eye between variations of the same assumption."""
+        drawn = np.where(rate < floor, drawn_floor, rate)
+        start = 0
+        for members in groups.values():
+            span = slice(start, start + len(members))
+            ax.plot(x_model[span], drawn[span], **kw)
+            start = span.stop
+
+    # Heights follow the decades, so a factor in rate has one length in both panels.
+    ax_b, ax_h = fig.subplots(
+        2,
+        1,
+        sharex=True,
+        gridspec_kw={
+            "height_ratios": [np.log10(ymax[p] / floor) for p in ("BNS", "BHNS")],
+            "hspace": 0.07,
+        },
+    )
+    fig.subplots_adjust(left=0.085, right=0.945, top=0.96, bottom=0.205)
+    axes = {"BNS": ax_b, "BHNS": ax_h}
+
+    # Bands only: the posterior of the fit without a jet angle is broad and skewed (it
+    # peaks near 50, below its median of 83; Pracchia and Salafia 2026, Fig. 3), so a
+    # median line would read as a target.  That fit is a flat tint, the structured jet
+    # a hatch between two dashed edges.
+    hatch: dict[str, Any] = dict(
+        facecolor="none", edgecolor=to_rgba(C_SB_BLUE, 0.45), hatch="////", lw=0
+    )
+    if ps26 is not None:
+        ax_b.axhspan(*ps26["no jet angle"], color=C_PS26_BAND, alpha=ps26_alpha, lw=0, zorder=0)
+        for edge in ps26["no jet angle"]:
+            ax_b.axhline(edge, color=C_SB_BLUE, lw=lw_edge, zorder=1)
+        ax_b.axhspan(*ps26["structured jet"], zorder=0.5, **hatch)
+        for edge in ps26["structured jet"]:
+            ax_b.axhline(edge, color=C_SB_BLUE, lw=0.7, ls=(0, (4, 2)), zorder=1)
+
+    w_in, h_in = fig.get_size_inches()
+    for pop, ax in axes.items():
+        panel = panels[pop]
+        total = np.asarray(panel["total"], dtype=float)
+        ax.set_yscale("log")
+        ax.set_xlim(-0.6, len(x_model) - 0.4)
+        ax.set_ylim(floor, ymax[pop])
+        if lvk is not None:
+            ax.axhspan(*lvk[pop], color=lvk_fill, lw=0, zorder=0.2)
+            for edge in lvk[pop]:
+                ax.axhline(edge, color=C_LVK_BAND, lw=lw_edge + 0.4, zorder=1)
+        points(
+            ax, total, marker="D", s=24, facecolor="none", edgecolor=C_TEXT, linewidth=0.7, zorder=5
+        )
+        cluster_lines(ax, total, color=C_TEXT, lw=0.6, zorder=2.1)
+        box = ax.get_position()
+        pt_x = 72.0 * w_in * box.width / np.ptp(ax.get_xlim())
+        pt_y = 72.0 * h_in * box.height / np.log10(ymax[pop] / floor)
+
+        def height(rate, pt_y=pt_y):
+            return pt_y * np.log10(np.maximum(rate, drawn_floor) / floor)
+
+        for label, (rate, colour) in panel["classes"].items():
+            points(
+                ax, rate, marker="*", s=s_star, color=colour, edgecolor=C_INK,
+                linewidth=0.4, zorder=4,
+            )  # fmt: skip
+            # Every GRB rate assumes that all engines launch a jet, so it is an upper
+            # limit.  The arrow length carries no value; it stops at the axis floor.
+            # A rate under the floor is already a triangle pointing down.  A class without
+            # a GRB is no upper limit and gets no arrow.
+            for x, r in zip(x_model, rate, strict=True):
+                if r >= floor and not label.startswith("No"):
+                    ax.annotate(
+                        "",
+                        xy=(x, r),
+                        xytext=(0, -min(arrow, height(r))),
+                        textcoords="offset points",
+                        zorder=3.8,
+                        arrowprops=dict(
+                            arrowstyle="<|-,head_length=0.24,head_width=0.14",
+                            color=colour, lw=1.0, shrinkA=0, shrinkB=0,
+                        ),
+                    )  # fmt: skip
+            cluster_lines(ax, rate, color=colour, lw=lw_star, zorder=2)
+
+        # Dots of a model share one vertical line.  Channels with nearly equal rates
+        # overlap, so dots are drawn from the largest rate down and a dot that would
+        # be covered by the next one is enlarged to show as a ring around it.
+        names = list(panel["channels"])
+        rates = np.nan_to_num(np.column_stack([panel["channels"][k] for k in names]))
+        x_dot = x_model + dx_dot / pt_x
+        for i in range(len(columns)):
+            on = np.flatnonzero(rates[i] >= floor)
+            on = on[np.argsort(-rates[i, on], kind="stable")]
+            gap = -np.diff(height(rates[i, on]), append=-np.inf)
+            for rank, (j, g) in enumerate(zip(on, gap, strict=True)):
+                ax.scatter(
+                    x_dot[i],
+                    rates[i, j],
+                    marker="o",
+                    s=s_dot * (2.4 if g < ring_gap else 1.0),
+                    color=CHANNEL_PALETTE[names[j].split()[0]],
+                    edgecolor=C_BACKGROUND,
+                    linewidth=0.25,
+                    zorder=4.5 + 0.01 * rank,
+                    clip_on=False,
+                )
+        ax.grid(axis="y", which="major", color=C_SHADE, linewidth=0.4, zorder=0)
+        ax.set_axisbelow(True)
+        ax.tick_params(axis="x", which="both", length=0)
+        ax.set_ylabel(rf"$\mathcal{{R}}_{{\rm {pop}}}({epoch})$ [Gpc$^{{-3}}$ yr$^{{-1}}$]")
+        ax.text(
+            0.006, 0.98, panel.get("tag", pop), transform=ax.transAxes, ha="left", va="top",
+            fontsize=7.5, fontweight="bold", color=C_INK,
+            # A longer tag crosses the first separator line, so it gets a page-coloured box.
+            bbox=dict(fc=C_BACKGROUND, ec="none", pad=1.0) if "tag" in panel else None,
+        )  # fmt: skip
+        # Cluster separators.
+        edge = -0.5
+        for members in list(groups.values())[:-1]:
+            edge += len(members)
+            ax.axvline(edge, color=C_INK, linewidth=0.8, zorder=1)
+    # A bar rather than a third band: it would sit behind most of the sbGRB stars.
+    if cao26 is not None:
+        lo, mid, hi = cao26
+        trans = ax_b.get_yaxis_transform()
+        ax_b.add_patch(
+            Rectangle(
+                (1.008, lo), 0.011, hi - lo, transform=trans, facecolor=C_SB_BLUE,
+                lw=0, clip_on=False,
+            )
+        )  # fmt: skip
+        ax_b.plot([1.008, 1.019], [mid, mid], color=C_BACKGROUND, lw=1.2, transform=trans,
+                  clip_on=False)  # fmt: skip
+        ax_b.text(
+            1.024, np.sqrt(lo * hi), "Cao26", transform=trans, rotation=270,
+            ha="left", va="center", fontsize=6, color=C_SB_BLUE,
+        )  # fmt: skip
+
+    ax_h.set_xticks(x_model)
+    ax_h.set_xticklabels(
+        [f"{m} ({labels[m]})" for m in columns],
+        rotation=45, ha="right", rotation_mode="anchor", fontsize=6,
+    )  # fmt: skip
+    # Cluster names above the top panel; a two-column cluster takes the short form.
+    start = 0
+    for name, members in groups.items():
+        if len(members) > 1:
+            ax_b.text(
+                start + 0.5 * (len(members) - 1),
+                1.015,
+                {"Wolf-Rayet winds": "WR winds"}.get(name, name),
+                transform=ax_b.get_xaxis_transform(), ha="center", va="bottom",
+                fontsize=7, fontweight="bold", color=C_INK,
+            )  # fmt: skip
+        start += len(members)
+
+    def marker(label, symbol, size, face, edge, width, **line):
+        return Line2D(
+            [], [], marker=symbol, markersize=size, label=label, markerfacecolor=face,
+            markeredgecolor=edge, markeredgewidth=width, **(line or {"linestyle": "none"}),
+        )  # fmt: skip
+
+    handles: list = [marker("all mergers", "D", 4.5, "none", C_TEXT, 0.7, color=C_TEXT, lw=0.6)]
+    # One entry per class name: "lbGRB (HMNS + disk)" and "lbGRB (disk)" are both lbGRB.
+    class_colours = {
+        label.split(" (")[0]: colour
+        for pop in axes
+        for label, (_, colour) in panels[pop]["classes"].items()
+    }
+    for label, colour in class_colours.items():
+        handles.append(marker(label, "*", 8.5, colour, C_INK, 0.4, color=colour, lw=lw_star))
+    if lvk is not None:
+        handles.append(
+            Patch(
+                facecolor=lvk_fill, edgecolor=C_LVK_BAND, lw=lw_edge, label="GWTC-5.0 joint 90% CI"
+            )
+        )
+    if ps26 is not None:
+        handles += [
+            Patch(
+                facecolor=to_rgba(C_PS26_BAND, ps26_alpha),
+                edgecolor=C_SB_BLUE,
+                lw=lw_edge,
+                label="PS26 short-GRB rate 90% CI",
+            ),  # fmt: skip
+            Patch(label="PS26 structured jet 90% CI", **hatch),
+        ]
+    legend_kw: dict[str, Any] = dict(
+        loc="lower center", fontsize=6.5, columnspacing=1.1, frameon=False
+    )
+    fig.legend(
+        handles=handles, bbox_to_anchor=(0.5, 0.032), ncol=len(handles), handletextpad=0.5,
+        **legend_kw,
+    )  # fmt: skip
+    channel_handles = [
+        marker(" ".join(k.split()), "o", 3.8, CHANNEL_PALETTE[k.split()[0]], C_BACKGROUND, 0.25)
+        for k in panels["BNS"]["channels"]
+    ]
+    channel_handles.append(
+        marker("upper limit, all jets launch", r"$\downarrow$", 6, C_TEXT, C_TEXT, 0.2)
+    )
+    fig.legend(
+        handles=channel_handles, bbox_to_anchor=(0.5, 0.004), ncol=len(channel_handles),
+        handletextpad=0.3, **legend_kw,
+    )  # fmt: skip
+    return ax_b, ax_h

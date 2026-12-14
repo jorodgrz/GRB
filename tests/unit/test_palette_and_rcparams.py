@@ -25,9 +25,10 @@ from grb_plot_style import (
 def test_channel_palette_covers_broekgaarden_channels_I_to_V():
     """The five Broekgaarden+ 2021 formation channels each carry a hex."""
     assert set(CHANNEL_PALETTE) == {"I", "II", "III", "IV", "V"}
-    assert CHANNEL_PALETTE["I"].lower() == "#332288"
-    assert CHANNEL_PALETTE["III"].lower() == "#ddaa33"
-    assert CHANNEL_PALETTE["IV"].lower() == "#663333"
+    assert CHANNEL_PALETTE["I"] == grb_plot_style.C_SEQ_CHANNEL_I, "as in Section 4.3"
+    assert CHANNEL_PALETTE["II"].lower() == "#225522"
+    assert CHANNEL_PALETTE["III"].lower() == "#222255"
+    assert CHANNEL_PALETTE["IV"] == grb_plot_style.C_SEQ_CHANNEL_IV, "as in Section 4.3"
     assert CHANNEL_PALETTE["V"].lower() == "#aa3377"
     distinct = {v.lower() for v in CHANNEL_PALETTE.values()}
     assert len(distinct) == len(CHANNEL_PALETTE), "channel colours are not distinct"
@@ -36,32 +37,38 @@ def test_channel_palette_covers_broekgaarden_channels_I_to_V():
     assert not classes & set(CHANNEL_PALETTE.values())
 
 
+def _lvk_fill():
+    """The gold of the GWTC-5.0 band as ``draw_model_rate_figure`` mixes it with white."""
+    from matplotlib.colors import to_hex, to_rgb
+
+    return to_hex(0.38 * np.array(to_rgb(grb_plot_style.C_LVK_BAND)) + 0.62).upper()
+
+
 def test_channel_colours_stand_clear_of_everything_in_the_20_model_figure():
     """Section 3.4 draws channel dots over the class stars, the black
-    totals and the rate bands.  The muted palette it replaced fell to 6.6 between
-    channel V and the sbGRB blue under protanopia."""
-    # The page and the PS26 band, as composited in the cell.
-    bands = ("#FFFFFF", "#D6E5F5")
+    totals and the rate bands."""
+    # The page, the PS26 band and the GWTC-5.0 band, as composited in the figure.
+    bands = ("#FFFFFF", "#D6E5F5", _lvk_fill())
     marks = (grb_plot_style.C_SB_BLUE, grb_plot_style.C_LB_HMNS, grb_plot_style.C_TEXT)
     for kind in _VISIONS:
-        assert _min_separation(list(CHANNEL_PALETTE.values()), kind) >= 14.0, kind
+        assert _min_separation(list(CHANNEL_PALETTE.values()), kind) >= 15.0, kind
         for channel, colour in CHANNEL_PALETTE.items():
             for mark in marks:
-                assert _min_separation([colour, mark], kind) >= 11.0, (kind, channel, mark)
+                assert _min_separation([colour, mark], kind) >= 18.0, (kind, channel, mark)
             for band in bands:
-                assert _min_separation([colour, band], kind) >= 19.0, (kind, channel, band)
+                assert _min_separation([colour, band], kind) >= 30.0, (kind, channel, band)
 
 
-def test_ps26_band_shows_against_the_page_and_the_lvk_lines():
-    """Section 3.4: the light blue PS26 band (alpha 0.30) is the only fill; the
-    LVK interval is two dark lines drawn over it."""
+def test_rate_bands_show_against_the_page_and_each_other():
+    """Section 3.4: the light blue PS26 band (alpha 0.30) and the gold GWTC-5.0 band."""
     from matplotlib.colors import to_hex, to_rgb
 
     fill = 0.30 * np.array(to_rgb(grb_plot_style.C_PS26_BAND)) + 0.70
     ps26 = to_hex(fill).upper()
     for kind in _VISIONS:
         assert _min_separation(["#FFFFFF", ps26], kind) >= 11.0, kind
-        assert _min_separation([ps26, grb_plot_style.C_INK_SOFT], kind) >= 40.0, kind
+        assert _min_separation(["#FFFFFF", _lvk_fill()], kind) >= 14.0, kind
+        assert _min_separation([ps26, _lvk_fill()], kind) >= 17.0, kind
 
 
 def _classifier_class_keys():
@@ -112,6 +119,7 @@ REFERENCE_PALETTE = {
     "C_MODEL_A": "#004488",
     "C_PS26": "#332288",
     "C_DU25": "#44AA99",
+    "C_BURNS26": "#DDAA33",
     "C_OBSERVED": "#AA3377",
     "C_OBS_GW": "#66CCEE",
     "C_GUIDE": "#BBBBBB",
@@ -296,7 +304,7 @@ def test_model_grid_separation_survives_colour_vision_deficiency():
         # Section 4.3: channels I and IV against the black population curve.
         ("C_SEQ_CHANNEL_I", "C_SEQ_CHANNEL_IV", "C_POPULATION_DTD"),
         # Section 3.5: the sbGRB model, two references and the observations.
-        ("C_SB_BLUE", "C_PS26", "C_DU25", "C_OBSERVED"),
+        ("C_SB_BLUE", "C_PS26", "C_DU25", "C_OBSERVED", "C_BURNS26", "C_INK"),
         # Section 5: model curves, the observed curves and the stellar-light reference.
         ("C_SB_BLUE", "C_LB_HMNS", "C_INK", "C_GUIDE"),
     ],
@@ -482,10 +490,14 @@ def test_literature_dtd_palette_covers_every_literature_entry():
     assert len(set(studies.values())) == len(studies)
     assert LITERATURE_DTD_PALETTE["MN25_slow"] == LITERATURE_DTD_PALETTE["MN25_fast"]
     assert C_MODEL_A not in LITERATURE_DTD_PALETTE.values()
-    # Tol's muted set, without the indigo that sits near Model A's dark blue.
+    # Tol's muted set, without the indigo that sits near Model A's dark blue, and one
+    # high-contrast yellow.
     import tol_colors as tc
 
-    assert set(LITERATURE_DTD_PALETTE.values()) <= set(tc.muted) - {tc.muted.indigo}
+    muted = set(tc.muted) - {tc.muted.indigo}
+    assert set(LITERATURE_DTD_PALETTE.values()) <= muted | {tc.high_contrast.yellow}
+    for kind in _VISIONS:
+        assert _min_separation(sorted(set(studies.values())), kind) >= 10.0, kind
 
 
 def test_weighted_kde_direct_sum_matches_the_binned_evaluation():

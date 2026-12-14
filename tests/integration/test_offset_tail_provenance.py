@@ -10,7 +10,7 @@ On Model A the systems that end beyond 100 kpc have a median birth radius of
 about 180 kpc and a median ``v_sys`` indistinguishable from the population
 median.  They did not travel; they were born in the outskirts.  The source is
 the birth-radius sampler: ``hernquist_birth_radius`` inverts the exact
-Hernquist (1990) Eq. 38 mass profile, whose enclosed fraction
+Hernquist (1990) Eq. 3 mass profile, whose enclosed fraction
 ``M(<r)/M = r^2 / (r + a)^2`` converges slowly because the density falls only
 as r^-4.  At the fiducial scale radius (a = 2.75 kpc for R_e = 5 kpc) that
 profile puts 16 percent of the stellar mass beyond 30 kpc and 5 percent beyond
@@ -200,7 +200,7 @@ def test_population_satisfies_the_mandel26_ballistic_envelope(model_a_kicks):
 def test_hernquist_birth_radius_tail_matches_the_analytic_mass_profile():
     """The sampler reproduces M(<r)/M = r^2/(r+a)^2, tail included.
 
-    Hernquist (1990) Eq. 38.  This needs no COMPAS data and is the root cause of
+    Hernquist (1990) Eq. 3.  This needs no COMPAS data and is the root cause of
     the offset tail: at the fiducial scale radius the profile places about a
     sixth of the stellar mass beyond 30 kpc.
     """

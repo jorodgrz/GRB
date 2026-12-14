@@ -30,6 +30,8 @@ dependencies:
   - jupyterlab>=4.0
   - ipykernel>=6.20
   - ipython>=8.10
+  # Sliders of Section 6 (grb_interactive).
+  - ipywidgets>=8.1
   - pytest>=7.4
   - pytest-cov>=4.1
   - ruff>=0.5

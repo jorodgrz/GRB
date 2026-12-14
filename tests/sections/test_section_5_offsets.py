@@ -68,7 +68,7 @@ def test_mixed_hosts_return_host_normalised_offsets():
 @pytest.mark.requires_compas
 @pytest.mark.slow
 def test_sgrb_median_offset_is_insensitive_to_the_core_collapse_kick():
-    """Section 5.3: 6.58, 6.52 and 6.18 kpc at sigma = 265, 100 and 30 km/s.
+    """Section 5.3: 6.61, 6.54 and 6.22 kpc at sigma = 265, 100 and 30 km/s.
 
     Most sbGRB progenitors get small natal kicks in every model, so the
     core-collapse sigma hardly moves their offsets.
@@ -101,7 +101,7 @@ def test_sgrb_median_offset_is_insensitive_to_the_core_collapse_kick():
         max_redshift=Z_FIRST_SF_LEVINA26,
         tng_box="TNG100-1",
     )
-    for suffix, expected in (("A", 6.58), ("M", 6.52), ("N", 6.18)):
+    for suffix, expected in (("A", 6.61), ("M", 6.54), ("N", 6.22)):
         d = load_bns_with_kicks(path=paths[suffix], expected_model=suffix)
         d = filter_systems(d, cold_stable_ns_mask(d["m1"], d["m2"], m_tov=M_TOV))
         m = bns_display_classes(d["m1"], d["m2"])["sbGRB + blue KN"]
@@ -115,4 +115,4 @@ def test_sgrb_median_offset_is_insensitive_to_the_core_collapse_kick():
             n_orbits=orbits_per_system(m.sum()),
         )
         x, cdf = weighted_offset_cdf(res["mixed_offsets"], res["mixed_weights"])
-        assert np.interp(0.5, cdf, x) == pytest.approx(expected, abs=0.05), suffix
+        assert np.interp(0.5, cdf, x) == pytest.approx(expected, abs=0.02), suffix

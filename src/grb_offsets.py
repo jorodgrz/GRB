@@ -125,7 +125,8 @@ together cover the 0.75 SF fraction from Fong & Berger (2013) Sec. 4.
 # The forward relation M_*(M_h) is a five-parameter fit whose coefficients
 # evolve with scale factor a = 1/(1+z) through nu = exp(-4 a^2).  Values are
 # the intrinsic-relation best fits quoted in their Section 5 (their published
-# parameter listing).  We invert M_*(M_h) numerically for M_h(M_*).
+# parameter listing).  We invert M_*(M_h) numerically for M_h(M_*).  M_h is the virial
+# mass of Bryan and Norman (1998) (their Sec. 2.2.1).
 BEHROOZI13_PARAMS = {
     "log10_M1_0": 11.514,
     "log10_M1_a": -1.793,
@@ -224,7 +225,7 @@ pile-up of (1/1001)^2 ~ 1e-6, which is negligible for the offset CDF
 def hernquist_birth_radius(a, rng=None, size=1, r_cap_factor=_R_CAP_FACTOR, r_max_re=None):
     """Draw birth radii from the Hernquist stellar density profile.
 
-    The enclosed mass fraction is M(<r)/M_tot = (r/(r+a))^2, so the
+    The enclosed mass fraction is M(<r)/M_tot = (r/(r+a))^2 (Hernquist 1990, Eq. 3), so the
     inverse CDF gives r = a * sqrt(u) / (1 - sqrt(u)) for uniform
     u in [0, 1).  Capped at ``r_cap_factor * a`` (default 1000*a)
     to bound numerical edge cases without significantly distorting
@@ -341,7 +342,10 @@ def _behroozi_log10_mstar(log10_Mh, z):
 
 
 def halo_mass_from_stellar_mass(M_star_g, z):
-    """Invert Behroozi+2013 for the halo mass M200 [g] of a given M_* [g].
+    """Invert Behroozi+2013 for the virial halo mass [g] of a given M_* [g].
+
+    The mass is the virial one of Bryan and Norman (1998) (Behroozi et al. 2013,
+    Sec. 2.2.1), not M200; see ``m200_from_virial_mass``.
 
     The published relation gives the median M_* for a halo; we root-find the
     log10 halo mass that reproduces the target log10 M_* (Behroozi+2013 note
@@ -363,19 +367,63 @@ def concentration_dutton_maccio(M200_g, z):
     return 10.0 ** (a_dm + b * np.log10(m200_hinv / 1e12))
 
 
+def virial_overdensity(z):
+    """Mean density of a virialised halo over the critical density at redshift z.
+
+    Bryan and Norman (1998), Eq. 6, for a flat universe with a cosmological constant:
+    18 pi^2 + 82 x - 39 x^2 with x = Omega_m(z) - 1.  Dutton and Maccio (2014, Table 3)
+    list 104.2, 138.4 and 156.9 at z = 0, 0.5 and 1 for their Planck cosmology.
+    """
+    x = COSMOLOGY.Om(z) - 1.0
+    return 18.0 * np.pi**2 + 82.0 * x - 39.0 * x**2
+
+
+def m200_from_virial_mass(M_vir_g, z):
+    """M200 [g] of the NFW halo whose virial mass is ``M_vir_g`` [g].
+
+    With mu(y) = ln(1 + y) - y / (1 + y), an NFW halo of concentration c200 has
+    M(r) / M200 = mu(r / r_s) / mu(c200) (Navarro et al. 1997, Eq. 3).  Its virial radius
+    c_vir r_s is where the mean density is ``virial_overdensity`` times critical,
+
+        mu(c_vir) / c_vir^3 = (Delta_vir / 200) mu(c200) / c200^3,
+
+    and c200 is that of M200 (``concentration_dutton_maccio``), so M200 is found by root
+    finding.
+    """
+
+    def mu(y):
+        return np.log1p(y) - y / (1.0 + y)
+
+    density_ratio = virial_overdensity(z) / 200.0
+
+    def excess(log_ratio):
+        c200 = concentration_dutton_maccio(10.0**log_ratio * M_vir_g, z)
+        target = density_ratio * mu(c200) / c200**3
+        c_vir = brentq(lambda y: mu(y) / y**3 - target, 0.1 * c200, 10.0 * c200)
+        return log_ratio + np.log10(mu(c_vir) / mu(c200))
+
+    return 10.0 ** brentq(excess, -1.0, 0.5, xtol=1e-10) * M_vir_g
+
+
 def make_host_potential(M_gal, R_e, z=None, with_halo=True):
     """Build a ``HostPotential`` from stellar mass [g] and effective radius [cm].
 
     With ``with_halo=False`` (or a resolved halo mass of zero) the NFW piece is
     switched off and the container describes a pure Hernquist galaxy, so the
     ``total_*`` helpers reproduce the stellar-only model exactly.
+
+    The halo is the Navarro, Frenk and White (1997) profile, with M(r) proportional to
+    ln(1 + r/r_s) - (r/r_s) / (1 + r/r_s), which is how the concentration enters their Eq. 3.
+
+    Behroozi et al. (2013) give the virial mass; ``m200_from_virial_mass`` turns it into
+    the M200 of the Dutton and Maccio (2014) concentration.
     """
     a = hernquist_scale_radius(R_e)
     if not with_halo:
         return HostPotential(M_star=M_gal, a=a, Mc=0.0, r_s=1.0)
     if z is None:
         z = HALO_FIDUCIAL_Z
-    M200 = halo_mass_from_stellar_mass(M_gal, z)
+    M200 = m200_from_virial_mass(halo_mass_from_stellar_mass(M_gal, z), z)
     c = concentration_dutton_maccio(M200, z)
     r200 = (3.0 * M200 / (4.0 * np.pi * 200.0 * rho_crit_z(z))) ** (1.0 / 3.0)
     r_s = r200 / c
@@ -1221,7 +1269,7 @@ def rice_resample_offsets(offsets, errors, n_samples=RICE_N_SAMPLES, rng=None):
     carry Gaussian astrometric error, so its measurement distribution is Rice
     rather than Gaussian: positive definite, and pushed away from zero when the
     uncertainty is comparable to the offset.  Fong et al. (2022) Sec. 6.2 draw
-    500 realizations this way (their Eq. 2 reference is Blanchard et al. 2016)
+    500 realizations from it, in the form of Blanchard et al. (2016) Eq. 2,
     and report a sampled median of 9.82 kpc against an observed 7.92 kpc, the
     shift being driven by the 15 bursts whose uncertainty exceeds their offset.
 

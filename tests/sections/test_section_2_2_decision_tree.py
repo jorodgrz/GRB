@@ -6,7 +6,7 @@ what the boxes say and what the classifiers do.  These tests pin:
 - the threshold constants the boxes print, against Chen and Gottlieb (2026,
   arXiv:2506.18151v2) Table 1 medians k_1 = 1.12, k_2 = 1.36, k_3 = 1.43
   and Sec. 2 (q_low = 1.2, q_high = 3), and the BHNS disk masses of
-  Gottlieb et al. (2023, arXiv:2309.00038v2) Sec. IV.1 and its scenario
+  Gottlieb et al. (2023, arXiv:2309.00038v2) Sec. 4.1 and its scenario
   table (sbGRB BH engine M_d <~ 1e-2 Msun, lbGRB engine M_d ~ 1e-1 Msun);
 - that a system placed inside each box is assigned that box's class by
   ``classify_bns_chen_gottlieb`` / ``bns_display_classes`` /

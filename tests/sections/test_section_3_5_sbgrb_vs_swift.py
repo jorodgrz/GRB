@@ -266,3 +266,122 @@ def test_smallest_jet_angle_per_model():
     assert reached(CLASS_THETA_J["sbGRB"]["fid"]) == {"I", "J", "Q"}
     for wide in (CLASS_THETA_J["sbGRB"]["hi"], THETA_J_FONG15_DEG):
         assert set(letters) - reached(wide) == {"E", "L"}
+    from grb_rates import THETA_J_BURNS26_DEG
+
+    assert set(letters) - reached(THETA_J_BURNS26_DEG) == {"E", "L"}
+
+
+@pytest.mark.skipif(not os.path.exists(_CACHE_6C), reason="Section 3.5 cache not built")
+def test_model_a_angles_for_the_burns_2026_on_axis_rate():
+    """1 - cos theta_j = R_Burns / R_sbGRB(0): 9.9 deg for the low end of the bright rate,
+    12.1 to 16.6 deg for the best fits.  At 6.1 deg only J and Q reach the range."""
+    from grb_io import BROEKGAARDEN22_PAPER_II_LETTERS
+    from grb_rates import BURNS26_ON_AXIS_RATES
+
+    with np.load(_CACHE_6C, allow_pickle=False) as c:
+        i0 = int(np.argmin(c["redshifts"]))
+        r0 = {
+            BROEKGAARDEN22_PAPER_II_LETTERS[str(s)]: c["R_sb_int"][i, i0]
+            for i, s in enumerate(c["suffixes"])
+        }
+    b = BURNS26_ON_AXIS_RATES["bright"]
+    need = [np.degrees(np.arccos(1.0 - x / r0["A"])) for x in (b["range"][0], *b["best"])]
+    np.testing.assert_allclose(need, [9.9, 12.1, 16.6], atol=0.06)
+    assert {m for m, r in r0.items() if r * _f_b(6.1) >= b["range"][0]} == {"J", "Q"}
+
+
+@pytest.mark.requires_data
+@pytest.mark.slow
+def test_supernova_kicks_of_model_a():
+    """The kick table of Section 3.5 and the methods, recomputed from the COMPAS files.
+
+    The method is checked on Model P, run with sigma 100 km/s: Model A taken to that sigma
+    gives its rates to 10 percent, and the pulsar kicks of Disberg and Mandel (2025) give
+    the same answer from either model.
+    """
+    import grb_io
+    from grb_population import cold_stable_bhns_mask, cold_stable_ns_mask, supernova_kick_weights
+    from grb_rates import Z_FIRST_SF_LEVINA26, fiducial_rate_inputs, per_system_rate_weights
+
+    if not os.path.exists(grb_io.DEFAULT_BNS_PATH):
+        pytest.skip("COMPAS files not present")
+    f = fiducial_rate_inputs(
+        grb_io.DEFAULT_BNS_PATH, grb_io.DEFAULT_BHNS_PATH, z_first_SF=Z_FIRST_SF_LEVINA26
+    )
+    keys = ("redshifts", "times", "time_first_SF", "n_formed", "p_draw", "dPdlogZ", "metallicities")
+
+    def load(pop, suffix):
+        bns = pop == "BNS"
+        path = grb_io.DEFAULT_BNS_PATH if bns else grb_io.DEFAULT_BHNS_PATH
+        path = path.replace("_A.h5", f"_{suffix}.h5")
+        b = (grb_io.load_bns if bns else grb_io.load_bhns)(path=path, expected_model=suffix)
+        keep = (
+            cold_stable_ns_mask(b["m1"], b["m2"])
+            if bns
+            else cold_stable_bhns_mask(b["M_BH"], b["M_NS"])
+        )
+        r = per_system_rate_weights(
+            0.0, *(f[k] for k in keys), b["metallicity"], b["delay_time"], b["weights"]
+        )
+        return r * keep, grb_io.load_supernova_kicks(path)
+
+    a = {pop: load(pop, "A") for pop in ("BNS", "BHNS")}
+    p = {pop: load(pop, "M") for pop in ("BNS", "BHNS")}
+
+    def rate(run, sigma, **kw):
+        return [
+            (r * supernova_kick_weights(sn, sigma, **kw)).sum()
+            for r, sn in (run["BNS"], run["BHNS"])
+        ]
+
+    assert rate(a, 265.0) == pytest.approx([25.5, 71.0], abs=0.05)
+    assert rate(a, 265.0, core_collapse=100.0) == pytest.approx(rate(p, 100.0), rel=0.10)
+    assert rate(a, 265.0, core_collapse=100.0) == pytest.approx([41.1, 181.3], abs=0.1)
+    pulsars = dict(core_collapse="disberg25")
+    assert rate(a, 265.0, **pulsars) == pytest.approx([27.3, 111.6], abs=0.1)
+    assert rate(p, 100.0, **pulsars) == pytest.approx(rate(a, 265.0, **pulsars), rel=0.04)
+    assert rate(a, 265.0, core_collapse=217.0) == pytest.approx([28.5, 88.4], abs=0.1)
+    for kw, want in (
+        (dict(USSN=10.0), 25.8),
+        (dict(USSN=50.0), 24.6),
+        (dict(ECSN=10.0), 33.9),
+        (dict(ECSN=50.0), 19.2),
+    ):
+        assert rate(a, 265.0, **kw)[0] == pytest.approx(want, abs=0.06), kw
+
+    # The jet angle goes with the sbGRB rate of the nearest Swift bin, z = 0.122 to 0.45.
+    from astropy.cosmology import Planck15
+
+    from grb_classification import classify_bns
+
+    b = grb_io.load_bns(path=grb_io.DEFAULT_BNS_PATH, expected_model="A")
+    sb = cold_stable_ns_mask(b["m1"], b["m2"])
+    sb &= classify_bns(b["m1"], b["m2"])["sbGRB + blue KN"]
+    z = np.arange(0.13, 0.451, 0.02)
+    dv = Planck15.differential_comoving_volume(z).value / (1.0 + z)
+    in_bin = sum(
+        w
+        * per_system_rate_weights(
+            zi,
+            *(f[k] for k in keys),
+            b["metallicity"][sb],
+            b["delay_time"][sb],
+            b["weights"][sb],
+        )
+        for zi, w in zip(z, dv, strict=True)
+    )
+    sn_sb = {k: v[:, sb] for k, v in a["BNS"][1].items()}
+    letters, need = _needed_angles()
+    f_b_run = 1.0 - np.cos(np.radians(need[0, letters.index("A"), 1]))
+    for kw, want in ((pulsars, 9.6), (dict(ECSN=10.0), 8.4), (dict(ECSN=50.0), 11.5)):
+        gain = (in_bin * supernova_kick_weights(sn_sb, 265.0, **kw)).sum() / in_bin.sum()
+        angle = np.degrees(np.arccos(1.0 - f_b_run / gain))
+        assert angle == pytest.approx(want, abs=0.06), kw
+
+    r, sn = a["BNS"]
+    kind = sn["kind"]
+    share = [r[m].sum() / r.sum() for m in (kind[1] == "USSN", kind[0] == "ECSN")]
+    assert share == pytest.approx([0.948, 0.480], abs=0.001)
+    assert r[(kind == "CC").any(axis=0)].sum() / r.sum() == pytest.approx(0.549, abs=0.001)
+    assert np.median(sn["fallback"][kind == "CC"]) == pytest.approx(0.23, abs=0.005)
+    assert (a["BHNS"][1]["kind"] == "CC").any(axis=0).all()

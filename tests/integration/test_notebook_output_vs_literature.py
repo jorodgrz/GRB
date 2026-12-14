@@ -15,8 +15,6 @@ the resulting numbers to published values from:
 - Fong and Berger (2013) ApJ 776, 18 (observed sGRB host offsets);
 - Gottlieb et al. (2023) arXiv:2309.00038, (2024) arXiv:2411.13657
   (BHNS disk-mass thresholds, BNS classification fractions);
-- Bauswein et al. (2013) PRL 111, 131101 (EOS-dependent prompt-collapse
-  threshold);
 - Rouco Escorial et al. (2023) ApJ 959, 13 (sGRB jet half-opening angle for
   beaming).
 
@@ -426,7 +424,7 @@ def test_class_fractions_sum_to_unity(notebook_pipeline):
     """The four displayed BNS class fractions sum to 1 and are non-negative.
 
     ``bns_display_classes`` partitions the sample (Chen and Gottlieb 2026,
-    Sec. II), so the weighted fractions sum to 1 to floating-point precision.
+    Sec. 2), so the weighted fractions sum to 1 to floating-point precision.
     A failure means overlapping or missing class masks.
     """
     pipe = notebook_pipeline
@@ -636,7 +634,8 @@ def test_offset_consistency_depends_on_the_host_association_cut(notebook_pipelin
     (median 6.6 kpc).  It is consistent with the all-associations catalogue
     (8.4 kpc) and only marginally with the tight Gold secure-host sample
     (5.1 kpc) and the uncertainty-broadened edge (10.9 kpc): over five orbit
-    seeds Section 5 prints p = 0.369 to 0.398, 0.044 to 0.049 and 0.019 to 0.022.  Anderson-Darling is tail-weighted, so broadening the observed
+    seeds Section 5 prints p = 0.383 to 0.409, 0.041 to 0.044 and 0.021 to 0.024.
+    Anderson-Darling is tail-weighted, so broadening the observed
     sample upward is what breaks the comparison.
 
     The class under test is ``sbGRB + blue KN``, the only one whose predicted

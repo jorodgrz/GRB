@@ -225,6 +225,65 @@ def channel_class_crosstab(channel_masks, class_masks, weights, normalise=None):
 # ═══════════════════════════════════════════════════════════════════════════
 # Effective sample size of the STROOPWAFEL weights
 # ═══════════════════════════════════════════════════════════════════════════
+KICK_SIGMA_CC_KMS = 265.0
+"""Maxwellian sigma of ordinary core collapse in Model A and every model but P and Q
+(Broekgaarden et al. 2021, Table 1, after Hobbs et al. 2005)."""
+
+KICK_SIGMA_STRIPPED_KMS = 30.0
+"""Maxwellian sigma of electron-capture and ultra-stripped supernovae in every run
+(Broekgaarden et al. 2021, Table 1)."""
+
+KICK_LOGNORMAL_DISBERG25 = (5.60, 0.68)
+"""(mu, sigma) of ln(v / km s^-1) for pulsars younger than 10 Myr with a parallax (Disberg
+and Mandel 2025, arXiv:2505.22102v2, Sec. 3 and Table 1; +/- 0.12 and 0.10).  They show in
+Sec. 4 that the 265 km/s Maxwellian of Hobbs et al. (2005) lacks a Jacobian."""
+
+
+def supernova_kick_weights(sn, sigma_cc, *, core_collapse=None, applied=True, **stripped_sigma):
+    """Factor per system that turns the kick distributions of a run into other ones.
+
+    Each kick was drawn independently of the binary, so a system counts by the ratio of
+    the new to the old probability density of its two draws.  ``sn`` comes from
+    ``grb_io.load_supernova_kicks`` and ``sigma_cc`` is the core-collapse sigma of the run.
+
+    core_collapse : "disberg25" or a Maxwellian sigma [km/s]; None keeps the run's.
+    applied : for "disberg25", take the pulsar velocities as the kick a neutron star ends
+        up with (True) or as the draw before the fallback reduction (False).  A black
+        hole's kick is always the reduced draw.
+    stripped_sigma : ``USSN=`` and ``ECSN=``, new Maxwellian sigmas [km/s].
+
+    It cannot add systems that no draw of the run left bound, so check the effective sample
+    size; taking Model A to the sigma of Model P recovers P's rate to 10 percent.
+    """
+    unknown = set(stripped_sigma) - {"USSN", "ECSN"}
+    if unknown:
+        raise TypeError(f"unknown supernova type {sorted(unknown)}")
+
+    def maxwell(v, sigma):
+        return np.sqrt(2.0 / np.pi) * v**2 / sigma**3 * np.exp(-0.5 * (v / sigma) ** 2)
+
+    def lognormal(v):
+        mu, width = KICK_LOGNORMAL_DISBERG25
+        return np.exp(-0.5 * ((np.log(v) - mu) / width) ** 2) / (v * width * np.sqrt(2 * np.pi))
+
+    factor = np.ones(sn["draw"].shape)
+    if core_collapse is not None:
+        m = (sn["kind"] == "CC") & (sn["draw"] > 0.0)
+        v = sn["draw"][m]
+        if core_collapse == "disberg25":
+            kept = 1.0 - sn["fallback"][m] if applied else np.ones(v.size)
+            kept = np.where(sn["is_bh"][m], 1.0, kept)
+            new = lognormal(v * kept) * kept
+        else:
+            new = maxwell(v, float(core_collapse))
+        factor[m] = new / maxwell(v, sigma_cc)
+    for kind, sigma in stripped_sigma.items():
+        m = (sn["kind"] == kind) & (sn["draw"] > 0.0)
+        v = sn["draw"][m]
+        factor[m] = maxwell(v, sigma) / maxwell(v, KICK_SIGMA_STRIPPED_KMS)
+    return factor.prod(axis=0)
+
+
 def kish_effective_sample_size(weights):
     """Kish (1965) effective sample size for an importance-sampled set.
 

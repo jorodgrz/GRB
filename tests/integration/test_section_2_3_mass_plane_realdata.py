@@ -348,3 +348,82 @@ def test_observed_gw_events_fall_inside_grid_panel():
             f"{name}: M1 = {m1} falls outside the Section 2.3 BNS panel "
             f"M1 extent [{_M1_LO_BNS}, {_M1_HI_BNS}]."
         )
+
+
+@pytest.mark.requires_data
+@pytest.mark.slow
+def test_share_of_the_bhns_classes_outside_the_foucart_range(bns_a_path, bhns_a_path):
+    """The extrapolated shares quoted in the methods: Model A, z = 0.  Foucart et al. (2018)
+    simulations cover Q up to 7 and C_NS from 0.13 to 0.182, and quote 15 percent accuracy
+    for M_rem below about 0.3 of the NS baryon mass."""
+    from grb_classification import (
+        _compactness,
+        foucart_disk_mass,
+        foucart_remnant_mass,
+        ns_baryon_mass,
+        ns_radius,
+    )
+    from grb_io import load_bhns
+    from grb_rates import Z_FIRST_SF_LEVINA26, fiducial_rate_inputs, per_system_rate_weights
+
+    f = fiducial_rate_inputs(str(bns_a_path), str(bhns_a_path), z_first_SF=Z_FIRST_SF_LEVINA26)
+    keys = ("redshifts", "times", "time_first_SF", "n_formed", "p_draw", "dPdlogZ", "metallicities")
+    d = load_bhns(path=str(bhns_a_path), expected_model="A")
+    d = filter_systems(d, cold_stable_bhns_mask(d["M_BH"], d["M_NS"]))
+    fin = [f[k] for k in keys]
+    r = per_system_rate_weights(0.0, *fin, d["metallicity"], d["delay_time"], d["weights"])
+    r = r / r.sum()
+    m_bh, m_ns = d["M_BH"], d["M_NS"]
+    radius = ns_radius(m_ns)
+    c_ns = np.asarray(_compactness(m_ns, radius))
+    high_q, compact = m_bh / m_ns > 7.0, c_ns > 0.182
+    assert c_ns.min() > 0.13
+    assert 100 * r[high_q].sum() == pytest.approx(31.3, abs=0.05)
+    assert 100 * r[compact].sum() == pytest.approx(52.0, abs=0.05)
+    assert 100 * r[high_q | compact].sum() == pytest.approx(68.9, abs=0.05)
+    assert m_ns[compact].min() == pytest.approx(1.48, abs=0.005)
+    want = {0.5: (0.03, 10.8), 0.7: (8.8, None), 0.9: (49.7, None)}
+    of_rate = {0.5: 4.4, 0.7: 15.9, 0.9: 61.8}
+    for spin, (disk_share, faint_share) in want.items():
+        with pytest.warns(UserWarning, match="Q > 7"):
+            disk = foucart_disk_mass(m_bh, m_ns, spin, R_NS_km=radius)
+            remnant = foucart_remnant_mass(m_bh, m_ns, spin, R_NS_km=radius)
+        assert np.max(remnant / ns_baryon_mass(m_ns)) < 0.3, spin
+        massive, light = disk >= 0.1, (disk >= 0.01) & (disk < 0.1)
+        outside = high_q | compact
+        share = 100 * r[massive & outside].sum() / r[massive].sum()
+        assert share == pytest.approx(disk_share, abs=0.06), spin
+        # The table of the Section 2.3 text.
+        assert 100 * r[massive].sum() == pytest.approx(of_rate[spin], abs=0.05), spin
+        if spin == 0.9:
+            assert 100 * r[massive & ~outside].sum() == pytest.approx(31.1, abs=0.05)
+        if faint_share is not None:
+            assert not (high_q & (disk >= 0.01)).any()
+            share = 100 * r[light & outside].sum() / r[light].sum()
+            assert share == pytest.approx(faint_share, abs=0.06)
+
+    # The Section 3.3 text and Figure 5: the upper edge of each spin band, against redshift.
+    spins = (0.0, 0.3, 0.5, 0.7, 0.9)
+    with pytest.warns(UserWarning, match="Q > 7"):
+        disks = {a: foucart_disk_mass(m_bh, m_ns, a, R_NS_km=radius) for a in spins}
+    masks = {
+        "disk": {a: x >= 0.1 for a, x in disks.items()},
+        "faint": {a: (x >= 0.01) & (x < 0.1) for a, x in disks.items()},
+    }
+    for z in np.arange(0.0, 13.6, 0.5):
+        r = per_system_rate_weights(z, *fin, d["metallicity"], d["delay_time"], d["weights"])
+        edge, fiducial = {}, {}
+        for name, by_spin in masks.items():
+            top = max(spins, key=lambda a: r[by_spin[a]].sum())
+            for out, spin in ((edge, top), (fiducial, 0.5)):
+                total = r[by_spin[spin]].sum()
+                out[name] = r[by_spin[spin] & outside].sum() / total if total > 0 else 0.0
+        assert fiducial["disk"] < 0.002, z
+        if z <= 2.0:
+            assert 0.46 < edge["disk"] < 0.50 and 0.46 < edge["faint"] < 0.53, z
+        if z == 0.0:
+            assert fiducial["faint"] == pytest.approx(0.11, abs=0.005)
+        if z == 6.0:
+            assert edge["disk"] == pytest.approx(0.77, abs=0.006)
+            assert edge["faint"] > 0.999
+            assert fiducial["faint"] == pytest.approx(0.36, abs=0.005)

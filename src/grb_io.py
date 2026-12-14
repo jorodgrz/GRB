@@ -1306,6 +1306,55 @@ def _match_sn_to_dco(f):
     }
 
 
+def load_supernova_kicks(path, drop_failed_ce=True):
+    """Kick draw, fallback and type of both supernovae, on the rows the loaders return.
+
+    Works on a BNS or a BHNS file.  Arrays have shape (2, n), star 1 then star 2:
+
+        ``draw``     : kick speed as drawn from the Maxwellian [km/s]
+        ``fallback`` : f_fb; the applied kick is ``draw * (1 - fallback)``
+        ``kind``     : "CC", "ECSN" or "USSN"
+        ``is_bh``    : True where the remnant is a black hole
+
+    The DCO columns ``drawnKick1`` and ``drawnKick2`` are, despite the name, the applied
+    kicks; the draw itself is only in the ``supernovae`` group.
+    """
+    with h5.File(path, "r") as f:
+        dco, sn = f["doubleCompactObjects"], f["supernovae"]
+        mask, _ = _row_selection(
+            f,
+            dco["mergesInHubbleTimeFlag"][...].squeeze(),
+            dco["weight"][...].squeeze(),
+            drop_failed_ce,
+            path,
+        )
+        seed = dco["seed" if "seed" in dco else "m_randomSeed"][...].squeeze()[mask]
+        sn_seed, star = sn["randomSeed"][...].squeeze(), sn["whichStar"][...].squeeze()
+        rows = []
+        for i in (1, 2):
+            of_star = np.flatnonzero(star == i)
+            of_star = of_star[np.argsort(sn_seed[of_star], kind="stable")]
+            at = np.searchsorted(sn_seed[of_star], seed)
+            rows.append(of_star[np.minimum(at, of_star.size - 1)])
+        rows = np.array(rows)
+        if not np.array_equal(sn_seed[rows], np.broadcast_to(seed, rows.shape)):
+            raise KeyError(f"{os.path.basename(path)}: a merging system lacks a supernova row")
+
+        def column(name):
+            return sn[name][...].squeeze()[rows]
+
+        kind = np.where(
+            column("flagECSN") == 1, "ECSN", np.where(column("flagUSSN") == 1, "USSN", "CC")
+        )
+        is_bh = np.array([dco[f"stellarType{i}"][...].squeeze()[mask] == 14 for i in (1, 2)])
+        return {
+            "draw": column("drawnKickVelocity").astype(float),
+            "fallback": column("fallback").astype(float),
+            "kind": kind,
+            "is_bh": is_bh,
+        }
+
+
 def load_bns_with_kicks(
     path=None, sort_masses=True, expected_model=None, expected_ns_max=None, drop_failed_ce=True
 ):

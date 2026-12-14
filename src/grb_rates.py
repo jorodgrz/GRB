@@ -52,8 +52,8 @@ MSSFR_PARAMS_LEVINA26_TNG100 = {
 
 
 # Star formation starts at z = 14 in the Levina+ 2026 COMPAS setup (v2,
-# Sec. IV.1.1), which interpolates the TNG S(Z, z) over 0 < z < 14 (v2,
-# Sec. II.1).  The paper figures follow it; the other notebook sections keep
+# Sec. 4.1.1), which interpolates the TNG S(Z, z) over 0 < z < 14 (v2,
+# Sec. 2.1).  The paper figures follow it; the other notebook sections keep
 # the FastCosmicIntegration default, z = 10.  Moving the start
 # changes R(z = 0) by under 0.2 percent: 10 < z < 14 forms about 0.05 percent
 # of the TNG100-1 stellar mass.
@@ -243,6 +243,10 @@ def compute_merger_rate(
 ):
     """Cosmic merger rate density [Gpc^-3 yr^-1] vs redshift, via FCI.
 
+    Broekgaarden et al. (2021) Eq. 2 summed over the component masses: star formation per
+    metallicity, S(Z, t(z) - t_delay), times the mergers per Msun formed and per unit delay
+    (their Eq. 1), integrated over Z and t_delay.
+
     Thin chunked accumulator around
     ``compas_python_utils.cosmic_integration.FastCosmicIntegration.find_formation_and_merger_rates``.
     FCI returns an ``(n_binaries, n_z)`` merger-rate matrix; at BHNS sample
@@ -413,7 +417,7 @@ def per_system_rate_weights(
     COMPAS_delay_times,
     COMPAS_weights,
 ):
-    """Per-system rate weights at z_target.
+    """Per-system rate weights at z_target: the terms of Broekgaarden et al. (2021) Eq. 2.
 
     Returns ``w_i(z_target) = n_formed(z_form) * dPdlogZ(z_form, Z_i) /
     p_draw * w_i^STROOPWAFEL`` per binary, where ``z_form`` is the
@@ -615,6 +619,8 @@ def cosmic_sf_mass_fraction_per_grid_point(
     tng_box=None,
 ):
     """Fraction of all cosmic star formation that falls in each COMPAS metallicity cell.
+
+    S(Z, z) is the IllustrisTNG table of Levina et al. (2026, Sec. 2.1) unless a fit is passed.
 
     The SFR and metallicity distribution come from the TNG S(Z, z) table named
     by ``tng_box`` (``tng_sfr_and_dPdlogZ``), TNG100-1 when neither it nor the
@@ -887,10 +893,17 @@ lbGRB has no published source and no figure uses it.  Gottlieb et al. (2023,
 
 THETA_J_FONG15_DEG = 16.0
 """Short-GRB median jet half-opening angle of Fong et al. (2015), ApJ 815, 102,
-Sec. V.2 and Fig. 8: 16 +/- 10 deg (1 sigma) from 11 bursts, 4 of them
+Sec. 5.2 and Fig. 8: 16 +/- 10 deg (1 sigma) from 11 bursts, 4 of them
 measured and 7 lower limits spread uniformly up to an assumed 30 deg.  With a
 90 deg cap the median is 33 (+38 / -27) deg.  f_b = 0.0387, which they round to
 0.04 (+0.07 / -0.03)."""
+
+THETA_J_BURNS26_DEG = 12.0
+"""Short-GRB median jet half-opening angle of Burns (2026, arXiv:2612.11665v1),
+Sec. 3.5: "about 12 deg", a log-normal fit to the Rouco Escorial et al. (2023)
+angles together with 19 lower limits.  The same bursts as the 6.1 deg median, so
+the difference is the treatment of the wide jets, not new data.  A preprint, not yet
+submitted on 2026-12-07; no interval is given."""
 
 ROUCO23_JET_ANGLES_DEG = {
     # burst: (theta_j, +1 sigma, -1 sigma)
@@ -931,6 +944,8 @@ def mean_beaming_angle(theta_j_deg, axis=-1):
 
 def jet_angle_to_match(rate_observed, rate_intrinsic):
     """Smallest half-opening angle with R_int (1 - cos theta_j) = R_obs [deg].
+
+    The inverse of ``beamed_rate`` (Rouco Escorial et al. 2023, Sec. 5.4).
 
     NaN where the intrinsic rate is below the observed one: no jet, however
     wide, can match it.
@@ -986,7 +1001,11 @@ def check_dPdlogZ_normalization(dPdlogZ, metallicities, rtol=0.05):
 
 
 def beamed_rate(rate_intrinsic, theta_j_deg):
-    """``R_obs = R_intrinsic * (1 - cos(theta_j))``, a top-hat jet."""
+    """``R_obs = R_intrinsic * (1 - cos(theta_j))``, a top-hat jet.
+
+    The beaming factor f_b = 1 - cos(theta_j) and R_true = R_obs / f_b are those of Rouco
+    Escorial et al. (2023), Sec. 5.4.
+    """
     theta_j = np.radians(theta_j_deg)
     f_beam = 1.0 - np.cos(theta_j)
     return rate_intrinsic * f_beam
@@ -1038,7 +1057,7 @@ LVK_GWTC5_LOCAL_RATES = {
 # ═══════════════════════════════════════════════════════════════════════════
 # Short-GRB rate literature (the Section 3.5 overlays).
 #
-# Three papers, three roles:
+# Five papers, five roles:
 #   - Pracchia and Salafia (2026), A&A 710, A267, arXiv:2601.03861: intrinsic rho_dot(z)
 #     as a numerical convolution of Madau and Fragos (2017) SFR with a DTD
 #     kernel; four Table 2 posteriors (ELF/QUSJ x power-law/log-normal DTD).
@@ -1053,6 +1072,10 @@ LVK_GWTC5_LOCAL_RATES = {
 #   - Chong-Yu Gao (2025), MNRAS 542, 1841: Fermi/GBM Bayesian fit; R(z=0)
 #     with three DTD family posteriors, but no published R(z > 0).  Local
 #     rate is exposed as a Fermi/GBM anchor.
+#   - Burns (2026), arXiv:2612.11665: on-axis local rates from Fermi/GBM, set
+#     against the beamed model rate.
+#   - Cao et al. (2026), arXiv:2609.35994: intrinsic local rate from Fermi/GBM, set
+#     against the unbeamed model rate in Section 3.4.
 # ═══════════════════════════════════════════════════════════════════════════
 
 # Madau and Fragos (2017), ApJ 840, 39; Pracchia & Salafia (2026) Eq. 10.
@@ -1160,6 +1183,33 @@ GAO25_LOCAL_RATE_FERMI_GBM = {
     "detector": "Fermi/GBM",
     "note": "Not overlaid on the Swift/BAT-normalised axis; text-only anchor.",
 }
+
+
+# Burns (2026, arXiv:2612.11665v1, preprint) Table 5, neutron star merger short GRBs, on
+# axis: local rates of bursts pointed at Earth [Gpc^-3 yr^-1], so they meet a model rate
+# times 1 - cos theta_j.  Fermi/GBM flux distribution, forward modelled.  ``range`` spans
+# every model that passes the paper's tests and ``best`` the best-fitting ones; neither is a
+# credible interval.  L is the isotropic peak luminosity over 1 to 10,000 keV at 64 ms.
+# The upper end of "all" is the gravitational-wave limit, not GRB data (Sec. 5.3).
+# H0 = 67.66 (Sec. 3.6), within 0.4 percent in rate of ``COSMOLOGY``.
+BURNS26_ON_AXIS_RATES = {
+    "bright": {"L_min_erg_s": 5e49, "range": (0.34, 4.5), "best": (0.51, 0.96)},
+    "all": {"L_min_erg_s": 1e47, "range": (3.7, 190.0), "best": (4.4, 7.1)},
+}
+
+# Cao et al. (2026, arXiv:2609.35994v1, ApJ accepted) Sec. 3: local rate of Type I GRBs
+# over all energies and viewing angles [Gpc^-3 yr^-1], so it meets an intrinsic merger
+# rate with no beaming.  Fermi/GBM, hierarchical fit with a Gaussian jet whose core angle
+# varies from burst to burst (mean about 0.10 rad).  The text does not say which level
+# the interval has: their Fig. 4 quotes 1 sigma and their Fig. 5 90 percent.  Other
+# merger channels may contribute (Sec. 4).
+CAO26_LOCAL_RATE = {"R0": 22.6, "R0_plus": 15.0, "R0_minus": 10.6, "detector": "Fermi/GBM"}
+
+
+def cao26_interval():
+    """Low end, central value and high end of ``CAO26_LOCAL_RATE`` [Gpc^-3 yr^-1]."""
+    r = CAO26_LOCAL_RATE
+    return r["R0"] - r["R0_minus"], r["R0"], r["R0"] + r["R0_plus"]
 
 
 def madau_fragos_2017_sfr(z, params=MADAU_FRAGOS_2017_SFR):

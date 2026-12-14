@@ -1,7 +1,7 @@
 """Section 3.3 of grb_main.ipynb: BNS and BHNS R(z) per class, two panels.
 
 Source-level checks on the cell: star formation starts at z = 14 (Levina et
-al. 2026, v2, Secs. II.1 and IV.1.1), the BHNS spin grid stays inside the
+al. 2026, v2, Secs. 2.1 and 4.1.1), the BHNS spin grid stays inside the
 Foucart et al. (2018) calibration range chi in [-0.5, 0.9] (arXiv:1807.00011,
 Sec. 3), the fiducial line is ``A_BH_FID``, every quoted rate is unsmoothed,
 and the misalignment factor touches only the two BHNS GRB classes.

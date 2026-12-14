@@ -208,6 +208,154 @@ def powerlaw_indices_in_windows(t, w, windows=DTD_INDEX_WINDOWS_MYR):
     return out
 
 
+def _powerlaw_integral(alpha, a, b):
+    """Integral of t^alpha from a to b."""
+    q = alpha + 1.0
+    return np.log(b / a) if abs(q) < 1e-9 else (b**q - a**q) / q
+
+
+def broken_powerlaw_mle(t, w, t_lo, t_hi, starts=tuple(np.linspace(0.1, 0.9, 9))):
+    """Weighted maximum-likelihood broken power law of a delay sample on [t_lo, t_hi].
+
+    dp/dt ~ t^alpha_early below ``t_break`` and t^alpha_late above it, continuous at the
+    break.  The fit starts from several breaks, given as fractions of the window in ln t,
+    and keeps the best.  ``ks`` and ``ks_single`` are the largest gaps between the weighted
+    cumulative distribution and this fit or the single power law of
+    ``powerlaw_index_mle``: how good each shape is, in shares of the mergers in the window.
+    ``height_at_break`` is dp/dt at the break for unit area over the window.
+    """
+    from scipy.optimize import minimize
+
+    t = np.asarray(t, dtype=float)
+    w = np.asarray(w, dtype=float)
+    if not 0.0 < t_lo < t_hi:
+        raise ValueError(f"need 0 < t_lo < t_hi, got {t_lo}, {t_hi}")
+    m = (t >= t_lo) & (t <= t_hi)
+    order = np.argsort(t[m])
+    x = np.log(t[m][order])
+    p = w[m][order] / w[m].sum()
+    cum_p = np.concatenate([[0.0], np.cumsum(p)])
+    cum_px = np.concatenate([[0.0], np.cumsum(p * x)])
+    ln_lo, ln_hi = np.log(t_lo), np.log(t_hi)
+    edge = 0.05 * (ln_hi - ln_lo)
+
+    def area(early, late, t_break):
+        return t_break**-early * _powerlaw_integral(early, t_lo, t_break) + (
+            t_break**-late * _powerlaw_integral(late, t_break, t_hi)
+        )
+
+    def nll(q):
+        early, late, ln_b = q
+        if not ln_lo + edge < ln_b < ln_hi - edge:
+            return np.inf
+        i = np.searchsorted(x, ln_b)
+        below = cum_px[i] - ln_b * cum_p[i]
+        above = cum_px[-1] - cum_px[i] - ln_b * (1.0 - cum_p[i])
+        return -early * below - late * above + np.log(area(early, late, np.exp(ln_b)))
+
+    single = powerlaw_index_mle(t, w, t_lo, t_hi)[0]
+    fits = [
+        minimize(
+            nll,
+            [single + 0.1, single - 0.1, ln_lo + f * (ln_hi - ln_lo)],
+            method="Nelder-Mead",
+            options=dict(xatol=1e-5, fatol=1e-11, maxiter=4000),
+        )
+        for f in starts
+    ]
+    early, late, ln_b = min(fits, key=lambda r: r.fun).x
+    t_break = float(np.exp(ln_b))
+    norm = area(early, late, t_break)
+
+    def ks(cdf):
+        return float(max(np.abs(cum_p[1:] - cdf).max(), np.abs(cum_p[:-1] - cdf).max()))
+
+    tt = np.exp(x)
+    # np.where evaluates both branches, so each one is clipped to its own side.
+    lo_side, hi_side = np.minimum(tt, t_break), np.maximum(tt, t_break)
+    cdf = t_break**-early * _cumulative_powerlaw(early, t_lo, lo_side)
+    cdf = (cdf + t_break**-late * _cumulative_powerlaw(late, t_break, hi_side)) / norm
+    cdf_single = _cumulative_powerlaw(single, t_lo, tt) / _powerlaw_integral(single, t_lo, t_hi)
+    return dict(
+        alpha_early=float(early),
+        alpha_late=float(late),
+        t_break=t_break,
+        height_at_break=float(1.0 / norm),
+        ks=ks(cdf),
+        ks_single=ks(cdf_single),
+    )
+
+
+def _cumulative_powerlaw(alpha, a, t):
+    """Integral of t^alpha from a to each element of t."""
+    q = alpha + 1.0
+    return np.log(t / a) if abs(q) < 1e-9 else (t**q - a**q) / q
+
+
+# Nodes of the flexible DTD of Khadkikar et al. (2026, Sec. 2.4): 33 and 80 Myr, then seven
+# uniform in log t between 184 Myr and 13.8 Gyr.  Their first node, 1 Myr, is left out: no
+# model has a merger that early.
+KHADKIKAR_2026_NODES_MYR = np.concatenate([[33.0, 80.0], np.geomspace(184.0, 13800.0, 7)])
+
+
+def flexible_dtd_mle(t, w, nodes=KHADKIKAR_2026_NODES_MYR):
+    """ln(dp/dt) at fixed delays, with no assumed shape, by weighted maximum likelihood.
+
+    The flexible form of Khadkikar et al. (2026, Sec. 2.4): the curve is its amplitudes at
+    the nodes, joined here by straight lines in log t (they do not say how they join them).
+    They add a Gaussian-process prior because 68 hosts cannot fix ten amplitudes; a model
+    sample can, so there is no prior here.  Returns the amplitudes relative to the first
+    node.
+    """
+    from scipy.optimize import minimize
+
+    t = np.asarray(t, dtype=float)
+    w = np.asarray(w, dtype=float)
+    ln_n = np.log(np.asarray(nodes, dtype=float))
+    step = np.diff(ln_n)
+    m = (t >= nodes[0]) & (t <= nodes[-1])
+    x = np.log(t[m])
+    p = w[m] / w[m].sum()
+    k = np.clip(np.searchsorted(ln_n, x) - 1, 0, step.size - 1)
+    u = (x - ln_n[k]) / step[k]
+    share = np.bincount(k, p * (1.0 - u), ln_n.size) + np.bincount(k + 1, p * u, ln_n.size)
+
+    def nll_and_gradient(free):
+        h = np.concatenate([[0.0], free])
+        slope = np.diff(h) / step
+        # ln of each segment's area and the mean position in it
+        ln_area, mean_u = np.empty(step.size), np.empty(step.size)
+        for i in range(step.size):
+            area = _powerlaw_integral(slope[i], nodes[i], nodes[i + 1])
+            ln_area[i] = h[i] - slope[i] * ln_n[i] + np.log(area)
+            mean_u[i] = _truncated_powerlaw_log_moments(slope[i] + 1.0, step[i])[0] / step[i]
+        top = ln_area.max()
+        in_seg = np.exp(ln_area - top)
+        ln_total = top + np.log(in_seg.sum())
+        in_seg /= in_seg.sum()
+        model = np.zeros(ln_n.size)
+        model[:-1] += in_seg * (1.0 - mean_u)
+        model[1:] += in_seg * mean_u
+        return ln_total - (share * h).sum(), (model - share)[1:]
+
+    # The problem is convex, so this minimum is the only one.
+    start = -(ln_n[1:] - ln_n[0])
+    r = minimize(nll_and_gradient, start, jac=True, method="BFGS", options=dict(gtol=1e-9))
+    if np.abs(nll_and_gradient(r.x)[1]).max() > 1e-6:
+        raise RuntimeError("the flexible fit did not converge")
+    return np.concatenate([[0.0], r.x])
+
+
+def flexible_dtd_index(t, w, t_lo, t_hi, nodes=KHADKIKAR_2026_NODES_MYR):
+    """Slope of the straight line through ``flexible_dtd_mle`` in log-log on [t_lo, t_hi].
+
+    Khadkikar et al. (2026, Sec. 3) quote a power law fitted to each draw of their flexible
+    DTD over 136 Myr to 11.4 Gyr; this is that number for a model sample.
+    """
+    x = np.linspace(np.log(t_lo), np.log(t_hi), 400)
+    return float(np.polyfit(x, np.interp(x, np.log(nodes), flexible_dtd_mle(t, w, nodes)), 1)[0])
+
+
 # ═══════════════════════════════════════════════════════════════════════════
 # Published short-GRB delay-time distributions
 # ═══════════════════════════════════════════════════════════════════════════
@@ -216,7 +364,7 @@ def powerlaw_indices_in_windows(t, w, windows=DTD_INDEX_WINDOWS_MYR):
 # ``alpha_tau`` is positive by the literature convention; the model index is
 # alpha = -alpha_tau.  ``ci`` names the interval the bounds describe.  Every
 # entry is read from the paper itself (literature/: Pracchia_2026, Gao_2025,
-# Zevin_2022, DAvanzo_2014, Wanderman_2014, Maoz_2024, Chen_2024).  The two later
+# Zevin_2022, Khadkikar_2026, DAvanzo_2014, Wanderman_2014, Maoz_2024, Chen_2024).  The two later
 # summaries this table was first built from were each wrong on one point:
 # Ghirlanda et al. (2016) Sec. 3 give D'Avanzo et al.'s cutoff as 20 Myr where
 # the paper uses 10 Myr, and Pracchia and Salafia (2026) Sec. 1 round W15's
@@ -276,6 +424,27 @@ SGRB_DTD_POWERLAW_LITERATURE = {
         "tau_min_Gyr": 0.184,
         "tau_min_range_Gyr": (0.184 - 0.079, 0.184 + 0.067),
         "source": "primary: abstract and Sec. 3",
+    },
+    "Khadkikar26": {
+        # The 68 hosts of Zevin et al. 2022 again (their Sec. 2.1), so not an
+        # independent sample.  Flexible DTD (Gaussian process at ten nodes); alpha
+        # = -1.46 +0.28 -0.29, median and 90 percent, is the power law fitted to
+        # each posterior draw over 136 Myr to 11.4 Gyr, where the 90 percent band
+        # spans less than a factor of 10.  They find no evidence for a sharp
+        # minimum delay, so there is no tau_min.  Their truncated power law on the
+        # same hosts gives -1.77 +0.42 -0.41, close to Zevin et al.
+        "label": "Khadkikar+ 2026 (flexible)",
+        "alpha_tau": 1.46,
+        "alpha_tau_lo": 1.46 - 0.28,
+        "alpha_tau_hi": 1.46 + 0.29,
+        "ci": "90%",
+        "tau_min_Gyr": np.nan,
+        "fit_window_Gyr": (0.136, 11.4),
+        # Share of mergers within 150 Myr, 0.17 +0.20 -0.14 (90 percent), of a DTD
+        # normalised over 1 Myr to 13.8 Gyr (Secs. 2.4 and 3).
+        "early_share": {"t_Gyr": 0.15, "f": 0.17, "f_lo": 0.17 - 0.14, "f_hi": 0.17 + 0.20},
+        "t_max_Gyr": 13.8,
+        "source": "primary: Sec. 3 and Table 2 (arXiv:2612.08246 v1)",
     },
     "DAvanzo14": {
         # Not a fit.  Sec. 4.2.4 compares f(t) ~ t^n for n = -1.5, -1, -0.5
@@ -342,6 +511,30 @@ SGRB_DTD_POWERLAW_LITERATURE = {
         "source": "primary: abstract and Sec. 4 (BNS-only enrichment)",
     },
 }
+
+
+def published_dtd_curve(entry, t_max_Gyr, n=200):
+    """Delays [Gyr] and dp/dt [Gyr^-1] of a ``SGRB_DTD_POWERLAW_LITERATURE`` power law.
+
+    With a ``tau_min_Gyr`` the curve has unit area between it and ``t_max_Gyr``.  An
+    entry with a ``fit_window_Gyr`` instead was fitted over that window only: the curve
+    spans the window, and its height puts the published share of later mergers,
+    1 - ``early_share['f']``, between ``early_share['t_Gyr']`` and the entry's own
+    ``t_max_Gyr``.  That height is ours, from two published numbers; the paper tabulates
+    no amplitude.
+    """
+    q = 1.0 - entry["alpha_tau"]
+    if "fit_window_Gyr" in entry:
+        (lo, hi), early = entry["fit_window_Gyr"], entry["early_share"]
+        area, a, b = 1.0 - early["f"], early["t_Gyr"], entry["t_max_Gyr"]
+    else:
+        lo = a = entry["tau_min_Gyr"]
+        hi = b = t_max_Gyr
+        area = 1.0
+    if not (np.isfinite(q) and np.isfinite(lo)) or q == 0.0:
+        raise ValueError(f"{entry['label']} has no single power law to draw")
+    t = np.logspace(np.log10(lo), np.log10(hi), n)
+    return t, area * q * t ** (q - 1.0) / (b**q - a**q)
 
 
 # ═══════════════════════════════════════════════════════════════════════════

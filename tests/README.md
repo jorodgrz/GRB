@@ -60,6 +60,7 @@ Thin smoke tests aligned with the figures in
 | 4.2 | `test_section_4_2_sbgrb_delay_grid.py` | sbGRB delay times across the 20 models |
 | 4.3 | `test_section_4_3_sbgrb_channels_alpha_ce.py` | sbGRB channels along the alpha_CE sequence |
 | 5 | `test_section_5_offsets.py` | Integrated host offsets (5.1 kpc, 5.2 host-normalised) |
+| 6 | `test_section_6_interactive.py` | Slider grid against the 3.4 scan, and every control of the slider figures |
 
 `_model_cache.py` is a shared helper (per-model rate cache), not a test file.
 

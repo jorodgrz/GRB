@@ -12,7 +12,7 @@ vectorised orbit integrators, the public ``compute_offset*`` and
 filtering.
 
 References cited inline per test: Hernquist (1990) ApJ 356, 359
-Eq. 38 (birth-radius inverse CDF and pileup formula); Bloom et al.
+Eq. 3 (birth-radius inverse CDF and pileup formula); Bloom et al.
 (1999) MNRAS 305, 763 (isotropic kick prescription); Fong and Berger
 (2013) ApJ 776, 18 (sGRB host demographics); Leibler and Berger
 (2010) ApJ 725, 1202 (sGRB host stellar populations).

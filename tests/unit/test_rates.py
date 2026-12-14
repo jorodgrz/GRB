@@ -1070,6 +1070,36 @@ def test_powerlaw_index_loglog_matches_polyfit_and_recovers_the_normalisation():
 
 
 @pytest.mark.unit
+def test_published_dtd_curve_areas():
+    """Unit area above tau_min; for a slope fitted over a window, the published share of
+    later mergers above its early edge."""
+    from scipy.integrate import quad
+
+    from grb_delay_times import SGRB_DTD_POWERLAW_LITERATURE as lit
+    from grb_delay_times import published_dtd_curve
+
+    for key, r in lit.items():
+        if not np.isfinite(r["alpha_tau"]) or not (
+            np.isfinite(r["tau_min_Gyr"]) or "fit_window_Gyr" in r
+        ):
+            with pytest.raises(ValueError, match="no single power law"):
+                published_dtd_curve(r, 14.1)
+            continue
+        t, p = published_dtd_curve(r, 14.1)
+        slope = np.diff(np.log(p)) / np.diff(np.log(t))
+        assert np.allclose(slope, -r["alpha_tau"]), key
+        lo, hi, area = r["tau_min_Gyr"], 14.1, 1.0
+        if "fit_window_Gyr" in r:
+            assert (t[0], t[-1]) == pytest.approx(r["fit_window_Gyr"]), key
+            lo, hi, area = r["early_share"]["t_Gyr"], r["t_max_Gyr"], 1.0 - r["early_share"]["f"]
+        else:
+            assert (t[0], t[-1]) == pytest.approx((lo, hi)), key
+        c = p[0] * t[0] ** r["alpha_tau"]
+        got = quad(lambda u, c=c, a=r["alpha_tau"]: c * u**-a, lo, hi)[0]
+        assert got == pytest.approx(area, rel=1e-6), key
+
+
+@pytest.mark.unit
 def test_powerlaw_index_loglog_error_matches_the_scatter_and_a_bootstrap():
     from grb_delay_times import powerlaw_index_loglog
 

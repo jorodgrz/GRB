@@ -287,7 +287,7 @@ def test_fiducial_rate_inputs_reproduce_the_section_4_recipe():
 @pytest.mark.requires_data
 @pytest.mark.requires_compas
 def test_fiducial_rate_inputs_start_star_formation_at_z14_for_the_paper_figures():
-    """The paper figures pass z_first_SF = 14 (Levina et al. 2026, v2, Sec. IV.1.1):
+    """The paper figures pass z_first_SF = 14 (Levina et al. 2026, v2, Sec. 4.1.1):
     the grid then runs over 0 < z < 14 and star formation starts at its top."""
     from astropy.cosmology import Planck15
     from compas_python_utils.cosmic_integration.FastCosmicIntegration import (
