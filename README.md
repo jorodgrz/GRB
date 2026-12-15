@@ -33,8 +33,6 @@ jupyter lab grb_main.ipynb
 
 ## References
 
-Every paper the notebook, `src/` and `tools/` use. Journal references are those recorded by arXiv or Crossref, or printed on the paper; the rest are cited by arXiv ID.
-
 ### Populations and data
 
 - Broekgaarden et al. 2019, MNRAS 490, 5228
