@@ -1,7 +1,7 @@
 """Real-data audit for Section 2.3 of ``grb_main.ipynb`` (BNS + BHNS mass-plane panels).
 
 The two Section 2.3 panels are the project's headline figures: the
-Gottlieb (2024) classifier underlay on the (M2, M1) BNS plane and on
+Gottlieb et al. (2025) classifier underlay on the (M2, M1) BNS plane and on
 the (M_NS, M_BH) BHNS plane, with a STROOPWAFEL-weighted 2D mass
 histogram on top.  The tests in this file lock the
 end-to-end pipeline that feeds those panels against the COMPAS Model A
@@ -23,7 +23,7 @@ notebook run under the raw fiducial.
 
 Reference: Broekgaarden et al. (2021) arXiv:2103.02608 (Model A
 configuration), Alsing, Silva and Berti (2018) MNRAS 478, 1377
-(NS-mass remap target), Gottlieb et al. (2024) arXiv:2411.13657
+(NS-mass remap target), Gottlieb et al. (2025) arXiv:2411.13657
 (BNS classification), Foucart et al. (2018) PRD 98, 081501 (BHNS
 disk-mass classification).
 """

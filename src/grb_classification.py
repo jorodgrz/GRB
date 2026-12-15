@@ -487,7 +487,7 @@ def classify_bns_chen_gottlieb(
 ):
     """Five-class BNS scheme of Chen and Gottlieb (2026, arXiv:2506.18151v2, Sec. 2).
 
-    The later form of the Gottlieb et al. (2024) picture: remnant lifetime set
+    The later form of the Gottlieb et al. (2025) picture: remnant lifetime set
     by M_tot / M_TOV, with the thresholds fitted to GW and GRB rates.
 
     Classes
@@ -501,7 +501,7 @@ def classify_bns_chen_gottlieb(
     'lbGRB + red KN (disk)' : M_tot >= k_pc M_TOV and q >= q_low.
     'No/faint GRB (prompt collapse)' : M_tot >= k_pc M_TOV and q < q_low.  Near-equal
         masses leave no disk.  Chen and Gottlieb count these as no GRB or a
-        low-luminosity one; Gottlieb et al. (2024) Fig. 3 drew a faint band.
+        low-luminosity one; Gottlieb et al. (2025) Fig. 3 drew a faint band.
 
     Their disk window is q_low <= q <= q_high = 3.  q_high is not applied:
     after the cold-stability cut (both masses <= M_TOV), M_tot >= k_pc M_TOV
@@ -623,12 +623,12 @@ def classify_bhns(
 
     The disk masses (0.01, 0.1 Msun) are the light and massive disks of
     Gottlieb et al. (2023, v2) Sec. 4.1; the class names follow the Gottlieb
-    et al. (2024) engine + ejecta labels and match ``GRID_CLASS_LABELS``
+    et al. (2025) engine + ejecta labels and match ``GRID_CLASS_LABELS``
     entries 5 and 6.
 
     Only the massive-disk class is a firm lbGRB prediction.  The faint class
     reads lighter disks as fainter lbGRBs, the constant-phi case Gottlieb et
-    al. (2024, v2) Sec. 2.3.1 favour (about 100 times fainter at 1e-3 Msun,
+    al. (2025, v2) Sec. 2.3.1 favour (about 100 times fainter at 1e-3 Msun,
     same duration); Chen and Gottlieb (2026, v2) Secs. 1 and 2 leave such
     low-luminosity bursts out of their scheme.  Under constant Phi, Gottlieb
     et al. (2023) Sec. 4.1 would instead let disks below 0.01 Msun power
@@ -654,7 +654,7 @@ def classify_bhns(
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-# Class numbering (Chen and Gottlieb 2026 BNS, Gottlieb 2024 BHNS)
+# Class numbering (Chen and Gottlieb 2026 BNS, Gottlieb et al. 2025 BHNS)
 # ═══════════════════════════════════════════════════════════════════════════
 GRID_CLASS_LABELS = {
     1: "No/faint GRB (BNS)",

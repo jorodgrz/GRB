@@ -13,7 +13,7 @@ the resulting numbers to published values from:
 - Wanderman and Piran (2015) MNRAS 448, 3026 (observed sGRB R(z));
 - Ghirlanda et al. (2016) A&A 594, A84 (observed sGRB local rate);
 - Fong and Berger (2013) ApJ 776, 18 (observed sGRB host offsets);
-- Gottlieb et al. (2023) arXiv:2309.00038, (2024) arXiv:2411.13657
+- Gottlieb et al. (2023) arXiv:2309.00038, (2025) arXiv:2411.13657
   (BHNS disk-mass thresholds, BNS classification fractions);
 - Rouco Escorial et al. (2023) ApJ 959, 13 (sGRB jet half-opening angle for
   beaming).
@@ -35,7 +35,7 @@ def notebook_pipeline(bns_a_path, bhns_a_path):
     """Reproduce ``grb_main.ipynb`` Sections 3.1 to 3.5 numerical pipeline.
 
     Loads BNS A + BHNS A on the raw COMPAS masses, applies the Section 1.1
-    cold-stability cut, runs the Gottlieb 2024 BNS classifier and the
+    cold-stability cut, runs the Gottlieb et al. 2025 BNS classifier and the
     Foucart 2018 BHNS disk-mass classifier at fiducial ``a_BH = 0.5``,
     normalises by the shared run-configuration star-forming mass, and
     computes ``compute_merger_rate`` at ``smooth_sigma=0``.
@@ -417,7 +417,7 @@ def test_bns_beamed_sbgrb_in_observed_sgrb_band(notebook_pipeline):
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Class-fraction sanity tests (Gottlieb 2023, 2024).
+# Class-fraction sanity tests (Gottlieb 2023, 2025).
 # ─────────────────────────────────────────────────────────────────────
 @pytest.mark.requires_data
 def test_class_fractions_sum_to_unity(notebook_pipeline):
@@ -466,7 +466,7 @@ def test_bhns_lbgrb_disk_fraction_matches_gottlieb_2023_band(notebook_pipeline):
     """BHNS lbGRB + red KN (BHNS disk) fraction at a_BH=0.5 sits in the documented Gottlieb 2023 band.
 
     Gottlieb et al. (2023) arXiv:2309.00038 Sec. 4 / Fig. 6 set the
-    BHNS disk-mass thresholds.  Under the Gottlieb 2024 hybrid relabel,
+    BHNS disk-mass thresholds.  Under the Gottlieb et al. 2025 hybrid relabel,
     the ``M_disk >= 0.1 Msun`` class is ``lbGRB + red KN (BHNS disk)``
     (Foucart 2018 disk mass at fiducial spin); it carries a small
     fraction of the BHNS population, with the remainder mostly the

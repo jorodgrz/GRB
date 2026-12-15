@@ -11,7 +11,7 @@ kwarg coherence for ``R_1p4_km`` /
 ``a_bh``, ``foucart_kw`` forwarding, ``classify_formation_channels``
 event-sequence priorities.
 
-References cited inline per test: Gottlieb et al. (2023, 2024,
+References cited inline per test: Gottlieb et al. (2023, 2025,
 arXiv:2309.00038, 2411.13657) classification thresholds; Foucart et
 al. (2018) BHNS remnant; Broekgaarden et al. (2021, arXiv:2103.02608)
 formation-channel definitions; Margalit and Metzger (2017, ApJL 850,

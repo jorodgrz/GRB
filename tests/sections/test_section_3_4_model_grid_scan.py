@@ -1,7 +1,7 @@
 """Smoke tests for Section 3.4 of ``grb_main.ipynb`` (full 20-model grid scan).
 
 Section 3.4 loops the complete Broekgaarden et al. (2021) variation grid,
-classifies each model under the Gottlieb (2024) hybrid, calibrates the local
+classifies each model under the Gottlieb et al. (2025) hybrid, calibrates the local
 intrinsic rate, and caches per-model summaries to
 ``plots/cache/grid_scan_results.npz``.  The heavy data-bound loop lives in the
 notebook; this module pins the synthetic-data invariants the scan relies on
@@ -55,7 +55,7 @@ GRID_SCAN_KEYS = {
 
 
 def test_bns_class_fractions_sum_to_one():
-    """The four Gottlieb (2024) BNS classes partition the population.
+    """The four Gottlieb et al. (2025) BNS classes partition the population.
 
     The scan computes weighted fractions over exactly these four mutually
     exclusive, exhaustive masks; if the partition ever stops closing, the

@@ -20,7 +20,7 @@ unexpected empty point or goes back to deleting points on metallicity
 grounds fails loudly.
 
 Reference: Broekgaarden et al. (2021), arXiv:2103.02608 Sec. 4
-(formation efficiency definition); Gottlieb et al. (2024),
+(formation efficiency definition); Gottlieb et al. (2025),
 arXiv:2411.13657 (four-class scheme used here).
 """
 

@@ -14,7 +14,7 @@ histogram the notebook implements inline (exact weight conservation,
 the ``M_TOV``-anchored bin edge, and the diagonal half-area density
 correction).
 
-Reference: Gottlieb et al. (2024), arXiv:2411.13657; Broekgaarden et
+Reference: Gottlieb et al. (2025), arXiv:2411.13657; Broekgaarden et
 al. (2021), arXiv:2103.02608, Sec. 3.4 (M_NS_max per model).
 """
 
@@ -52,7 +52,7 @@ def _synthetic_meshgrid(n=80, m_lo=1.0, m_hi=4.0):
 # figure's density map shows.
 # ─────────────────────────────────────────────────────────────────────
 
-# classify_grid integer labels (Gottlieb 2024 hybrid).  Pulled from the
+# classify_grid integer labels (Gottlieb et al. 2025 hybrid).  Pulled from the
 # docstring of grb_classification.classify_grid; duplicated here so the
 # per-system <-> grid mapping is explicit and a future relabelling of
 # integers fails this test immediately rather than silently mis-tinting

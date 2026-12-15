@@ -208,6 +208,36 @@ def powerlaw_indices_in_windows(t, w, windows=DTD_INDEX_WINDOWS_MYR):
     return out
 
 
+# CODE HEURISTIC.  Full width, in dex, of the sliding window of ``local_powerlaw_index``: a
+# factor 2.5 in delay.  Narrower follows a bend more closely but is noisier in the sparse
+# channels.
+LOCAL_INDEX_WIDTH_DEX = 0.4
+
+
+def local_powerlaw_index(t, w, centres, width_dex=LOCAL_INDEX_WIDTH_DEX):
+    """Slope of dp/dt against delay: ``powerlaw_index_mle`` in a window sliding in log t.
+
+    A fixed window of a decade returns one number for a curve that bends inside it; this
+    returns the slope at each of ``centres``, averaged only over ``width_dex``.  Neighbouring
+    values share systems, so they are not independent.  Returns arrays ``alpha``, ``sigma``
+    (one standard error) and ``ess`` (Kish effective sample in the window).
+    """
+    t = np.asarray(t, dtype=float)
+    w = np.asarray(w, dtype=float)
+    centres = np.atleast_1d(np.asarray(centres, dtype=float))
+    if width_dex <= 0.0:
+        raise ValueError(f"need width_dex > 0, got {width_dex}")
+    order = np.argsort(t)
+    t, w = t[order], w[order]
+    half = 10.0 ** (width_dex / 2.0)
+    out = {k: np.full(centres.size, np.nan) for k in ("alpha", "sigma", "ess")}
+    for i, c in enumerate(centres):
+        a, b = np.searchsorted(t, [c / half, c * half])
+        out["alpha"][i], out["sigma"][i] = powerlaw_index_mle(t[a:b], w[a:b], c / half, c * half)
+        out["ess"][i] = kish_effective_sample_size(w[a:b]) if b > a else 0.0
+    return out
+
+
 def _powerlaw_integral(alpha, a, b):
     """Integral of t^alpha from a to b."""
     q = alpha + 1.0

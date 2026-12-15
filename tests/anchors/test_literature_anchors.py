@@ -1411,7 +1411,7 @@ def test_class_theta_j_lbgrb_band_is_the_project_heuristic():
     """`CLASS_THETA_J['lbGRB']` is the project's 5 to 8 deg band.
 
     CODE HEURISTIC; not from any single paper.  Gottlieb et al. (2023)
-    Sec. 3 and Gottlieb et al. (2024) Eq. 10 both adopt the Fong et al.
+    Sec. 3 and Gottlieb et al. (2025) Eq. 10 both adopt the Fong et al.
     (2015) beaming range 0.01 <= f_b <= 0.11 for every class, so they do
     not supply an lbGRB angle.  No figure uses this band; the test pins the
     numbers.
@@ -1668,7 +1668,7 @@ def test_bardeen_1972_isco_textbook_anchors():
 
 
 # ─────────────────────────────────────────────────────────────────────
-# Gottlieb (2023, 2024) classification thresholds [literature/classification/Gottlieb_2023.pdf,
+# Gottlieb (2023, 2025) classification thresholds [literature/classification/Gottlieb_2023.pdf,
 # literature/classification/Gottlieb_2024.pdf]
 # ─────────────────────────────────────────────────────────────────────
 def test_gottlieb_2023_disk_mass_thresholds_match_paper():
@@ -1681,7 +1681,7 @@ def test_gottlieb_2023_disk_mass_thresholds_match_paper():
 
 def test_grid_class_labels_match_chen_gottlieb_2026_taxonomy():
     """`GRID_CLASS_LABELS` must encode the BNS display classes of Chen and
-    Gottlieb (2026, Sec. 2) and the Gottlieb 2024 BHNS classes.
+    Gottlieb (2026, Sec. 2) and the Gottlieb et al. 2025 BHNS classes.
 
     The label map drives the Section 2.2 decision tree: integers
     1 to 4 are the BNS classes (No GRB, lbGRB + red KN (HMNS),

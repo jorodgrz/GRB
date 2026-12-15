@@ -110,6 +110,6 @@ def test_section_3_3_per_class_rates_sum_to_total():
     R_sum = float(np.sum(R_classes))
     assert np.isclose(R_sum, R_total, rtol=1e-12, atol=0), (
         f"Per-class BNS R(z=0) sum {R_sum:.6e} does not equal All-BNS "
-        f"{R_total:.6e}; the Gottlieb (2024) four-class partition is no "
+        f"{R_total:.6e}; the Gottlieb et al. (2025) four-class partition is no "
         f"longer additive on production data."
     )

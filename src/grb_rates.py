@@ -888,7 +888,7 @@ adding six wide jets near 20 deg (their mock sample) moves the median f_b from
 earlier, wider value, kept as the comparison.
 
 lbGRB has no published source and no figure uses it.  Gottlieb et al. (2023,
-2024) apply one beaming range to every class.
+2025) apply one beaming range to every class.
 """
 
 THETA_J_FONG15_DEG = 16.0
